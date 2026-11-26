@@ -1,0 +1,247 @@
+package com.kattappa.assistant.feature.launcher
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CutCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.kattappa.assistant.core.designsystem.component.HudBackground
+import com.kattappa.assistant.core.designsystem.component.KattappaCore
+import com.kattappa.assistant.core.designsystem.component.Waveform
+import com.kattappa.assistant.core.designsystem.motion.CoreState
+import com.kattappa.assistant.core.designsystem.theme.CyanGlow
+import com.kattappa.assistant.core.designsystem.theme.KattappaColors
+import com.kattappa.assistant.integration.system.SystemIntents
+
+@Composable
+fun HomeRoute(onOpenSettings: () -> Unit, viewModel: HomeViewModel = hiltViewModel()) {
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    val splashStep by viewModel.splashStep.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+
+    LifecycleResumeEffect(Unit) {
+        viewModel.onResume()
+        onPauseOrDispose { }
+    }
+    LaunchedEffect(viewModel) {
+        viewModel.events.collect { event ->
+            when (event) {
+                HomeEvent.OpenSettings -> onOpenSettings()
+                HomeEvent.FixHomeRole -> context.startActivity(SystemIntents.requestHomeRole(context))
+            }
+        }
+    }
+
+    val step = splashStep
+    if (step != null) {
+        SplashContent(stepIndex = step, steps = viewModel.splashSteps)
+    } else {
+        HomeScreen(
+            state = state,
+            onCoreTap = viewModel::onCoreTap,
+            onCoreLongPress = viewModel::onCoreLongPress,
+            onTypedSubmit = viewModel::onTypedSubmit,
+            onTypingDismiss = viewModel::onTypingDismiss,
+            onStatusTap = viewModel::onStatusTap,
+        )
+    }
+}
+
+/** The approved home layout: title, the core between waveforms, hint, subtitles, status, floor ring. */
+@Composable
+fun HomeScreen(
+    state: HomeUiState,
+    onCoreTap: () -> Unit,
+    onCoreLongPress: () -> Unit,
+    onTypedSubmit: (String) -> Unit,
+    onTypingDismiss: () -> Unit,
+    onStatusTap: () -> Unit,
+) {
+    HudBackground {
+        Column(
+            Modifier
+                .fillMaxSize()
+                .safeDrawingPadding()
+                .padding(horizontal = 24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Spacer(Modifier.weight(0.6f))
+            Text(
+                "KATTAPPA",
+                style = MaterialTheme.typography.displayMedium.copy(shadow = CyanGlow),
+                color = KattappaColors.cyan,
+            )
+            Text(
+                "YOUR PERSONAL AI ASSISTANT",
+                style = MaterialTheme.typography.labelMedium,
+                color = KattappaColors.muted,
+            )
+            Spacer(Modifier.weight(0.5f))
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
+                val listening = state.coreState == CoreState.Listening
+                Waveform(level = 0f, active = listening, mirrored = false)
+                KattappaCore(
+                    state = state.coreState,
+                    level = 0f,
+                    onTap = onCoreTap,
+                    onLongPress = onCoreLongPress,
+                )
+                Waveform(level = 0f, active = listening, mirrored = true)
+            }
+            Spacer(Modifier.weight(0.35f))
+            Text(
+                state.headline,
+                style = MaterialTheme.typography.headlineMedium.copy(shadow = CyanGlow),
+                color = KattappaColors.cyan,
+                textAlign = TextAlign.Center,
+            )
+            Spacer(Modifier.height(6.dp))
+            Text(state.hint, style = MaterialTheme.typography.bodyLarge, color = KattappaColors.text, textAlign = TextAlign.Center)
+            Spacer(Modifier.height(12.dp))
+            Box(
+                Modifier
+                    .width(120.dp)
+                    .height(1.dp)
+                    .background(KattappaColors.cyan.copy(alpha = 0.7f)),
+            )
+            Subtitles(state.userLine, state.replyLine)
+            Spacer(Modifier.weight(0.3f))
+            Text(
+                state.status,
+                modifier = if (state.statusWarning) Modifier.clickable(onClick = onStatusTap) else Modifier,
+                style = MaterialTheme.typography.labelLarge.copy(letterSpacing = 3.sp),
+                color = if (state.statusWarning) KattappaColors.warning else KattappaColors.text,
+            )
+            Text(
+                if (state.statusWarning) "TAP TO FIX" else "ALL SYSTEMS STANDBY",
+                style = MaterialTheme.typography.labelMedium,
+                color = KattappaColors.muted,
+            )
+            Spacer(Modifier.weight(0.9f))
+        }
+
+        if (state.typing) {
+            TypingBar(
+                onSubmit = onTypedSubmit,
+                onDismiss = onTypingDismiss,
+                modifier = Modifier.align(Alignment.BottomCenter),
+            )
+        }
+    }
+}
+
+@Composable
+private fun Subtitles(userLine: String?, replyLine: String?) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .padding(top = 12.dp)
+            .height(96.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        if (userLine != null) {
+            Text(
+                "“$userLine”",
+                style = MaterialTheme.typography.bodyMedium.copy(fontStyle = FontStyle.Italic),
+                color = KattappaColors.muted,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.Center,
+            )
+        }
+        if (replyLine != null) {
+            Text(
+                replyLine,
+                style = MaterialTheme.typography.bodyLarge,
+                color = KattappaColors.text,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.Center,
+            )
+        }
+    }
+}
+
+/** Hidden typing fallback, opened by long-pressing the core. Back or the IME's Send closes it. */
+@Composable
+private fun TypingBar(onSubmit: (String) -> Unit, onDismiss: () -> Unit, modifier: Modifier = Modifier) {
+    var text by remember { mutableStateOf("") }
+    val focus = remember { FocusRequester() }
+    BackHandler(onBack = onDismiss)
+    LaunchedEffect(Unit) { focus.requestFocus() }
+
+    Row(
+        modifier
+            .fillMaxWidth()
+            .background(KattappaColors.bgTop.copy(alpha = 0.92f))
+            .navigationBarsPadding()
+            .imePadding()
+            .padding(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        OutlinedTextField(
+            value = text,
+            onValueChange = { text = it },
+            modifier = Modifier
+                .weight(1f)
+                .focusRequester(focus),
+            placeholder = { Text("Type a command", color = KattappaColors.muted) },
+            singleLine = true,
+            shape = CutCornerShape(8.dp),
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+            keyboardActions = KeyboardActions(onSend = { onSubmit(text) }),
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedBorderColor = KattappaColors.cyan,
+                unfocusedBorderColor = KattappaColors.panelStroke,
+                cursorColor = KattappaColors.cyan,
+                focusedTextColor = KattappaColors.text,
+                unfocusedTextColor = KattappaColors.text,
+            ),
+        )
+        IconButton(onClick = { onSubmit(text) }) {
+            Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "Send", tint = KattappaColors.cyan)
+        }
+    }
+}
