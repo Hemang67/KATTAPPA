@@ -1,14 +1,20 @@
 package com.kattappa.assistant.updater
 
 import com.google.common.truth.Truth.assertThat
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.File
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class UpdateManagerTest {
     @get:Rule val tmp = TemporaryFolder()
 
@@ -132,10 +138,43 @@ class UpdateManagerTest {
         assertThat(m.state.value).isEqualTo(UpdateUiState.Failed("Install cancelled. Nothing was installed."))
     }
 
+    @Test fun leavingSettingsDuringDownload_restoresAvailable() = runTest {
+        downloader.hang = true
+        val m = manager()
+        m.checkNow()
+        val job = launch { m.downloadAndInstall() }
+        advanceUntilIdle()
+        assertThat(m.state.value).isInstanceOf(UpdateUiState.Downloading::class.java)
+        job.cancel()
+        advanceUntilIdle()
+        assertThat(m.state.value).isEqualTo(UpdateUiState.Available(info))
+    }
+
+    @Test fun leavingSettingsDuringInstallPrompt_restoresAvailable() = runTest {
+        installer.hangAfterPrompt = true
+        val m = manager()
+        m.checkNow()
+        val job = launch { m.downloadAndInstall() }
+        advanceUntilIdle()
+        assertThat(m.state.value).isEqualTo(UpdateUiState.Installing)
+        job.cancel()
+        advanceUntilIdle()
+        assertThat(m.state.value).isEqualTo(UpdateUiState.Available(info))
+        // and the owner can try again
+        installer.hangAfterPrompt = false
+        m.downloadAndInstall()
+        assertThat(m.state.value).isEqualTo(UpdateUiState.Installing)
+    }
+
     private inner class FakeDownloader : Downloader {
         var downloads = 0
+        var hang = false
         override suspend fun download(url: String, dest: File, expectedSize: Long, onProgress: (Float) -> Unit): DownloadResult {
             downloads++
+            if (hang) {
+                onProgress(0.4f)
+                awaitCancellation()
+            }
             dest.parentFile?.mkdirs()
             dest.writeText(apkBytes)
             onProgress(1f)
@@ -147,8 +186,15 @@ class UpdateManagerTest {
     private class FakeInstaller : InstallerGateway {
         var installed: File? = null
         var outcomes: List<InstallOutcome> = listOf(InstallOutcome.NeedsUserAction)
+        var hangAfterPrompt = false
         override fun install(apk: File): Flow<InstallOutcome> {
             installed = apk
+            if (hangAfterPrompt) {
+                return flow {
+                    emit(InstallOutcome.NeedsUserAction)
+                    awaitCancellation()
+                }
+            }
             return flowOf(*outcomes.toTypedArray())
         }
     }

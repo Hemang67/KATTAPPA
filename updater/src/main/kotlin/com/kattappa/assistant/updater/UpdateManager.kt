@@ -1,5 +1,6 @@
 package com.kattappa.assistant.updater
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -93,34 +94,45 @@ class UpdateManager(
                 mutable.value = UpdateUiState.NeedsInstallPermission
                 return
             }
-            mutable.value = UpdateUiState.Downloading(0f)
-            val checksum = downloader.fetchText(info.sha256Url)
-                ?: return fail("Could not download the checksum. Nothing was installed.")
-            val expected = Sha256.parseChecksumFile(checksum)
-                ?: return fail("The release checksum is unreadable. Nothing was installed.")
-
             val apk = File(cacheDir, "kattappa-${info.version}.apk")
-            val downloaded = downloader.download(info.apkUrl, apk, info.apkSizeBytes) { progress ->
-                mutable.value = UpdateUiState.Downloading(progress)
-            }
-            if (downloaded is DownloadResult.Failed) return fail("${downloaded.reason} Nothing was installed.")
-
-            mutable.value = UpdateUiState.Verifying
-            val verdict = verifier.verify(apk, expected, installedApp(), config.pinnedCertSha256)
-            if (verdict != VerifyResult.Ok) {
+            try {
+                downloadVerifyInstall(info, apk)
+            } catch (e: CancellationException) {
+                // The owner left Settings mid-way: the update is still available, nothing was installed.
                 apk.delete()
-                return fail(reasonFor(verdict))
+                mutable.value = UpdateUiState.Available(info)
+                throw e
             }
+        }
+    }
 
-            mutable.value = UpdateUiState.Installing
-            installer.install(apk).collect { outcome ->
-                when (outcome) {
-                    // Success: Android replaces and restarts the app. NeedsUserAction: its prompt is up.
-                    InstallOutcome.Success, InstallOutcome.NeedsUserAction -> mutable.value = UpdateUiState.Installing
-                    is InstallOutcome.Failed -> {
-                        apk.delete()
-                        mutable.value = UpdateUiState.Failed("${outcome.reason} Nothing was installed.")
-                    }
+    private suspend fun downloadVerifyInstall(info: UpdateInfo, apk: File) {
+        mutable.value = UpdateUiState.Downloading(0f)
+        val checksum = downloader.fetchText(info.sha256Url)
+            ?: return fail("Could not download the checksum. Nothing was installed.")
+        val expected = Sha256.parseChecksumFile(checksum)
+            ?: return fail("The release checksum is unreadable. Nothing was installed.")
+
+        val downloaded = downloader.download(info.apkUrl, apk, info.apkSizeBytes) { progress ->
+            mutable.value = UpdateUiState.Downloading(progress)
+        }
+        if (downloaded is DownloadResult.Failed) return fail("${downloaded.reason} Nothing was installed.")
+
+        mutable.value = UpdateUiState.Verifying
+        val verdict = verifier.verify(apk, expected, installedApp(), config.pinnedCertSha256)
+        if (verdict != VerifyResult.Ok) {
+            apk.delete()
+            return fail(reasonFor(verdict))
+        }
+
+        mutable.value = UpdateUiState.Installing
+        installer.install(apk).collect { outcome ->
+            when (outcome) {
+                // Success: Android replaces and restarts the app. NeedsUserAction: its prompt is up.
+                InstallOutcome.Success, InstallOutcome.NeedsUserAction -> mutable.value = UpdateUiState.Installing
+                is InstallOutcome.Failed -> {
+                    apk.delete()
+                    mutable.value = UpdateUiState.Failed("${outcome.reason} Nothing was installed.")
                 }
             }
         }

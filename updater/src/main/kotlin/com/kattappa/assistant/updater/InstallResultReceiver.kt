@@ -1,6 +1,7 @@
 package com.kattappa.assistant.updater
 
 import android.app.PendingIntent
+import android.content.ActivityNotFoundException
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -29,12 +30,7 @@ class InstallResultReceiver : BroadcastReceiver() {
         val sessionId = intent.getIntExtra(PackageInstaller.EXTRA_SESSION_ID, -1)
         val status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)
         val outcome = when (status) {
-            PackageInstaller.STATUS_PENDING_USER_ACTION -> {
-                IntentCompat.getParcelableExtra(intent, Intent.EXTRA_INTENT, Intent::class.java)?.let { confirm ->
-                    context.startActivity(confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                }
-                InstallOutcome.NeedsUserAction
-            }
+            PackageInstaller.STATUS_PENDING_USER_ACTION -> showConfirmation(context, intent)
             PackageInstaller.STATUS_SUCCESS -> InstallOutcome.Success
             PackageInstaller.STATUS_FAILURE_ABORTED -> InstallOutcome.Failed("Install cancelled.")
             PackageInstaller.STATUS_FAILURE_STORAGE -> InstallOutcome.Failed("Not enough storage.")
@@ -44,6 +40,19 @@ class InstallResultReceiver : BroadcastReceiver() {
             )
         }
         InstallEvents.emit(InstallEvent(sessionId, outcome))
+    }
+
+    private fun showConfirmation(context: Context, intent: Intent): InstallOutcome {
+        val confirm = IntentCompat.getParcelableExtra(intent, Intent.EXTRA_INTENT, Intent::class.java)
+            ?: return InstallOutcome.Failed("Android could not show the install confirmation.")
+        return try {
+            context.startActivity(confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            InstallOutcome.NeedsUserAction
+        } catch (_: ActivityNotFoundException) {
+            InstallOutcome.Failed("Android could not show the install confirmation.")
+        } catch (_: SecurityException) {
+            InstallOutcome.Failed("Android could not show the install confirmation.")
+        }
     }
 
     companion object {

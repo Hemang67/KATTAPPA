@@ -52,8 +52,20 @@ class AndroidInstallerGateway(private val context: Context) : InstallerGateway {
                 }
                 .collect { send(it) }
         }
-        installer.openSession(sessionId).use { session ->
-            session.commit(InstallResultReceiver.statusReceiver(context, sessionId))
+        try {
+            installer.openSession(sessionId).use { session ->
+                session.commit(InstallResultReceiver.statusReceiver(context, sessionId))
+            }
+        } catch (e: IOException) {
+            abandon(installer, sessionId)
+            results.cancel()
+            send(InstallOutcome.Failed("The installer stopped unexpectedly."))
+            return@channelFlow
+        } catch (e: SecurityException) {
+            abandon(installer, sessionId)
+            results.cancel()
+            send(InstallOutcome.Failed("KATTAPPA is not allowed to install updates."))
+            return@channelFlow
         }
         results.join()
     }
@@ -66,12 +78,28 @@ class AndroidInstallerGateway(private val context: Context) : InstallerGateway {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) setRequestUpdateOwnership(true)
         }
         val sessionId = installer.createSession(params)
-        installer.openSession(sessionId).use { session ->
-            session.openWrite("kattappa.apk", 0, apk.length()).use { out ->
-                apk.inputStream().use { it.copyTo(out) }
-                session.fsync(out)
+        try {
+            installer.openSession(sessionId).use { session ->
+                session.openWrite("kattappa.apk", 0, apk.length()).use { out ->
+                    apk.inputStream().use { it.copyTo(out) }
+                    session.fsync(out)
+                }
             }
+        } catch (e: IOException) {
+            abandon(installer, sessionId)
+            throw e
+        } catch (e: SecurityException) {
+            abandon(installer, sessionId)
+            throw e
         }
         return sessionId
+    }
+
+    private fun abandon(installer: PackageInstaller, sessionId: Int) {
+        try {
+            installer.abandonSession(sessionId)
+        } catch (_: SecurityException) {
+            // Already gone.
+        }
     }
 }
