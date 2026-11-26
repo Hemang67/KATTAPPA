@@ -99,10 +99,8 @@ class ConversationControllerTest {
         assertThat(c.state.value.phase).isEqualTo(ConversationPhase.Listening)
     }
 
-    @Test fun tapWhileUnderstanding_isIgnored() = runTest {
-        val c = controller()
-        c.onTyped("hello")
-        // typed turns go straight to speaking; nothing to understand asynchronously, so check no extra listen
+    @Test fun typedTurn_neverOpensTheMicrophone() = runTest {
+        controller().onTyped("hello")
         runCurrent()
         assertThat(stt.listenCalls).isEmpty()
     }
