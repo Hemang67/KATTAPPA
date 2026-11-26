@@ -28,6 +28,7 @@ import com.kattappa.assistant.core.designsystem.component.HudSwitch
 import com.kattappa.assistant.core.designsystem.theme.KattappaColors
 import com.kattappa.assistant.domain.Phrases
 import com.kattappa.assistant.domain.speech.SpeechAvailability
+import com.kattappa.assistant.domain.speech.availabilityText
 import kotlin.math.abs
 import kotlin.math.roundToInt
 

@@ -42,6 +42,8 @@ import com.kattappa.assistant.core.designsystem.component.HudHeader
 import com.kattappa.assistant.core.designsystem.component.HudPanel
 import com.kattappa.assistant.core.designsystem.component.HudSegmented
 import com.kattappa.assistant.core.designsystem.theme.KattappaColors
+import com.kattappa.assistant.domain.speech.SpeechAvailability
+import com.kattappa.assistant.domain.speech.availabilityText
 import com.kattappa.assistant.integration.system.SystemIntents
 import com.kattappa.assistant.integration.system.rememberHomeRoleRequest
 
@@ -57,6 +59,16 @@ private fun copyFor(step: OnboardingStep) = when (step) {
         "Microphone",
         "KATTAPPA listens only when you tap the core (or, later, when you turn on “Hey Kattappa”). Recordings are never stored.",
         "Allow microphone",
+    )
+    OnboardingStep.Speech -> StepCopy(
+        "Offline speech",
+        "KATTAPPA uses your phone's own speech recognition. When the language pack is on the phone, your voice never leaves it.",
+        null,
+    )
+    OnboardingStep.Voice -> StepCopy(
+        "Voice",
+        "This is how KATTAPPA will sound. You can choose another voice and its depth in Settings › Voice Response.",
+        null,
     )
     OnboardingStep.Notifications -> StepCopy(
         "Notifications",
@@ -108,12 +120,15 @@ fun OnboardingRoute(onFinished: () -> Unit, viewModel: OnboardingViewModel = hil
                     }
                 OnboardingStep.HomeApp -> requestHomeRole()
                 OnboardingStep.Updates -> context.startActivity(SystemIntents.manageUnknownSources(context))
-                OnboardingStep.Language, OnboardingStep.Summary -> Unit
+                OnboardingStep.Language, OnboardingStep.Speech, OnboardingStep.Voice, OnboardingStep.Summary -> Unit
             }
         },
         onNext = viewModel::next,
         onSkip = viewModel::skip,
         onFinish = viewModel::finish,
+        onDownloadSpeech = viewModel::downloadSpeech,
+        onAllowOnlineSpeech = viewModel::allowOnlineSpeech,
+        onPreviewVoice = viewModel::previewVoice,
     )
 }
 
@@ -125,6 +140,9 @@ fun OnboardingScreen(
     onNext: () -> Unit,
     onSkip: () -> Unit,
     onFinish: () -> Unit,
+    onDownloadSpeech: () -> Unit = {},
+    onAllowOnlineSpeech: () -> Unit = {},
+    onPreviewVoice: () -> Unit = {},
 ) {
     val copy = copyFor(state.step)
     HudBackground(showFloorRing = false) {
@@ -142,6 +160,34 @@ fun OnboardingScreen(
                 when (state.step) {
                     OnboardingStep.Language -> {
                         HudSegmented(AppLanguage.entries, state.language, { it.nativeName }, onLanguage, Modifier.fillMaxWidth())
+                        HudButton("Continue", onNext)
+                    }
+                    OnboardingStep.Speech -> {
+                        Text(
+                            "${englishName(state.language)}: ${availabilityText(state.speechAvailability)}",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = if (state.satisfied) KattappaColors.cyan else KattappaColors.text,
+                        )
+                        when {
+                            state.satisfied -> HudButton("Continue", onNext)
+                            state.speechAvailability == SpeechAvailability.DownloadableOffline -> {
+                                HudButton("Download offline speech", onDownloadSpeech)
+                                TextButton(onClick = onSkip) { Text("Skip for now", color = KattappaColors.muted) }
+                            }
+                            state.speechAvailability == SpeechAvailability.OnlineOnly -> {
+                                Text(
+                                    "Your voice for ${englishName(state.language)} commands would be sent to Google to be recognised.",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = KattappaColors.muted,
+                                )
+                                HudButton("Allow Google online recognition", onAllowOnlineSpeech)
+                                TextButton(onClick = onSkip) { Text("Skip for now", color = KattappaColors.muted) }
+                            }
+                            else -> HudButton("Continue", onNext)
+                        }
+                    }
+                    OnboardingStep.Voice -> {
+                        HudButton("▶ Preview", onPreviewVoice)
                         HudButton("Continue", onNext)
                     }
                     OnboardingStep.Summary -> {

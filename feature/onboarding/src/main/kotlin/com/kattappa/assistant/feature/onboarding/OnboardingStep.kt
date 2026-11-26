@@ -1,19 +1,26 @@
 package com.kattappa.assistant.feature.onboarding
 
 import com.kattappa.assistant.core.common.AppLanguage
+import com.kattappa.assistant.domain.speech.SpeechAvailability
 import com.kattappa.assistant.integration.system.SystemStatus
 
-/** First-run steps, in order. Later phases add steps (speech packs, assistant role, wake word…). */
-enum class OnboardingStep { Language, Microphone, Notifications, HomeApp, Updates, Summary }
+/** First-run steps, in order. Later phases add steps (assistant role, wake word…). */
+enum class OnboardingStep { Language, Microphone, Speech, Voice, Notifications, HomeApp, Updates, Summary }
 
-/** Whether the system already has what [step] asks for. Language and Summary are never "granted". */
-fun isSatisfied(step: OnboardingStep, status: SystemStatus): Boolean = when (step) {
-    OnboardingStep.Microphone -> status.microphoneGranted
-    OnboardingStep.Notifications -> status.notificationsGranted
-    OnboardingStep.HomeApp -> status.isDefaultHome
-    OnboardingStep.Updates -> status.canInstallPackages
-    OnboardingStep.Language, OnboardingStep.Summary -> false
-}
+/**
+ * Whether the phone already has what [step] asks for. Speech is ready when the language works
+ * offline, when Android can't tell yet (Android 12), or when the owner allowed online recognition.
+ * Language, Voice and Summary are never "granted".
+ */
+fun isSatisfied(step: OnboardingStep, status: SystemStatus, speech: SpeechAvailability, onlineConsent: Boolean): Boolean =
+    when (step) {
+        OnboardingStep.Microphone -> status.microphoneGranted
+        OnboardingStep.Speech -> speech == SpeechAvailability.InstalledOffline || speech == SpeechAvailability.Unknown || onlineConsent
+        OnboardingStep.Notifications -> status.notificationsGranted
+        OnboardingStep.HomeApp -> status.isDefaultHome
+        OnboardingStep.Updates -> status.canInstallPackages
+        OnboardingStep.Language, OnboardingStep.Voice, OnboardingStep.Summary -> false
+    }
 
 data class OnboardingUiState(
     val step: OnboardingStep,
@@ -21,11 +28,20 @@ data class OnboardingUiState(
     val language: AppLanguage,
     /** Each grantable item with its real current state. */
     val summary: List<Pair<String, Boolean>>,
+    val speechAvailability: SpeechAvailability = SpeechAvailability.Unknown,
+    val onlineConsent: Boolean = false,
 )
 
-internal fun summaryOf(status: SystemStatus): List<Pair<String, Boolean>> = listOf(
+internal fun summaryOf(status: SystemStatus, language: AppLanguage, speech: SpeechAvailability): List<Pair<String, Boolean>> = listOf(
     "Microphone" to status.microphoneGranted,
+    "Offline speech (${englishName(language)})" to (speech == SpeechAvailability.InstalledOffline),
     "Notifications" to status.notificationsGranted,
     "Home app" to status.isDefaultHome,
     "Install updates" to status.canInstallPackages,
 )
+
+internal fun englishName(l: AppLanguage) = when (l) {
+    AppLanguage.ENGLISH -> "English"
+    AppLanguage.HINDI -> "Hindi"
+    AppLanguage.GUJARATI -> "Gujarati"
+}

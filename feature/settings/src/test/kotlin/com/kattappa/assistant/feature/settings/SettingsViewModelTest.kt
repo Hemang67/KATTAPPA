@@ -9,6 +9,7 @@ import com.kattappa.assistant.core.testing.FakeTextToSpeechEngine
 import com.kattappa.assistant.core.testing.Spoken
 import com.kattappa.assistant.domain.Phrases
 import com.kattappa.assistant.domain.speech.SpeechAvailability
+import com.kattappa.assistant.domain.speech.availabilityText
 import com.kattappa.assistant.domain.speech.VoiceOption
 import com.kattappa.assistant.core.data.AssistantSettings
 import com.kattappa.assistant.core.data.InMemorySettingsRepository

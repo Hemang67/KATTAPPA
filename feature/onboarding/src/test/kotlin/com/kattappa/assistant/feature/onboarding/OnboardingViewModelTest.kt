@@ -2,14 +2,16 @@ package com.kattappa.assistant.feature.onboarding
 
 import com.google.common.truth.Truth.assertThat
 import com.kattappa.assistant.core.common.AppLanguage
-import com.kattappa.assistant.core.common.MessagingApp
 import com.kattappa.assistant.core.data.AssistantSettings
 import com.kattappa.assistant.core.data.InMemorySettingsRepository
+import com.kattappa.assistant.core.testing.FakeSpeechToTextEngine
+import com.kattappa.assistant.core.testing.FakeTextToSpeechEngine
+import com.kattappa.assistant.core.testing.Spoken
+import com.kattappa.assistant.domain.Phrases
+import com.kattappa.assistant.domain.speech.SpeechAvailability
 import com.kattappa.assistant.integration.system.SystemStatus
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
@@ -23,13 +25,24 @@ class OnboardingViewModelTest {
     private val dispatcher = UnconfinedTestDispatcher()
     private var settings = InMemorySettingsRepository()
     private var status = SystemStatus(isDefaultHome = false, microphoneGranted = false, notificationsGranted = true, canInstallPackages = false)
+    private val stt = FakeSpeechToTextEngine(availabilityOf = { SpeechAvailability.DownloadableOffline })
+    private val tts = FakeTextToSpeechEngine()
 
     @Before fun setUp() = Dispatchers.setMain(dispatcher)
     @After fun tearDown() = Dispatchers.resetMain()
 
-    private fun viewModel() = OnboardingViewModel(settings) { status }
+    private fun viewModel() = OnboardingViewModel(settings, { status }, stt, tts)
 
-    @Test fun stepsRunInEnumOrder() = runTest(dispatcher) {
+    private fun OnboardingViewModel.goTo(step: OnboardingStep) {
+        while (state.value.step != step) next()
+    }
+
+    @Test fun stepOrder() = assertThat(OnboardingStep.entries).containsExactly(
+        OnboardingStep.Language, OnboardingStep.Microphone, OnboardingStep.Speech, OnboardingStep.Voice,
+        OnboardingStep.Notifications, OnboardingStep.HomeApp, OnboardingStep.Updates, OnboardingStep.Summary,
+    ).inOrder()
+
+    @Test fun stepsRunInEnumOrder_andStopAtSummary() = runTest(dispatcher) {
         val vm = viewModel()
         val seen = mutableListOf(vm.state.value.step)
         repeat(OnboardingStep.entries.size - 1) {
@@ -51,11 +64,51 @@ class OnboardingViewModelTest {
 
     @Test fun resume_afterGrant_marksStepSatisfied() = runTest(dispatcher) {
         val vm = viewModel()
-        vm.next()
+        vm.goTo(OnboardingStep.Microphone)
         assertThat(vm.state.value.satisfied).isFalse()
         status = status.copy(microphoneGranted = true)
         vm.onResume()
         assertThat(vm.state.value.satisfied).isTrue()
+    }
+
+    @Test fun speechStep_notSatisfied_whileOnlyDownloadable() = runTest(dispatcher) {
+        val vm = viewModel()
+        vm.goTo(OnboardingStep.Speech)
+        assertThat(vm.state.value.satisfied).isFalse()
+        assertThat(vm.state.value.speechAvailability).isEqualTo(SpeechAvailability.DownloadableOffline)
+    }
+
+    @Test fun speechStep_satisfied_whenInstalled() = runTest(dispatcher) {
+        stt.availabilityOf = { SpeechAvailability.InstalledOffline }
+        val vm = viewModel()
+        vm.goTo(OnboardingStep.Speech)
+        assertThat(vm.state.value.satisfied).isTrue()
+    }
+
+    @Test fun speechStep_download_requestsThePack() = runTest(dispatcher) {
+        val vm = viewModel()
+        vm.goTo(OnboardingStep.Speech)
+        vm.downloadSpeech()
+        assertThat(stt.downloads).containsExactly(AppLanguage.ENGLISH)
+    }
+
+    @Test fun speechStep_consentSatisfies() = runTest(dispatcher) {
+        stt.availabilityOf = { SpeechAvailability.OnlineOnly }
+        settings = InMemorySettingsRepository(AssistantSettings(language = AppLanguage.GUJARATI))
+        val vm = viewModel()
+        vm.goTo(OnboardingStep.Speech)
+        assertThat(vm.state.value.satisfied).isFalse()
+        vm.allowOnlineSpeech()
+        assertThat(settings.current.onlineSpeechConsent).containsExactly(AppLanguage.GUJARATI)
+        assertThat(vm.state.value.satisfied).isTrue()
+    }
+
+    @Test fun voiceStep_preview_speaksSample() = runTest(dispatcher) {
+        settings = InMemorySettingsRepository(AssistantSettings(language = AppLanguage.HINDI))
+        val vm = viewModel()
+        vm.goTo(OnboardingStep.Voice)
+        vm.previewVoice()
+        assertThat(tts.spoken).containsExactly(Spoken(Phrases.sample(AppLanguage.HINDI), AppLanguage.HINDI, null, 0.9f))
     }
 
     @Test fun finish_persistsCompleted() = runTest(dispatcher) {
@@ -79,17 +132,20 @@ class OnboardingViewModelTest {
         assertThat(vm.state.value.step).isEqualTo(OnboardingStep.Microphone)
     }
 
-    @Test fun setLanguage_persists() = runTest(dispatcher) {
+    @Test fun setLanguage_persists_andRechecksSpeech() = runTest(dispatcher) {
+        stt.availabilityOf = { if (it == AppLanguage.GUJARATI) SpeechAvailability.OnlineOnly else SpeechAvailability.InstalledOffline }
         val vm = viewModel()
         vm.setLanguage(AppLanguage.GUJARATI)
         assertThat(settings.current.language).isEqualTo(AppLanguage.GUJARATI)
         assertThat(vm.state.value.language).isEqualTo(AppLanguage.GUJARATI)
+        assertThat(vm.state.value.speechAvailability).isEqualTo(SpeechAvailability.OnlineOnly)
     }
 
-    @Test fun summary_reflectsRealStatus() = runTest(dispatcher) {
+    @Test fun summary_reflectsRealStatus_includingSpeech() = runTest(dispatcher) {
         val vm = viewModel()
         assertThat(vm.state.value.summary).containsExactly(
             "Microphone" to false,
+            "Offline speech (English)" to false,
             "Notifications" to true,
             "Home app" to false,
             "Install updates" to false,
@@ -98,12 +154,18 @@ class OnboardingViewModelTest {
 
     @Test fun isSatisfied_mapping() {
         val s = SystemStatus(isDefaultHome = true, microphoneGranted = true, notificationsGranted = false, canInstallPackages = true)
-        assertThat(isSatisfied(OnboardingStep.Microphone, s)).isTrue()
-        assertThat(isSatisfied(OnboardingStep.Notifications, s)).isFalse()
-        assertThat(isSatisfied(OnboardingStep.HomeApp, s)).isTrue()
-        assertThat(isSatisfied(OnboardingStep.Updates, s)).isTrue()
-        assertThat(isSatisfied(OnboardingStep.Language, s)).isFalse()
-        assertThat(isSatisfied(OnboardingStep.Summary, s)).isFalse()
+        fun sat(step: OnboardingStep, a: SpeechAvailability = SpeechAvailability.NotSupported, consent: Boolean = false) =
+            isSatisfied(step, s, a, consent)
+        assertThat(sat(OnboardingStep.Microphone)).isTrue()
+        assertThat(sat(OnboardingStep.Notifications)).isFalse()
+        assertThat(sat(OnboardingStep.HomeApp)).isTrue()
+        assertThat(sat(OnboardingStep.Updates)).isTrue()
+        assertThat(sat(OnboardingStep.Language)).isFalse()
+        assertThat(sat(OnboardingStep.Voice)).isFalse()
+        assertThat(sat(OnboardingStep.Summary)).isFalse()
+        assertThat(sat(OnboardingStep.Speech, SpeechAvailability.InstalledOffline)).isTrue()
+        assertThat(sat(OnboardingStep.Speech, SpeechAvailability.Unknown)).isTrue()
+        assertThat(sat(OnboardingStep.Speech, SpeechAvailability.OnlineOnly, consent = true)).isTrue()
+        assertThat(sat(OnboardingStep.Speech, SpeechAvailability.DownloadableOffline)).isFalse()
     }
-
 }
