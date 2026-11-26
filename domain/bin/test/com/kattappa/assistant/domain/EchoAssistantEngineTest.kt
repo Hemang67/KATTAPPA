@@ -22,14 +22,23 @@ class EchoAssistantEngineTest {
 
     @Test fun settingsWord_anyLanguage_trimmedAndCaseInsensitive() = runTest {
         assertThat(engine.handle(" Settings ", ENGLISH)).isEqualTo(openSettings)
-        assertThat(engine.handle("सेटिंग्स", HINDI)).isEqualTo(openSettings)
-        assertThat(engine.handle("સેટિંગ્સ", GUJARATI)).isEqualTo(openSettings)
+        assertThat(engine.handle("सेटिंग्स", HINDI)!!.action).isEqualTo(AssistantAction.OpenSettings)
+        assertThat(engine.handle("સેટિંગ્સ", GUJARATI)!!.action).isEqualTo(AssistantAction.OpenSettings)
     }
 
     @Test fun anythingElse_isEchoedAndLabelledAsStub() = runTest {
         assertThat(engine.handle("call papa", ENGLISH)!!.text)
             .isEqualTo("I heard: \"call papa\". Understanding commands arrives in phase 3.")
         assertThat(engine.handle("call papa", ENGLISH)!!.action).isEqualTo(AssistantAction.None)
+    }
+
+    @Test fun hindi_echoIsInHindi() = runTest {
+        assertThat(engine.handle("call papa", HINDI)!!.text).isEqualTo(Phrases.heard("call papa", HINDI))
+    }
+
+    @Test fun settings_inGujarati_answersInGujarati() = runTest {
+        assertThat(engine.handle("settings", GUJARATI))
+            .isEqualTo(AssistantReply(Phrases.openingSettings(GUJARATI), AssistantAction.OpenSettings))
     }
 
     @Test fun longInput_quoteIsCutTo120CharsWithEllipsis() = runTest {

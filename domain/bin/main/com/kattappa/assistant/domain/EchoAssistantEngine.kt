@@ -3,8 +3,8 @@ package com.kattappa.assistant.domain
 import com.kattappa.assistant.core.common.AppLanguage
 
 /**
- * Phase 1 placeholder. It understands only "settings" and says plainly that real
- * command understanding arrives in phase 3 — it never pretends to act.
+ * Placeholder until phase 3. It understands only "settings" and says plainly, in the owner's
+ * language, that real command understanding arrives in phase 3 — it never pretends to act.
  */
 class EchoAssistantEngine : AssistantEngine {
 
@@ -12,10 +12,10 @@ class EchoAssistantEngine : AssistantEngine {
         val text = input.trim()
         if (text.isEmpty()) return null
         if (text.lowercase() in SETTINGS_WORDS) {
-            return AssistantReply("Opening settings.", AssistantAction.OpenSettings)
+            return AssistantReply(Phrases.openingSettings(language), AssistantAction.OpenSettings)
         }
         val quoted = if (text.length > MAX_ECHO) text.take(MAX_ECHO) + "…" else text
-        return AssistantReply("I heard: \"$quoted\". Understanding commands arrives in phase 3.")
+        return AssistantReply(Phrases.heard(quoted, language))
     }
 
     private companion object {
