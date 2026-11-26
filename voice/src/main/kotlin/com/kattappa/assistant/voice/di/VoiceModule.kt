@@ -2,7 +2,9 @@ package com.kattappa.assistant.voice.di
 
 import android.content.Context
 import com.kattappa.assistant.domain.speech.SpeechToTextEngine
+import com.kattappa.assistant.domain.speech.TextToSpeechEngine
 import com.kattappa.assistant.voice.stt.AndroidSpeechEngine
+import com.kattappa.assistant.voice.tts.AndroidTtsEngine
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -16,4 +18,8 @@ object VoiceModule {
     @Provides
     @Singleton
     fun speechToText(@ApplicationContext context: Context): SpeechToTextEngine = AndroidSpeechEngine(context)
+
+    @Provides
+    @Singleton
+    fun textToSpeech(@ApplicationContext context: Context): TextToSpeechEngine = AndroidTtsEngine(context)
 }
