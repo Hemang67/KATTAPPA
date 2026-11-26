@@ -2,17 +2,21 @@ package com.kattappa.assistant.feature.launcher
 
 import app.cash.turbine.test
 import com.google.common.truth.Truth.assertThat
-import com.kattappa.assistant.core.common.AppLanguage
-import com.kattappa.assistant.core.common.MessagingApp
+import com.kattappa.assistant.core.common.AppLanguage.ENGLISH
+import com.kattappa.assistant.core.common.AppLanguage.GUJARATI
 import com.kattappa.assistant.core.data.AssistantSettings
 import com.kattappa.assistant.core.data.InMemorySettingsRepository
 import com.kattappa.assistant.core.designsystem.motion.CoreState
+import com.kattappa.assistant.core.testing.FakeSpeechToTextEngine
+import com.kattappa.assistant.core.testing.FakeTextToSpeechEngine
 import com.kattappa.assistant.domain.EchoAssistantEngine
+import com.kattappa.assistant.domain.Phrases
+import com.kattappa.assistant.domain.conversation.ConversationPrompt
+import com.kattappa.assistant.domain.speech.SpeechAvailability
+import com.kattappa.assistant.domain.speech.SttEvent
 import com.kattappa.assistant.integration.system.SystemStatus
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
@@ -27,46 +31,149 @@ class HomeViewModelTest {
     private val dispatcher = StandardTestDispatcher()
     private var status = SystemStatus(isDefaultHome = true, microphoneGranted = true, notificationsGranted = true, canInstallPackages = true)
     private var settings = InMemorySettingsRepository()
+    private val stt = FakeSpeechToTextEngine()
+    private val tts = FakeTextToSpeechEngine()
+    private val voice = Capabilities(voiceInput = true, wakeWord = false, powerButton = false)
 
     @Before fun setUp() = Dispatchers.setMain(dispatcher)
     @After fun tearDown() = Dispatchers.resetMain()
 
-    private fun viewModel() = HomeViewModel(
-        settings = settings,
-        statusReader = { status },
-        engine = EchoAssistantEngine(),
-        capabilities = Capabilities(voiceInput = false, wakeWord = false, powerButton = false),
-        startup = StartupInitializer(settings) { status },
-    )
+    private fun viewModel(startup: StartupInitializer = StartupInitializer(settings) { status }) =
+        HomeViewModel(settings, { status }, stt, tts, EchoAssistantEngine(), voice, startup)
 
-    @Test fun tapWithoutVoice_explainsAndStaysIdle() = runTest(dispatcher) {
+    @Test fun headlineAndHint_advertiseTapToSpeak() = runTest(dispatcher) {
+        val vm = viewModel()
+        advanceUntilIdle()
+        assertThat(vm.state.value.headline).isEqualTo("TAP TO SPEAK")
+        assertThat(vm.state.value.hint).isEqualTo("Tap the core to speak")
+    }
+
+    @Test fun tap_listens_showsPartial_thenSpeaksReply() = runTest(dispatcher) {
+        stt.script += listOf(SttEvent.Partial("call"))
         val vm = viewModel()
         vm.onCoreTap()
         advanceUntilIdle()
-        assertThat(vm.state.value.replyLine).isEqualTo("Voice input arrives in phase 2. Long-press the core to type.")
+        assertThat(vm.state.value.coreState).isEqualTo(CoreState.Listening)
+        assertThat(vm.state.value.userLine).isEqualTo("call")
+        vm.onCoreTap() // stop listening
+        advanceUntilIdle()
+        stt.script += listOf(SttEvent.Final(listOf("call papa"), null))
+        vm.onCoreTap()
+        advanceUntilIdle()
+        assertThat(tts.spoken.single().text).isEqualTo(Phrases.heard("call papa", ENGLISH))
         assertThat(vm.state.value.coreState).isEqualTo(CoreState.Idle)
     }
 
-    @Test fun longPress_opensTyping() = runTest(dispatcher) {
+    @Test fun tapWithoutMic_prompts_andTheButtonAsksForPermission() = runTest(dispatcher) {
+        status = status.copy(microphoneGranted = false)
         val vm = viewModel()
-        vm.onCoreLongPress()
-        assertThat(vm.state.value.typing).isTrue()
+        vm.onCoreTap()
+        advanceUntilIdle()
+        assertThat(vm.state.value.prompt).isEqualTo(ConversationPrompt.MicPermission)
+        assertThat(vm.state.value.coreState).isEqualTo(CoreState.Attention)
+        vm.events.test {
+            vm.onPromptAction()
+            advanceUntilIdle()
+            assertThat(awaitItem()).isEqualTo(HomeEvent.RequestMicPermission)
+        }
     }
 
-    @Test fun blankSubmit_changesNothing() = runTest(dispatcher) {
+    @Test fun micGranted_afterPrompt_listensRightAway() = runTest(dispatcher) {
+        status = status.copy(microphoneGranted = false)
+        val vm = viewModel()
+        vm.onCoreTap()
+        advanceUntilIdle()
+        status = status.copy(microphoneGranted = true)
+        vm.onMicPermissionResult(granted = true)
+        advanceUntilIdle()
+        assertThat(vm.state.value.prompt).isNull()
+        assertThat(stt.listenCalls).hasSize(1)
+    }
+
+    @Test fun onlineConsentPrompt_allow_savesConsentAndListens() = runTest(dispatcher) {
+        settings = InMemorySettingsRepository(AssistantSettings(language = GUJARATI))
+        stt.availabilityOf = { SpeechAvailability.OnlineOnly }
+        val vm = viewModel()
+        vm.onCoreTap()
+        advanceUntilIdle()
+        assertThat(vm.state.value.prompt).isEqualTo(ConversationPrompt.OnlineConsent(GUJARATI))
+        vm.onPromptAction()
+        advanceUntilIdle()
+        assertThat(settings.current.onlineSpeechConsent).containsExactly(GUJARATI)
+        assertThat(stt.listenCalls).containsExactly(GUJARATI to true)
+    }
+
+    @Test fun downloadPrompt_requestsTheOfflinePack() = runTest(dispatcher) {
+        stt.availabilityOf = { SpeechAvailability.DownloadableOffline }
+        val vm = viewModel()
+        vm.onCoreTap()
+        advanceUntilIdle()
+        vm.onPromptAction()
+        advanceUntilIdle()
+        assertThat(stt.downloads).containsExactly(ENGLISH)
+        assertThat(vm.state.value.prompt).isNull()
+    }
+
+    @Test fun pause_cancelsTheTurn_andReleasesTheMicrophone() = runTest(dispatcher) {
+        val vm = viewModel()
+        vm.onCoreTap()
+        advanceUntilIdle()
+        assertThat(stt.activeCollectors).isEqualTo(1)
+        vm.onPause()
+        advanceUntilIdle()
+        assertThat(stt.activeCollectors).isEqualTo(0)
+        assertThat(vm.state.value.coreState).isEqualTo(CoreState.Idle)
+    }
+
+    @Test fun micRevoked_showsStatus_andTapAsksForPermission() = runTest(dispatcher) {
+        val vm = viewModel()
+        advanceUntilIdle()
+        status = status.copy(microphoneGranted = false)
+        vm.onResume()
+        advanceUntilIdle()
+        assertThat(vm.state.value.status).isEqualTo("MICROPHONE PERMISSION NEEDED")
+        assertThat(vm.state.value.statusWarning).isTrue()
+        vm.events.test {
+            vm.onStatusTap()
+            advanceUntilIdle()
+            assertThat(awaitItem()).isEqualTo(HomeEvent.RequestMicPermission)
+        }
+    }
+
+    @Test fun notHome_statusTap_asksToFixHomeRole() = runTest(dispatcher) {
+        status = status.copy(isDefaultHome = false)
+        val vm = viewModel()
+        advanceUntilIdle()
+        assertThat(vm.state.value.status).isEqualTo("NOT SET AS HOME APP")
+        vm.events.test {
+            vm.onStatusTap()
+            advanceUntilIdle()
+            assertThat(awaitItem()).isEqualTo(HomeEvent.FixHomeRole)
+        }
+    }
+
+    @Test fun longPress_opensTyping_andStopsListening() = runTest(dispatcher) {
+        val vm = viewModel()
+        vm.onCoreTap()
+        advanceUntilIdle()
+        vm.onCoreLongPress()
+        advanceUntilIdle()
+        assertThat(vm.state.value.typing).isTrue()
+        assertThat(stt.activeCollectors).isEqualTo(0)
+    }
+
+    @Test fun blankSubmit_keepsTyping() = runTest(dispatcher) {
         val vm = viewModel()
         vm.onCoreLongPress()
         advanceUntilIdle()
-        val before = vm.state.value
         vm.onTypedSubmit("   ")
         advanceUntilIdle()
-        assertThat(vm.state.value).isEqualTo(before)
         assertThat(vm.state.value.typing).isTrue()
+        assertThat(tts.spoken).isEmpty()
     }
 
-    @Test fun settings_emitsOpenSettings() = runTest(dispatcher) {
+    @Test fun typedSettings_opensSettings() = runTest(dispatcher) {
         val vm = viewModel()
-        vm.onCoreLongPress()
         vm.events.test {
             vm.onTypedSubmit("settings")
             advanceUntilIdle()
@@ -76,50 +183,27 @@ class HomeViewModelTest {
         assertThat(vm.state.value.typing).isFalse()
     }
 
-    @Test fun otherCommand_showsLabelledStubReply() = runTest(dispatcher) {
+    @Test fun typedCommand_isEchoedAndSpoken() = runTest(dispatcher) {
         val vm = viewModel()
         vm.onTypedSubmit("call papa")
         advanceUntilIdle()
-        assertThat(vm.state.value.replyLine)
-            .isEqualTo("I heard: \"call papa\". Understanding commands arrives in phase 3.")
-        assertThat(vm.state.value.coreState).isEqualTo(CoreState.Idle)
-    }
-
-    @Test fun resume_rereadsStatus() = runTest(dispatcher) {
-        val vm = viewModel()
-        advanceUntilIdle()
-        assertThat(vm.state.value.status).isEqualTo("READY TO ASSIST YOU")
-        status = status.copy(isDefaultHome = false)
-        vm.onResume()
-        assertThat(vm.state.value.status).isEqualTo("NOT SET AS HOME APP")
-        assertThat(vm.state.value.statusWarning).isTrue()
-    }
-
-    @Test fun statusTap_whenWarning_asksToFixHomeRole() = runTest(dispatcher) {
-        status = status.copy(isDefaultHome = false)
-        val vm = viewModel()
-        vm.events.test {
-            vm.onStatusTap()
-            advanceUntilIdle()
-            assertThat(awaitItem()).isEqualTo(HomeEvent.FixHomeRole)
-        }
+        assertThat(vm.state.value.replyLine).isEqualTo(Phrases.heard("call papa", ENGLISH))
+        assertThat(tts.spoken.single().text).isEqualTo(Phrases.heard("call papa", ENGLISH))
     }
 
     @Test fun longInput_userLineIsCapped() = runTest(dispatcher) {
         val vm = viewModel()
         vm.onTypedSubmit("x".repeat(600))
         advanceUntilIdle()
-        assertThat(vm.state.value.userLine!!.length).isAtMost(123)
+        assertThat(vm.state.value.userLine!!.length).isAtMost(121)
     }
 
     @Test fun splash_runsOncePerProcess() = runTest(dispatcher) {
         val startup = StartupInitializer(settings) { status }
-        val first = HomeViewModel(settings, { status }, EchoAssistantEngine(), Capabilities(false, false, false), startup)
+        val first = viewModel(startup)
         advanceUntilIdle()
         assertThat(first.splashStep.value).isNull()
         assertThat(startup.alreadyDone).isTrue()
-        val second = HomeViewModel(settings, { status }, EchoAssistantEngine(), Capabilities(false, false, false), startup)
-        assertThat(second.splashStep.value).isNull()
+        assertThat(viewModel(startup).splashStep.value).isNull()
     }
-
 }

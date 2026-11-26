@@ -6,16 +6,26 @@ import com.kattappa.assistant.core.data.SettingsRepository
 import com.kattappa.assistant.core.designsystem.motion.CoreState
 import com.kattappa.assistant.domain.AssistantAction
 import com.kattappa.assistant.domain.AssistantEngine
+import com.kattappa.assistant.domain.conversation.ConversationController
+import com.kattappa.assistant.domain.conversation.ConversationPhase
+import com.kattappa.assistant.domain.conversation.ConversationPrompt
+import com.kattappa.assistant.domain.conversation.ConversationState
+import com.kattappa.assistant.domain.conversation.VoicePrefs
+import com.kattappa.assistant.domain.speech.SpeechToTextEngine
+import com.kattappa.assistant.domain.speech.TextToSpeechEngine
+import com.kattappa.assistant.integration.system.SystemStatus
 import com.kattappa.assistant.integration.system.SystemStatusReader
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.receiveAsFlow
-import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import javax.inject.Inject
@@ -24,13 +34,30 @@ import javax.inject.Inject
 class HomeViewModel @Inject constructor(
     private val settings: SettingsRepository,
     private val statusReader: SystemStatusReader,
-    private val engine: AssistantEngine,
+    private val stt: SpeechToTextEngine,
+    tts: TextToSpeechEngine,
+    engine: AssistantEngine,
     private val capabilities: Capabilities,
     private val startup: StartupInitializer,
 ) : ViewModel() {
 
-    private val mutable = MutableStateFlow(initialState())
-    val state: StateFlow<HomeUiState> = mutable.asStateFlow()
+    private val conversation = ConversationController(
+        stt = stt,
+        tts = tts,
+        engine = engine,
+        prefs = {
+            val s = settings.settings.first()
+            VoicePrefs(s.language, s.voiceIds, s.voiceDepth, s.onlineSpeechConsent)
+        },
+        micGranted = { statusReader.read().microphoneGranted },
+        scope = viewModelScope,
+    )
+
+    private val status = MutableStateFlow(statusReader.read())
+    private val typing = MutableStateFlow(false)
+
+    val state: StateFlow<HomeUiState> = combine(conversation.state, status, typing, ::toUiState)
+        .stateIn(viewModelScope, SharingStarted.Eagerly, toUiState(ConversationState(), status.value, false))
 
     private val eventChannel = Channel<HomeEvent>(Channel.BUFFERED)
     val events: Flow<HomeEvent> = eventChannel.receiveAsFlow()
@@ -47,63 +74,99 @@ class HomeViewModel @Inject constructor(
                 splash.value = null
             }
         }
+        viewModelScope.launch {
+            conversation.actions.collect { action ->
+                if (action == AssistantAction.OpenSettings) eventChannel.send(HomeEvent.OpenSettings)
+            }
+        }
     }
 
     fun onResume() {
-        val (status, warning) = statusLine(statusReader.read())
-        mutable.update { it.copy(status = status, statusWarning = warning) }
+        status.value = statusReader.read()
     }
 
-    fun onCoreTap() {
-        if (!capabilities.voiceInput) {
-            mutable.update { it.copy(replyLine = "Voice input arrives in phase 2. Long-press the core to type.") }
-        }
-    }
+    /** KATTAPPA left the screen: stop listening and speaking, release the microphone. */
+    fun onPause() = conversation.cancel()
+
+    fun onCoreTap() = conversation.onCoreTap()
 
     fun onCoreLongPress() {
-        mutable.update { it.copy(typing = true) }
+        conversation.cancel()
+        typing.value = true
     }
 
     fun onTypingDismiss() {
-        mutable.update { it.copy(typing = false) }
-    }
-
-    fun onStatusTap() {
-        if (mutable.value.statusWarning) eventChannel.trySend(HomeEvent.FixHomeRole)
+        typing.value = false
     }
 
     fun onTypedSubmit(text: String) {
-        val input = text.trim()
-        if (input.isEmpty()) return
-        mutable.update {
-            it.copy(typing = false, userLine = capForDisplay(input), replyLine = null, coreState = CoreState.Understanding)
-        }
-        viewModelScope.launch {
-            val language = settings.settings.first().language
-            val reply = engine.handle(input, language)
-            mutable.update { it.copy(coreState = CoreState.Idle, replyLine = reply?.text) }
-            if (reply?.action == AssistantAction.OpenSettings) eventChannel.send(HomeEvent.OpenSettings)
+        if (text.isBlank()) return
+        typing.value = false
+        conversation.onTyped(text)
+    }
+
+    fun onStatusTap() {
+        when (statusLine(status.value).fix) {
+            StatusFix.HomeRole -> eventChannel.trySend(HomeEvent.FixHomeRole)
+            StatusFix.Microphone -> eventChannel.trySend(HomeEvent.RequestMicPermission)
+            null -> Unit
         }
     }
 
-    private fun initialState(): HomeUiState {
-        val (status, warning) = statusLine(statusReader.read())
+    fun onPromptAction() {
+        when (val prompt = state.value.prompt) {
+            ConversationPrompt.MicPermission -> eventChannel.trySend(HomeEvent.RequestMicPermission)
+            is ConversationPrompt.Download -> {
+                stt.requestOfflineDownload(prompt.language)
+                conversation.dismissPrompt()
+            }
+            is ConversationPrompt.OnlineConsent -> viewModelScope.launch {
+                settings.setOnlineSpeechConsent(prompt.language, allowed = true)
+                conversation.dismissPrompt()
+                conversation.onCoreTap()
+            }
+            is ConversationPrompt.VoiceMissing -> {
+                eventChannel.trySend(HomeEvent.InstallVoiceData)
+                conversation.dismissPrompt()
+            }
+            ConversationPrompt.RecognizerMissing -> conversation.dismissPrompt()
+            null -> Unit
+        }
+    }
+
+    fun onPromptDismiss() = conversation.dismissPrompt()
+
+    fun onMicPermissionResult(granted: Boolean) {
+        onResume()
+        if (granted) {
+            conversation.dismissPrompt()
+            conversation.onCoreTap()
+        }
+    }
+
+    private fun toUiState(c: ConversationState, s: SystemStatus, isTyping: Boolean): HomeUiState {
+        val line = statusLine(s)
         return HomeUiState(
-            coreState = CoreState.Idle,
+            coreState = when {
+                c.prompt != null -> CoreState.Attention
+                c.phase == ConversationPhase.Listening -> CoreState.Listening
+                c.phase == ConversationPhase.Understanding -> CoreState.Understanding
+                c.phase == ConversationPhase.Speaking -> CoreState.Speaking
+                else -> CoreState.Idle
+            },
             headline = homeHeadline(capabilities),
             hint = homeHint(capabilities),
-            status = status,
-            statusWarning = warning,
-            typing = false,
-            userLine = null,
-            replyLine = null,
+            status = line.text,
+            statusWarning = line.warning,
+            typing = isTyping,
+            userLine = c.userLine,
+            replyLine = c.replyLine,
+            level = c.level,
+            prompt = c.prompt,
         )
     }
 
-    private fun capForDisplay(s: String) = if (s.length > MAX_LINE) s.take(MAX_LINE) + "…" else s
-
     private companion object {
-        const val MAX_LINE = 120
         const val SPLASH_CEILING_MS = 1500L
     }
 }

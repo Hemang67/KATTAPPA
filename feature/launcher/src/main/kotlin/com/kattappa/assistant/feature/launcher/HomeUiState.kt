@@ -1,6 +1,7 @@
 package com.kattappa.assistant.feature.launcher
 
 import com.kattappa.assistant.core.designsystem.motion.CoreState
+import com.kattappa.assistant.domain.conversation.ConversationPrompt
 
 data class HomeUiState(
     val coreState: CoreState,
@@ -9,13 +10,19 @@ data class HomeUiState(
     val status: String,
     val statusWarning: Boolean,
     val typing: Boolean,
-    /** What the owner said or typed, capped for display. */
+    /** What the owner said or typed (live while listening), capped for display. */
     val userLine: String?,
     /** KATTAPPA's reply. */
     val replyLine: String?,
+    /** Live microphone level, 0..1. */
+    val level: Float = 0f,
+    /** Something the owner must decide or fix; shown with one action button. */
+    val prompt: ConversationPrompt? = null,
 )
 
 sealed interface HomeEvent {
     data object OpenSettings : HomeEvent
     data object FixHomeRole : HomeEvent
+    data object RequestMicPermission : HomeEvent
+    data object InstallVoiceData : HomeEvent
 }

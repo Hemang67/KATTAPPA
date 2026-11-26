@@ -98,6 +98,7 @@ dependencies {
     implementation(project(":domain"))
     implementation(project(":integration"))
     implementation(project(":updater"))
+    implementation(project(":voice"))
     implementation(project(":feature:launcher"))
     implementation(project(":feature:settings"))
     implementation(project(":feature:onboarding"))

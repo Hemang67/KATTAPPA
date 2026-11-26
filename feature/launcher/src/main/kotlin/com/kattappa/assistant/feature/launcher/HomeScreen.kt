@@ -1,6 +1,11 @@
 package com.kattappa.assistant.feature.launcher
 
+import android.Manifest
+import android.content.Intent
+import android.speech.tts.TextToSpeech
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -27,6 +32,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -37,6 +43,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
@@ -47,11 +54,13 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.kattappa.assistant.core.designsystem.component.HudBackground
+import com.kattappa.assistant.core.designsystem.component.HudButton
 import com.kattappa.assistant.core.designsystem.component.KattappaCore
 import com.kattappa.assistant.core.designsystem.component.Waveform
 import com.kattappa.assistant.core.designsystem.motion.CoreState
 import com.kattappa.assistant.core.designsystem.theme.CyanGlow
 import com.kattappa.assistant.core.designsystem.theme.KattappaColors
+import com.kattappa.assistant.domain.conversation.ConversationPrompt
 import com.kattappa.assistant.integration.system.rememberHomeRoleRequest
 
 @Composable
@@ -59,16 +68,25 @@ fun HomeRoute(onOpenSettings: () -> Unit, viewModel: HomeViewModel = hiltViewMod
     val state by viewModel.state.collectAsStateWithLifecycle()
     val splashStep by viewModel.splashStep.collectAsStateWithLifecycle()
     val requestHomeRole = rememberHomeRoleRequest(onResult = viewModel::onResume)
+    val context = LocalContext.current
+    val micPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        viewModel.onMicPermissionResult(granted)
+    }
 
     LifecycleResumeEffect(Unit) {
         viewModel.onResume()
-        onPauseOrDispose { }
+        // Leaving the home screen stops listening/speaking and releases the microphone.
+        onPauseOrDispose { viewModel.onPause() }
     }
     LaunchedEffect(viewModel) {
         viewModel.events.collect { event ->
             when (event) {
                 HomeEvent.OpenSettings -> onOpenSettings()
                 HomeEvent.FixHomeRole -> requestHomeRole()
+                HomeEvent.RequestMicPermission -> micPermission.launch(Manifest.permission.RECORD_AUDIO)
+                HomeEvent.InstallVoiceData -> runCatching {
+                    context.startActivity(Intent(TextToSpeech.Engine.ACTION_INSTALL_TTS_DATA).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                }
             }
         }
     }
@@ -84,6 +102,8 @@ fun HomeRoute(onOpenSettings: () -> Unit, viewModel: HomeViewModel = hiltViewMod
             onTypedSubmit = viewModel::onTypedSubmit,
             onTypingDismiss = viewModel::onTypingDismiss,
             onStatusTap = viewModel::onStatusTap,
+            onPromptAction = viewModel::onPromptAction,
+            onPromptDismiss = viewModel::onPromptDismiss,
         )
     }
 }
@@ -97,6 +117,8 @@ fun HomeScreen(
     onTypedSubmit: (String) -> Unit,
     onTypingDismiss: () -> Unit,
     onStatusTap: () -> Unit,
+    onPromptAction: () -> Unit = {},
+    onPromptDismiss: () -> Unit = {},
 ) {
     HudBackground {
         Column(
@@ -120,14 +142,14 @@ fun HomeScreen(
             Spacer(Modifier.weight(0.5f))
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
                 val listening = state.coreState == CoreState.Listening
-                Waveform(level = 0f, active = listening, mirrored = false)
+                Waveform(level = state.level, active = listening, mirrored = false)
                 KattappaCore(
                     state = state.coreState,
-                    level = 0f,
+                    level = state.level,
                     onTap = onCoreTap,
                     onLongPress = onCoreLongPress,
                 )
-                Waveform(level = 0f, active = listening, mirrored = true)
+                Waveform(level = state.level, active = listening, mirrored = true)
             }
             Spacer(Modifier.weight(0.35f))
             Text(
@@ -146,6 +168,14 @@ fun HomeScreen(
                     .background(KattappaColors.cyan.copy(alpha = 0.7f)),
             )
             Subtitles(state.userLine, state.replyLine)
+            state.prompt?.let { prompt ->
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    HudButton(promptActionLabel(prompt), onPromptAction)
+                    if (prompt != ConversationPrompt.RecognizerMissing) {
+                        TextButton(onClick = onPromptDismiss) { Text("Not now", color = KattappaColors.muted) }
+                    }
+                }
+            }
             Spacer(Modifier.weight(0.3f))
             Text(
                 state.status,

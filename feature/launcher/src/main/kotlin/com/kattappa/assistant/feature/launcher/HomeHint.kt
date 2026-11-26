@@ -1,8 +1,9 @@
 package com.kattappa.assistant.feature.launcher
 
+import com.kattappa.assistant.domain.conversation.ConversationPrompt
 import com.kattappa.assistant.integration.system.SystemStatus
 
-/** What actually works right now; Home only advertises these. Phase 1 has none of them. */
+/** What actually works right now; Home only advertises these. */
 data class Capabilities(val voiceInput: Boolean, val wakeWord: Boolean, val powerButton: Boolean)
 
 /** Big line under the core, e.g. "TAP TO SPEAK". */
@@ -16,8 +17,23 @@ fun homeHint(c: Capabilities): String = when {
     else -> "Long-press the core to type a command"
 }
 
-/** Status line text and whether it is a warning. The first real problem wins. */
-fun statusLine(s: SystemStatus): Pair<String, Boolean> = when {
-    !s.isDefaultHome -> "NOT SET AS HOME APP" to true
-    else -> "READY TO ASSIST YOU" to false
+enum class StatusFix { HomeRole, Microphone }
+
+/** The status line under the subtitles. A warning names the fix tapping it starts. */
+data class StatusLine(val text: String, val warning: Boolean, val fix: StatusFix?)
+
+/** The first real problem wins. */
+fun statusLine(s: SystemStatus): StatusLine = when {
+    !s.isDefaultHome -> StatusLine("NOT SET AS HOME APP", warning = true, fix = StatusFix.HomeRole)
+    !s.microphoneGranted -> StatusLine("MICROPHONE PERMISSION NEEDED", warning = true, fix = StatusFix.Microphone)
+    else -> StatusLine("READY TO ASSIST YOU", warning = false, fix = null)
+}
+
+/** Label of the one button a prompt offers. */
+fun promptActionLabel(prompt: ConversationPrompt): String = when (prompt) {
+    ConversationPrompt.MicPermission -> "Allow microphone"
+    is ConversationPrompt.Download -> "Download"
+    is ConversationPrompt.OnlineConsent -> "Allow online"
+    is ConversationPrompt.VoiceMissing -> "Install voices"
+    ConversationPrompt.RecognizerMissing -> "OK"
 }
