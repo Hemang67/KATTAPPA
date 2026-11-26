@@ -1,0 +1,24 @@
+# Local machine / secrets — never commit
+local.properties
+keystore.properties
+*.jks
+*.keystore
+
+# Build outputs
+build/
+.gradle/
+.kotlin/
+captures/
+*.apk
+*.aab
+
+# IDE
+.idea/
+*.iml
+.vscode/
+
+# Reference material kept out of the public repo (3 MB of images/audio)
+KATTAPPA_AI_Complete_Blueprint.html
+
+# Superpowers execution scratch
+.superpowers/
