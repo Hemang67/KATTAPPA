@@ -1,5 +1,7 @@
 package com.kattappa.assistant.feature.settings
 
+import android.content.Intent
+import android.speech.tts.TextToSpeech
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -52,7 +54,12 @@ import java.text.DateFormat
 import java.util.Date
 
 @Composable
-fun SettingsRoute(onBack: () -> Unit, onOpenLicenses: () -> Unit, viewModel: SettingsViewModel = hiltViewModel()) {
+fun SettingsRoute(
+    onBack: () -> Unit,
+    onOpenLicenses: () -> Unit,
+    onOpenPhraseTest: () -> Unit = {},
+    viewModel: SettingsViewModel = hiltViewModel(),
+) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val requestHomeRole = rememberHomeRoleRequest(onResult = viewModel::onResume)
@@ -60,7 +67,21 @@ fun SettingsRoute(onBack: () -> Unit, onOpenLicenses: () -> Unit, viewModel: Set
         viewModel.onResume()
         onPauseOrDispose { }
     }
+    val voiceActions = VoiceActions(
+        onSelectVoice = viewModel::selectVoice,
+        onDepth = viewModel::setDepth,
+        onPreview = viewModel::previewVoice,
+        onInstallVoices = {
+            runCatching {
+                context.startActivity(Intent(TextToSpeech.Engine.ACTION_INSTALL_TTS_DATA).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            }
+        },
+        onDownload = viewModel::downloadSpeech,
+        onConsent = viewModel::setOnlineConsent,
+        onOpenPhraseTest = onOpenPhraseTest,
+    )
     SettingsScreen(
+        voiceActions = voiceActions,
         state = state,
         onBack = onBack,
         onLanguage = viewModel::setLanguage,
@@ -86,6 +107,7 @@ fun SettingsScreen(
     onInstall: () -> Unit,
     onAllowInstalls: () -> Unit,
     onOpenLicenses: () -> Unit,
+    voiceActions: VoiceActions = VoiceActions(),
 ) {
     HudBackground(showFloorRing = false) {
         Column(Modifier.fillMaxSize().safeDrawingPadding()) {
@@ -97,9 +119,12 @@ fun SettingsScreen(
             ) {
                 item { LanguagePanel(state.language, onLanguage) }
                 item { MessagingPanel(state, onMessagingApp) }
+                item { VoiceResponsePanel(state, voiceActions) }
+                item { SpeechPrivacyPanel(state, voiceActions) }
                 item { HomePanel(state.isDefaultHome, onSetHome) }
                 item { UpdatesPanel(state, onAutoCheck, onCheckNow, onInstall, onAllowInstalls) }
                 item { AboutPanel(state.versionName, onOpenLicenses) }
+                if (state.developerTools) item { DeveloperPanel(voiceActions.onOpenPhraseTest) }
             }
         }
     }

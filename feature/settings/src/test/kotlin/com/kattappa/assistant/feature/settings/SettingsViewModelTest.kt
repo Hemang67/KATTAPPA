@@ -2,7 +2,14 @@ package com.kattappa.assistant.feature.settings
 
 import com.google.common.truth.Truth.assertThat
 import com.kattappa.assistant.core.common.AppLanguage
+import com.kattappa.assistant.core.common.DeveloperTools
 import com.kattappa.assistant.core.common.MessagingApp
+import com.kattappa.assistant.core.testing.FakeSpeechToTextEngine
+import com.kattappa.assistant.core.testing.FakeTextToSpeechEngine
+import com.kattappa.assistant.core.testing.Spoken
+import com.kattappa.assistant.domain.Phrases
+import com.kattappa.assistant.domain.speech.SpeechAvailability
+import com.kattappa.assistant.domain.speech.VoiceOption
 import com.kattappa.assistant.core.data.AssistantSettings
 import com.kattappa.assistant.core.data.InMemorySettingsRepository
 import com.kattappa.assistant.integration.system.SystemStatus
@@ -38,7 +45,12 @@ class SettingsViewModelTest {
     @Before fun setUp() = Dispatchers.setMain(dispatcher)
     @After fun tearDown() = Dispatchers.resetMain()
 
-    private fun viewModel() = SettingsViewModel(settings, { status }, { it in installed }, updates, config)
+    private val stt = FakeSpeechToTextEngine()
+    private val tts = FakeTextToSpeechEngine()
+    private var developer = DeveloperTools(enabled = false)
+
+    private fun viewModel() =
+        SettingsViewModel(settings, { status }, { it in installed }, updates, config, stt, tts, developer)
 
     @Test fun initialState_reflectsRepositoryAndSystem() = runTest(dispatcher) {
         settings = InMemorySettingsRepository(AssistantSettings(language = AppLanguage.HINDI, messagingApp = MessagingApp.SMS))
@@ -116,5 +128,88 @@ class SettingsViewModelTest {
         override suspend fun loadLastChecked() {}
         override suspend fun checkNow() { checks++ }
         override suspend fun downloadAndInstall() { installs++ }
+    }
+
+    private fun voice(id: String, l: com.kattappa.assistant.core.common.AppLanguage, n: Int) =
+        VoiceOption(id, "Voice $n", l, offline = true)
+
+    @Test fun voices_listedForSelectedLanguage_andSelectionPersists() = runTest(dispatcher) {
+        settings = InMemorySettingsRepository(AssistantSettings(language = AppLanguage.HINDI))
+        tts.voices = mapOf(AppLanguage.HINDI to listOf(voice("h1", AppLanguage.HINDI, 1), voice("h2", AppLanguage.HINDI, 2)))
+        val vm = viewModel()
+        assertThat(vm.state.value.voiceOptions.map { it.id }).containsExactly("h1", "h2").inOrder()
+        vm.selectVoice("h2")
+        assertThat(settings.current.voiceIds[AppLanguage.HINDI]).isEqualTo("h2")
+        assertThat(vm.state.value.selectedVoiceId).isEqualTo("h2")
+    }
+
+    @Test fun voices_followTheLanguage() = runTest(dispatcher) {
+        tts.voices = mapOf(AppLanguage.GUJARATI to listOf(voice("g1", AppLanguage.GUJARATI, 1)))
+        val vm = viewModel()
+        assertThat(vm.state.value.voiceOptions).isEmpty()
+        vm.setLanguage(AppLanguage.GUJARATI)
+        assertThat(vm.state.value.voiceOptions.map { it.id }).containsExactly("g1")
+    }
+
+    @Test fun depth_persists() = runTest(dispatcher) {
+        val vm = viewModel()
+        vm.setDepth(0.85f)
+        assertThat(settings.current.voiceDepth).isEqualTo(0.85f)
+        assertThat(vm.state.value.voiceDepth).isEqualTo(0.85f)
+    }
+
+    @Test fun preview_speaksSampleWithChosenVoiceAndDepth() = runTest(dispatcher) {
+        settings = InMemorySettingsRepository(
+            AssistantSettings(language = AppLanguage.GUJARATI, voiceIds = mapOf(AppLanguage.GUJARATI to "g1"), voiceDepth = 0.8f),
+        )
+        val vm = viewModel()
+        vm.previewVoice()
+        assertThat(tts.spoken).containsExactly(Spoken(Phrases.sample(AppLanguage.GUJARATI), AppLanguage.GUJARATI, "g1", 0.8f))
+    }
+
+    @Test fun speechStatus_readForAllThreeLanguages() = runTest(dispatcher) {
+        stt.availabilityOf = {
+            when (it) {
+                AppLanguage.ENGLISH -> SpeechAvailability.InstalledOffline
+                AppLanguage.HINDI -> SpeechAvailability.DownloadableOffline
+                AppLanguage.GUJARATI -> SpeechAvailability.OnlineOnly
+            }
+        }
+        val vm = viewModel()
+        vm.onResume()
+        assertThat(vm.state.value.speech).containsExactly(
+            LanguageSpeech(AppLanguage.ENGLISH, SpeechAvailability.InstalledOffline, onlineConsent = false),
+            LanguageSpeech(AppLanguage.HINDI, SpeechAvailability.DownloadableOffline, onlineConsent = false),
+            LanguageSpeech(AppLanguage.GUJARATI, SpeechAvailability.OnlineOnly, onlineConsent = false),
+        ).inOrder()
+    }
+
+    @Test fun onlineConsent_toggles() = runTest(dispatcher) {
+        val vm = viewModel()
+        vm.setOnlineConsent(AppLanguage.GUJARATI, allowed = true)
+        assertThat(vm.state.value.speech.single { it.language == AppLanguage.GUJARATI }.onlineConsent).isTrue()
+        vm.setOnlineConsent(AppLanguage.GUJARATI, allowed = false)
+        assertThat(settings.current.onlineSpeechConsent).isEmpty()
+    }
+
+    @Test fun downloadSpeech_requestsThePack() = runTest(dispatcher) {
+        val vm = viewModel()
+        vm.downloadSpeech(AppLanguage.HINDI)
+        assertThat(stt.downloads).containsExactly(AppLanguage.HINDI)
+    }
+
+    @Test fun availabilityText_everyValue() {
+        assertThat(availabilityText(SpeechAvailability.InstalledOffline)).isEqualTo("Works offline")
+        assertThat(availabilityText(SpeechAvailability.DownloadableOffline)).isEqualTo("Offline pack available to download")
+        assertThat(availabilityText(SpeechAvailability.Downloading)).isEqualTo("Downloading offline pack…")
+        assertThat(availabilityText(SpeechAvailability.OnlineOnly)).isEqualTo("Needs Google's online recognition")
+        assertThat(availabilityText(SpeechAvailability.NotSupported)).isEqualTo("Not supported on this phone")
+        assertThat(availabilityText(SpeechAvailability.Unknown)).isEqualTo("Checked when you speak")
+    }
+
+    @Test fun developerPanel_onlyWhenEnabled() = runTest(dispatcher) {
+        assertThat(viewModel().state.value.developerTools).isFalse()
+        developer = DeveloperTools(enabled = true)
+        assertThat(viewModel().state.value.developerTools).isTrue()
     }
 }

@@ -2,7 +2,13 @@ package com.kattappa.assistant.feature.settings
 
 import com.kattappa.assistant.core.common.AppLanguage
 import com.kattappa.assistant.core.common.MessagingApp
+import com.kattappa.assistant.core.data.AssistantSettings
+import com.kattappa.assistant.domain.speech.SpeechAvailability
+import com.kattappa.assistant.domain.speech.VoiceOption
 import com.kattappa.assistant.updater.UpdateUiState
+
+/** Speech recognition status of one language, as the phone reports it. */
+data class LanguageSpeech(val language: AppLanguage, val availability: SpeechAvailability, val onlineConsent: Boolean)
 
 data class SettingsUiState(
     val language: AppLanguage,
@@ -14,6 +20,12 @@ data class SettingsUiState(
     val versionName: String,
     val update: UpdateUiState,
     val autoCheck: Boolean,
+    /** Voices for the current language, offline first. */
+    val voiceOptions: List<VoiceOption> = emptyList(),
+    val selectedVoiceId: String? = null,
+    val voiceDepth: Float = AssistantSettings.DEFAULT_DEPTH,
+    val speech: List<LanguageSpeech> = emptyList(),
+    val developerTools: Boolean = false,
 )
 
 /** One line describing the updater's real state. */
@@ -28,4 +40,14 @@ fun updateStatusText(u: UpdateUiState, formatTime: (Long) -> String): String = w
     UpdateUiState.Installing -> "Installing… confirm if Android asks"
     UpdateUiState.NeedsInstallPermission -> "Allow KATTAPPA to install updates"
     is UpdateUiState.Failed -> u.reason
+}
+
+/** What the phone reports about recognising a language, in plain words. */
+fun availabilityText(a: SpeechAvailability): String = when (a) {
+    SpeechAvailability.InstalledOffline -> "Works offline"
+    SpeechAvailability.DownloadableOffline -> "Offline pack available to download"
+    SpeechAvailability.Downloading -> "Downloading offline pack…"
+    SpeechAvailability.OnlineOnly -> "Needs Google's online recognition"
+    SpeechAvailability.NotSupported -> "Not supported on this phone"
+    SpeechAvailability.Unknown -> "Checked when you speak"
 }

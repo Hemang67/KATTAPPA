@@ -1,6 +1,7 @@
 package com.kattappa.assistant.di
 
 import com.kattappa.assistant.BuildConfig
+import com.kattappa.assistant.core.common.DeveloperTools
 import com.kattappa.assistant.domain.AssistantEngine
 import com.kattappa.assistant.domain.EchoAssistantEngine
 import com.kattappa.assistant.feature.launcher.Capabilities
@@ -33,4 +34,8 @@ object AppModule {
     /** Phase 1 has no voice input, wake word or power-button activation yet. */
     @Provides
     fun capabilities(): Capabilities = Capabilities(voiceInput = false, wakeWord = false, powerButton = false)
+
+    /** The phrase test and other developer tools exist only in debug builds. */
+    @Provides
+    fun developerTools(): DeveloperTools = DeveloperTools(enabled = BuildConfig.DEBUG)
 }
