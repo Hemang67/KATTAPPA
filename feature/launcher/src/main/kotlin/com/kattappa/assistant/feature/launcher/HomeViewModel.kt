@@ -136,11 +136,15 @@ class HomeViewModel @Inject constructor(
 
     fun onPromptDismiss() = conversation.dismissPrompt()
 
-    fun onMicPermissionResult(granted: Boolean) {
+    /** [canAskAgain] is false once Android stops showing the permission dialog (denied for good). */
+    fun onMicPermissionResult(granted: Boolean, canAskAgain: Boolean) {
         onResume()
-        if (granted) {
-            conversation.dismissPrompt()
-            conversation.onCoreTap()
+        when {
+            granted -> {
+                conversation.dismissPrompt()
+                conversation.onCoreTap()
+            }
+            !canAskAgain -> eventChannel.trySend(HomeEvent.OpenAppSettings)
         }
     }
 

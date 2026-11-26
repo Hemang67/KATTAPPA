@@ -84,10 +84,29 @@ class HomeViewModelTest {
         vm.onCoreTap()
         advanceUntilIdle()
         status = status.copy(microphoneGranted = true)
-        vm.onMicPermissionResult(granted = true)
+        vm.onMicPermissionResult(granted = true, canAskAgain = true)
         advanceUntilIdle()
         assertThat(vm.state.value.prompt).isNull()
         assertThat(stt.listenCalls).hasSize(1)
+    }
+
+    /** Review finding: once the microphone is denied for good, Android shows no dialog; send the owner to App info. */
+    @Test fun micDeniedForGood_opensAppSettings() = runTest(dispatcher) {
+        val vm = viewModel()
+        vm.events.test {
+            vm.onMicPermissionResult(granted = false, canAskAgain = false)
+            advanceUntilIdle()
+            assertThat(awaitItem()).isEqualTo(HomeEvent.OpenAppSettings)
+        }
+    }
+
+    @Test fun micDeniedOnce_doesNotNag() = runTest(dispatcher) {
+        val vm = viewModel()
+        vm.events.test {
+            vm.onMicPermissionResult(granted = false, canAskAgain = true)
+            advanceUntilIdle()
+            expectNoEvents()
+        }
     }
 
     @Test fun onlineConsentPrompt_allow_savesConsentAndListens() = runTest(dispatcher) {

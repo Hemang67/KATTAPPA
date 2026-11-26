@@ -1,6 +1,9 @@
 package com.kattappa.assistant.feature.launcher
 
 import android.Manifest
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
 import android.content.Intent
 import android.speech.tts.TextToSpeech
 import androidx.activity.compose.BackHandler
@@ -50,6 +53,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.app.ActivityCompat
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -61,6 +65,7 @@ import com.kattappa.assistant.core.designsystem.motion.CoreState
 import com.kattappa.assistant.core.designsystem.theme.CyanGlow
 import com.kattappa.assistant.core.designsystem.theme.KattappaColors
 import com.kattappa.assistant.domain.conversation.ConversationPrompt
+import com.kattappa.assistant.integration.system.SystemIntents
 import com.kattappa.assistant.integration.system.rememberHomeRoleRequest
 
 @Composable
@@ -70,7 +75,10 @@ fun HomeRoute(onOpenSettings: () -> Unit, viewModel: HomeViewModel = hiltViewMod
     val requestHomeRole = rememberHomeRoleRequest(onResult = viewModel::onResume)
     val context = LocalContext.current
     val micPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        viewModel.onMicPermissionResult(granted)
+        val activity = context.findActivity()
+        val canAskAgain = activity != null &&
+            ActivityCompat.shouldShowRequestPermissionRationale(activity, Manifest.permission.RECORD_AUDIO)
+        viewModel.onMicPermissionResult(granted, canAskAgain)
     }
 
     LifecycleResumeEffect(Unit) {
@@ -84,6 +92,7 @@ fun HomeRoute(onOpenSettings: () -> Unit, viewModel: HomeViewModel = hiltViewMod
                 HomeEvent.OpenSettings -> onOpenSettings()
                 HomeEvent.FixHomeRole -> requestHomeRole()
                 HomeEvent.RequestMicPermission -> micPermission.launch(Manifest.permission.RECORD_AUDIO)
+                HomeEvent.OpenAppSettings -> context.startActivity(SystemIntents.appDetails(context))
                 HomeEvent.InstallVoiceData -> runCatching {
                     context.startActivity(Intent(TextToSpeech.Engine.ACTION_INSTALL_TTS_DATA).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                 }
@@ -275,4 +284,10 @@ private fun TypingBar(onSubmit: (String) -> Unit, onDismiss: () -> Unit, modifie
             Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "Send", tint = KattappaColors.cyan)
         }
     }
+}
+
+private tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
 }

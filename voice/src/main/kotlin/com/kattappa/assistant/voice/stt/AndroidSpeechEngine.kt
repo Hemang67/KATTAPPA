@@ -31,7 +31,10 @@ import kotlin.coroutines.resume
  * recogniser (which may send audio to its provider) is used only when the caller passes
  * online = true, i.e. for a language the owner allowed. All calls run on the main thread.
  */
-class AndroidSpeechEngine(private val context: Context) : SpeechToTextEngine {
+class AndroidSpeechEngine(
+    private val context: Context,
+    private val cache: AvailabilityCache = AvailabilityCache(ttlMillis = 10 * 60 * 1000L, clock = System::currentTimeMillis),
+) : SpeechToTextEngine {
 
     override fun isAvailable(): Boolean = SpeechRecognizer.isRecognitionAvailable(context)
 
@@ -39,6 +42,11 @@ class AndroidSpeechEngine(private val context: Context) : SpeechToTextEngine {
 
     override suspend fun availability(language: AppLanguage): SpeechAvailability {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return SpeechAvailability.Unknown
+        cache.get(language)?.let { return it }
+        return checkAvailability(language).also { cache.put(language, it) }
+    }
+
+    private suspend fun checkAvailability(language: AppLanguage): SpeechAvailability {
         return withContext(Dispatchers.Main) {
             val onDevice = hasOnDeviceRecognizer()
             val first = supportFrom(newRecognizer(online = !onDevice), language)
@@ -63,6 +71,7 @@ class AndroidSpeechEngine(private val context: Context) : SpeechToTextEngine {
     }
 
     override fun requestOfflineDownload(language: AppLanguage) {
+        cache.invalidate(language)
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU || !hasOnDeviceRecognizer()) return
         val recognizer = SpeechRecognizer.createOnDeviceSpeechRecognizer(context)
         try {

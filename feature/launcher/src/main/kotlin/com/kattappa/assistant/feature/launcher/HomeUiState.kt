@@ -25,4 +25,6 @@ sealed interface HomeEvent {
     data object FixHomeRole : HomeEvent
     data object RequestMicPermission : HomeEvent
     data object InstallVoiceData : HomeEvent
+    /** The microphone was denied for good: only App info can grant it now. */
+    data object OpenAppSettings : HomeEvent
 }
