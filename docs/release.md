@@ -12,7 +12,7 @@ Phones running KATTAPPA check that repository's latest release once a day. When 
 Set four repository secrets from the build PC. Run these from the project folder with the GitHub CLI signed in. They read the key and password from local files, so nothing is typed or printed:
 
 ```bash
-base64 -w0 "D:/Hemang/Keys/kattappa-release.jks" | gh secret set KATTAPPA_KEYSTORE_BASE64
+base64 -w0 "D:/Hemang/Docs/Mine/Keys/KATTAPPA/kattappa-release.jks" | gh secret set KATTAPPA_KEYSTORE_BASE64
 grep '^storePassword=' keystore.properties | cut -d= -f2- | tr -d '\n' | gh secret set KATTAPPA_KEYSTORE_PASSWORD
 gh secret set KATTAPPA_KEY_ALIAS --body kattappa
 grep '^keyPassword=' keystore.properties | cut -d= -f2- | tr -d '\n' | gh secret set KATTAPPA_KEY_PASSWORD
@@ -42,7 +42,7 @@ The release workflow builds with `-Pkattappa.updateRepo=<this repository>`, so r
 
 | What | Where |
 |---|---|
-| Key file | `D:\Hemang\Keys\kattappa-release.jks` (PKCS12, RSA 4096, valid 30 years, alias `kattappa`) |
+| Key file | `D:\Hemang\Docs\Mine\Keys\KATTAPPA\kattappa-release.jks` (PKCS12, RSA 4096, valid 30 years, alias `kattappa`) |
 | Password | `keystore.properties` in the project folder (git-ignored) |
 | Public fingerprint | `kattappa.releaseCertSha256` in `gradle.properties` |
 

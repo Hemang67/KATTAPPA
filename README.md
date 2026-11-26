@@ -44,7 +44,7 @@ Debug builds install alongside a release build as `com.kattappa.assistant.debug`
 
 Every release must be signed with the same key, or phones cannot update.
 
-- The key lives **outside** this repository (`D:\Hemang\Keys\kattappa-release.jks` on the build PC), and its password is in the git-ignored `keystore.properties`.
+- The key lives **outside** this repository (`D:\Hemang\Docs\Mine\Keys\KATTAPPA\kattappa-release.jks` on the build PC), and its password is in the git-ignored `keystore.properties`.
 - **Back up both somewhere off the PC.** If the key is lost, installed copies can never be updated again; they would have to be uninstalled, losing their settings.
 - Never commit the key, its password or `keystore.properties`.
 

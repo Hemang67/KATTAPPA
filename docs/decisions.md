@@ -9,3 +9,4 @@ Decisions made while building, recorded so later phases (and reviewers) know why
 | 2026-11-26 | Release key: PKCS12, RSA 4096, 30 years, alias `kattappa`, at `D:\Hemang\Keys\kattappa-release.jks`; password only in git-ignored `keystore.properties` | Design spec §8; fingerprint `f76e8492…0bf2` pinned in `gradle.properties` |
 | 2026-11-26 | Release workflow passes `-Pkattappa.updateRepo=$GITHUB_REPOSITORY` and refuses to publish an APK whose certificate differs from the pinned fingerprint | Released apps update from the repo that built them; a wrong key can never reach phones |
 | 2026-11-26 | Lint must stay at 0 errors; it already caught Android 12 crashes (Android 13-only PackageManager/Intent APIs) | minSdk is 31 |
+| 2026-11-26 | Release key moved by the owner to `D:\Hemang\Docs\Mine\Keys\KATTAPPA\kattappa-release.jks`; same key (fingerprint `f76e8492…0bf2` re-verified) | `keystore.properties` updated to the new path |
