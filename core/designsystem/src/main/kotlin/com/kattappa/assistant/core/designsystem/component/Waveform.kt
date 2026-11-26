@@ -6,7 +6,7 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
@@ -27,7 +27,7 @@ private val profile = FloatArray(BARS) { i ->
     (0.25f + 0.75f * (1f - t)) * (0.6f + 0.4f * wobble * wobble)
 }
 
-/** Audio bars beside the core. [level] is 0..1; [mirrored] puts the tall end on the left. */
+/** Audio bars beside the core. [level] is 0..1; [mirrored] puts the tall end on the left. Width comes from [modifier]. */
 @Composable
 fun Waveform(level: Float, active: Boolean, mirrored: Boolean, modifier: Modifier = Modifier) {
     val reduced = rememberReducedMotion()
@@ -38,7 +38,7 @@ fun Waveform(level: Float, active: Boolean, mirrored: Boolean, modifier: Modifie
         label = "phase",
     )
     val amplitude = if (active) 0.25f + 0.75f * level.coerceIn(0f, 1f) else 0.18f
-    Canvas(modifier.size(width = 110.dp, height = 56.dp)) {
+    Canvas(modifier.height(56.dp)) {
         val gap = size.width / BARS
         for (i in 0 until BARS) {
             val idx = if (mirrored) i else BARS - 1 - i

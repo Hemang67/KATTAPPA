@@ -52,7 +52,7 @@ private fun DrawScope.drawCornerFrames() {
 
 private fun DrawScope.drawFloorRing() {
     val cx = size.width / 2
-    val cy = size.height * 0.9f
+    val cy = size.height * 0.93f
     for (i in 0 until 4) {
         val rx = size.width * (0.42f - i * 0.09f)
         val ry = rx * 0.16f

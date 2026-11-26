@@ -2,6 +2,18 @@
 
 All notable changes to KATTAPPA. Each version's section becomes its GitHub release notes, which the app shows before you install the update.
 
+## [0.2.0] - 2026-11-26
+
+Phase 2, voice.
+
+- Tap the core and speak English, Hindi or Gujarati. What you say appears live under the core and the waveform follows your voice.
+- KATTAPPA answers aloud in the language you spoke, in a voice you pick by ear (Settings › Voice Response, with ▶ Preview and five depth steps).
+- On-device recognition first. A language without an offline pack offers a download; Google's online recognition is used only for a language you allow (Settings › Speech & Privacy).
+- Honest prompts when something is missing: microphone permission, offline pack, online consent, voice data.
+- Setup gains "Offline speech" and "Voice" steps.
+- Debug builds: a phrase test (30 phrases per language) to measure recognition on your phone.
+- Commands are still not understood: KATTAPPA repeats what it heard and says that understanding arrives in phase 3.
+
 ## [0.1.0] - 2026-11-26
 
 Phase 1, the foundation.

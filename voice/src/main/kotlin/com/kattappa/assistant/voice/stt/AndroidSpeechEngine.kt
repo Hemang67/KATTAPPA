@@ -40,13 +40,26 @@ class AndroidSpeechEngine(private val context: Context) : SpeechToTextEngine {
     override suspend fun availability(language: AppLanguage): SpeechAvailability {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return SpeechAvailability.Unknown
         return withContext(Dispatchers.Main) {
-            val recognizer = newRecognizer(online = !hasOnDeviceRecognizer())
-            try {
-                withTimeoutOrNull(SUPPORT_TIMEOUT_MS) { checkSupport(recognizer, language) } ?: SpeechAvailability.Unknown
-            } finally {
-                recognizer.destroy()
+            val onDevice = hasOnDeviceRecognizer()
+            val first = supportFrom(newRecognizer(online = !onDevice), language)
+            // An on-device recogniser always reports an empty online list, so a language it lacks may
+            // still work through the default (online) recogniser: ask that one too.
+            if (onDevice && first == SpeechAvailability.NotSupported && isAvailable()) {
+                when (supportFrom(newRecognizer(online = true), language)) {
+                    SpeechAvailability.NotSupported -> SpeechAvailability.NotSupported
+                    SpeechAvailability.Unknown -> SpeechAvailability.Unknown
+                    else -> SpeechAvailability.OnlineOnly
+                }
+            } else {
+                first
             }
         }
+    }
+
+    private suspend fun supportFrom(recognizer: SpeechRecognizer, language: AppLanguage): SpeechAvailability = try {
+        withTimeoutOrNull(SUPPORT_TIMEOUT_MS) { checkSupport(recognizer, language) } ?: SpeechAvailability.Unknown
+    } finally {
+        recognizer.destroy()
     }
 
     override fun requestOfflineDownload(language: AppLanguage) {
@@ -93,6 +106,8 @@ class AndroidSpeechEngine(private val context: Context) : SpeechToTextEngine {
             }
 
             override fun onLanguageDetection(results: Bundle) {
+                // Android calls this only on 14+ (API 34), where DETECTED_LANGUAGE exists.
+                if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) return
                 detected = languageOfTag(results.getString(SpeechRecognizer.DETECTED_LANGUAGE)) ?: detected
             }
 

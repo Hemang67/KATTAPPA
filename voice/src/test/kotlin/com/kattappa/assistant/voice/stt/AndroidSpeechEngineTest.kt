@@ -104,6 +104,32 @@ class AndroidSpeechEngineTest {
         assertThat(events).containsExactly(SttEvent.Error(SttError.NoMatch))
     }
 
+    /**
+     * Found on the emulator: the on-device recogniser always reports an empty online list, so a
+     * language without an offline pack looked "not supported" even though the default (online)
+     * recogniser supports it — and Gujarati could never be used, even with consent.
+     */
+    @Test fun missingOnDevice_butSupportedOnline_isOnlineOnly() {
+        val service = android.content.ComponentName("com.example.speech", "com.example.speech.Service")
+        shadowOf(context.packageManager).addServiceIfNotPresent(service)
+        shadowOf(context.packageManager).addIntentFilterForService(
+            service,
+            android.content.IntentFilter(android.speech.RecognitionService.SERVICE_INTERFACE),
+        )
+        var result: com.kattappa.assistant.domain.speech.SpeechAvailability? = null
+        scope.launch { result = engine.availability(AppLanguage.GUJARATI) }
+        idle()
+        recognizer().triggerSupportResult(
+            android.speech.RecognitionSupport.Builder().setInstalledOnDeviceLanguages(listOf("en-IN")).build(),
+        )
+        idle()
+        recognizer().triggerSupportResult(
+            android.speech.RecognitionSupport.Builder().setOnlineLanguages(listOf("gu-IN")).build(),
+        )
+        idle()
+        assertThat(result).isEqualTo(com.kattappa.assistant.domain.speech.SpeechAvailability.OnlineOnly)
+    }
+
     @Test fun cancellingTheCollector_releasesTheRecognizer() {
         val job = startListening()
         val shadow = recognizer()

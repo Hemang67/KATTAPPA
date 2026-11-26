@@ -10,14 +10,14 @@ It is a personal project, installed from this repository's GitHub Releases, and 
 
 | Phase | What | State |
 |---|---|---|
-| 1 | Foundation: HUD design, launcher, settings, first-run setup, self-updater, release pipeline | Built and unit-tested; on-phone check pending |
-| 2 | Voice: speech recognition and spoken replies (EN/HI/GU) | Next |
-| 3 | Phone actions: apps, contacts, calls, SMS/WhatsApp/Telegram handoff | Planned |
+| 1 | Foundation: HUD design, launcher, settings, first-run setup, self-updater, release pipeline | Built; checked on the emulator |
+| 2 | Voice: speech recognition and spoken replies (EN/HI/GU) | Built and unit-tested; on-phone check pending |
+| 3 | Phone actions: apps, contacts, calls, SMS/WhatsApp/Telegram handoff | Next |
 | 4 | Assistant: power-button activation, notifications, calendar, weather, morning briefing | Planned |
 | 5 | "Hey Kattappa" wake word, "Only my voice", lock-screen wallpaper | Planned |
 | 6 | First public release (v1.0.0) | Planned |
 
-In this phase KATTAPPA does **not** understand commands yet. Long-press the core to type: it opens Settings for "settings" and otherwise says plainly that understanding arrives in phase 3. It never pretends to act.
+KATTAPPA listens and talks back, but does **not** understand commands yet: it repeats what it heard (aloud, in your language) and says that understanding arrives in phase 3. "Settings" opens Settings. Long-press the core to type instead of speaking. It never pretends to act.
 
 ## Install
 

@@ -31,9 +31,9 @@ object AppModule {
     @Singleton
     fun assistantEngine(): AssistantEngine = EchoAssistantEngine()
 
-    /** Phase 1 has no voice input, wake word or power-button activation yet. */
+    /** Phase 2: tap-to-speak works; the wake word (phase 5) and power button (phase 4) don't yet. */
     @Provides
-    fun capabilities(): Capabilities = Capabilities(voiceInput = false, wakeWord = false, powerButton = false)
+    fun capabilities(): Capabilities = Capabilities(voiceInput = true, wakeWord = false, powerButton = false)
 
     /** The phrase test and other developer tools exist only in debug builds. */
     @Provides

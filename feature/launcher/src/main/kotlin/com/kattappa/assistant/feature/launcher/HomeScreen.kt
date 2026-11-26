@@ -140,16 +140,18 @@ fun HomeScreen(
                 color = KattappaColors.muted,
             )
             Spacer(Modifier.weight(0.5f))
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
+            // The waveforms share whatever width the core leaves, so the core stays centred on any phone.
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 val listening = state.coreState == CoreState.Listening
-                Waveform(level = state.level, active = listening, mirrored = false)
+                Waveform(level = state.level, active = listening, mirrored = false, modifier = Modifier.weight(1f))
                 KattappaCore(
                     state = state.coreState,
                     level = state.level,
                     onTap = onCoreTap,
                     onLongPress = onCoreLongPress,
+                    size = 220.dp,
                 )
-                Waveform(level = state.level, active = listening, mirrored = true)
+                Waveform(level = state.level, active = listening, mirrored = true, modifier = Modifier.weight(1f))
             }
             Spacer(Modifier.weight(0.35f))
             Text(
@@ -188,7 +190,7 @@ fun HomeScreen(
                 style = MaterialTheme.typography.labelMedium,
                 color = KattappaColors.muted,
             )
-            Spacer(Modifier.weight(0.9f))
+            Spacer(Modifier.weight(1.3f))
         }
 
         if (state.typing) {
@@ -206,8 +208,8 @@ private fun Subtitles(userLine: String?, replyLine: String?) {
     Column(
         Modifier
             .fillMaxWidth()
-            .padding(top = 12.dp)
-            .height(96.dp),
+            .padding(top = 10.dp)
+            .height(84.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         if (userLine != null) {

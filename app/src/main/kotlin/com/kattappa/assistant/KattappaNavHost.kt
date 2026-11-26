@@ -12,6 +12,7 @@ import com.kattappa.assistant.feature.launcher.HomeRoute
 import com.kattappa.assistant.feature.onboarding.OnboardingRoute
 import com.kattappa.assistant.feature.settings.LicensesRoute
 import com.kattappa.assistant.feature.settings.SettingsRoute
+import com.kattappa.assistant.feature.settings.phrasetest.PhraseTestRoute
 
 const val SETTINGS_DEEP_LINK = "kattappa://settings"
 
@@ -32,10 +33,14 @@ fun KattappaNavHost(navController: NavHostController, startDestination: Any) {
             SettingsRoute(
                 onBack = { navController.popBackStack() },
                 onOpenLicenses = { navController.navigate(Licenses) { launchSingleTop = true } },
+                onOpenPhraseTest = { navController.navigate(PhraseTest) { launchSingleTop = true } },
             )
         }
         composable<Licenses> {
             LicensesRoute(onBack = { navController.popBackStack() })
+        }
+        composable<PhraseTest> {
+            PhraseTestRoute(onBack = { navController.popBackStack() })
         }
     }
 }
@@ -47,5 +52,6 @@ fun routeOf(destination: NavDestination?): Any? = when {
     destination.hasRoute<Home>() -> Home
     destination.hasRoute<Settings>() -> Settings
     destination.hasRoute<Licenses>() -> Licenses
+    destination.hasRoute<PhraseTest>() -> PhraseTest
     else -> null
 }

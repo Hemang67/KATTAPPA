@@ -9,6 +9,7 @@ class NavigationPolicyTest {
 
     @Test fun homeButton_inSettings_popsToHome() = assertThat(onHomeIntent(Settings)).isEqualTo(HomeIntentAction.PopToHome)
     @Test fun homeButton_inLicenses_popsToHome() = assertThat(onHomeIntent(Licenses)).isEqualTo(HomeIntentAction.PopToHome)
+    @Test fun homeButton_inPhraseTest_popsToHome() = assertThat(onHomeIntent(PhraseTest)).isEqualTo(HomeIntentAction.PopToHome)
     @Test fun homeButton_onHome_doesNothing() = assertThat(onHomeIntent(Home)).isEqualTo(HomeIntentAction.None)
     @Test fun homeButton_duringSetup_keepsSetup() = assertThat(onHomeIntent(Onboarding)).isEqualTo(HomeIntentAction.None)
     @Test fun homeButton_unknownRoute_doesNothing() = assertThat(onHomeIntent(null)).isEqualTo(HomeIntentAction.None)
