@@ -46,6 +46,7 @@ import com.kattappa.assistant.core.designsystem.component.HudSegmented
 import com.kattappa.assistant.core.designsystem.component.HudSwitch
 import com.kattappa.assistant.core.designsystem.theme.KattappaColors
 import com.kattappa.assistant.integration.system.SystemIntents
+import com.kattappa.assistant.integration.system.rememberHomeRoleRequest
 import com.kattappa.assistant.updater.UpdateUiState
 import java.text.DateFormat
 import java.util.Date
@@ -54,6 +55,7 @@ import java.util.Date
 fun SettingsRoute(onBack: () -> Unit, onOpenLicenses: () -> Unit, viewModel: SettingsViewModel = hiltViewModel()) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    val requestHomeRole = rememberHomeRoleRequest(onResult = viewModel::onResume)
     LifecycleResumeEffect(Unit) {
         viewModel.onResume()
         onPauseOrDispose { }
@@ -63,7 +65,7 @@ fun SettingsRoute(onBack: () -> Unit, onOpenLicenses: () -> Unit, viewModel: Set
         onBack = onBack,
         onLanguage = viewModel::setLanguage,
         onMessagingApp = viewModel::setMessagingApp,
-        onSetHome = { context.startActivity(SystemIntents.requestHomeRole(context)) },
+        onSetHome = requestHomeRole,
         onAutoCheck = viewModel::setAutoCheck,
         onCheckNow = viewModel::checkForUpdates,
         onInstall = viewModel::installUpdate,

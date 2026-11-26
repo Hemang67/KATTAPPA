@@ -43,6 +43,7 @@ import com.kattappa.assistant.core.designsystem.component.HudPanel
 import com.kattappa.assistant.core.designsystem.component.HudSegmented
 import com.kattappa.assistant.core.designsystem.theme.KattappaColors
 import com.kattappa.assistant.integration.system.SystemIntents
+import com.kattappa.assistant.integration.system.rememberHomeRoleRequest
 
 private data class StepCopy(val title: String, val why: String, val grant: String?)
 
@@ -81,6 +82,7 @@ fun OnboardingRoute(onFinished: () -> Unit, viewModel: OnboardingViewModel = hil
     val finished by viewModel.finished.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { viewModel.onResume() }
+    val requestHomeRole = rememberHomeRoleRequest(onResult = viewModel::onResume)
 
     LifecycleResumeEffect(Unit) {
         viewModel.onResume()
@@ -104,7 +106,7 @@ fun OnboardingRoute(onFinished: () -> Unit, viewModel: OnboardingViewModel = hil
                             Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName),
                         )
                     }
-                OnboardingStep.HomeApp -> context.startActivity(SystemIntents.requestHomeRole(context))
+                OnboardingStep.HomeApp -> requestHomeRole()
                 OnboardingStep.Updates -> context.startActivity(SystemIntents.manageUnknownSources(context))
                 OnboardingStep.Language, OnboardingStep.Summary -> Unit
             }

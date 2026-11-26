@@ -37,7 +37,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
@@ -53,13 +52,13 @@ import com.kattappa.assistant.core.designsystem.component.Waveform
 import com.kattappa.assistant.core.designsystem.motion.CoreState
 import com.kattappa.assistant.core.designsystem.theme.CyanGlow
 import com.kattappa.assistant.core.designsystem.theme.KattappaColors
-import com.kattappa.assistant.integration.system.SystemIntents
+import com.kattappa.assistant.integration.system.rememberHomeRoleRequest
 
 @Composable
 fun HomeRoute(onOpenSettings: () -> Unit, viewModel: HomeViewModel = hiltViewModel()) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val splashStep by viewModel.splashStep.collectAsStateWithLifecycle()
-    val context = LocalContext.current
+    val requestHomeRole = rememberHomeRoleRequest(onResult = viewModel::onResume)
 
     LifecycleResumeEffect(Unit) {
         viewModel.onResume()
@@ -69,7 +68,7 @@ fun HomeRoute(onOpenSettings: () -> Unit, viewModel: HomeViewModel = hiltViewMod
         viewModel.events.collect { event ->
             when (event) {
                 HomeEvent.OpenSettings -> onOpenSettings()
-                HomeEvent.FixHomeRole -> context.startActivity(SystemIntents.requestHomeRole(context))
+                HomeEvent.FixHomeRole -> requestHomeRole()
             }
         }
     }
