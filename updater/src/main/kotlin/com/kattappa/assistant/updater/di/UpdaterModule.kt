@@ -12,6 +12,7 @@ import com.kattappa.assistant.updater.EtagStore
 import com.kattappa.assistant.updater.ReleaseClient
 import com.kattappa.assistant.updater.UpdateChecker
 import com.kattappa.assistant.updater.UpdateConfig
+import com.kattappa.assistant.updater.UpdateController
 import com.kattappa.assistant.updater.UpdateManager
 import com.kattappa.assistant.updater.UpdateNotifier
 import com.kattappa.assistant.updater.readInstalledApp
@@ -64,6 +65,9 @@ object UpdaterModule {
             clock = System::currentTimeMillis,
         )
     }
+
+    @Provides
+    fun updateController(manager: UpdateManager): UpdateController = manager
 
     @Provides
     @Singleton

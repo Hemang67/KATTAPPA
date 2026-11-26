@@ -24,6 +24,14 @@ fun interface UpdateCheck {
     suspend fun check(): UpdateCheckResult
 }
 
+/** What screens need from the updater. */
+interface UpdateController {
+    val state: StateFlow<UpdateUiState>
+    suspend fun loadLastChecked()
+    suspend fun checkNow()
+    suspend fun downloadAndInstall()
+}
+
 /**
  * The updater's single state machine: check → download → verify → install.
  * Every failure says what happened and that nothing was installed.
@@ -39,25 +47,25 @@ class UpdateManager(
     private val config: UpdateConfig,
     private val store: EtagStore,
     private val clock: () -> Long,
-) {
+) : UpdateController {
     private val mutable = MutableStateFlow<UpdateUiState>(
         if (config.isConfigured) UpdateUiState.Idle(null) else UpdateUiState.NotConfigured,
     )
-    val state: StateFlow<UpdateUiState> = mutable.asStateFlow()
+    override val state: StateFlow<UpdateUiState> = mutable.asStateFlow()
 
     /** Last available update; survives a permission detour so "Install" still works afterwards. */
     private var pending: UpdateInfo? = null
     private val busy = Mutex()
 
     /** Shows when the last check happened, if nothing else is going on. */
-    suspend fun loadLastChecked() {
+    override suspend fun loadLastChecked() {
         val current = mutable.value
         if (current is UpdateUiState.Idle && current.lastCheckedMillis == null) {
             mutable.value = UpdateUiState.Idle(store.lastChecked())
         }
     }
 
-    suspend fun checkNow() {
+    override suspend fun checkNow() {
         if (!config.isConfigured) {
             mutable.value = UpdateUiState.NotConfigured
             return
@@ -77,7 +85,7 @@ class UpdateManager(
         }
     }
 
-    suspend fun downloadAndInstall() {
+    override suspend fun downloadAndInstall() {
         val info = pending ?: return
         if (busy.isLocked) return
         busy.withLock {
