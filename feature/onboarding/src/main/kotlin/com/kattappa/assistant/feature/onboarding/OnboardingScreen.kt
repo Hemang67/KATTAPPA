@@ -1,6 +1,9 @@
 package com.kattappa.assistant.feature.onboarding
 
 import android.Manifest
+import android.content.Intent
+import android.os.Build
+import android.provider.Settings
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -92,7 +95,15 @@ fun OnboardingRoute(onFinished: () -> Unit, viewModel: OnboardingViewModel = hil
         onGrant = {
             when (state.step) {
                 OnboardingStep.Microphone -> permission.launch(Manifest.permission.RECORD_AUDIO)
-                OnboardingStep.Notifications -> permission.launch(Manifest.permission.POST_NOTIFICATIONS)
+                OnboardingStep.Notifications ->
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                        permission.launch(Manifest.permission.POST_NOTIFICATIONS)
+                    } else {
+                        // Android 12 has no notification permission; the switch lives in app notification settings.
+                        context.startActivity(
+                            Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName),
+                        )
+                    }
                 OnboardingStep.HomeApp -> context.startActivity(SystemIntents.requestHomeRole(context))
                 OnboardingStep.Updates -> context.startActivity(SystemIntents.manageUnknownSources(context))
                 OnboardingStep.Language, OnboardingStep.Summary -> Unit

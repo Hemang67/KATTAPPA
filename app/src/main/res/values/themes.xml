@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Base theme: dark navy window so nothing flashes white before Compose draws. -->
+    <style name="Theme.Kattappa" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/kattappa_navy</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+    </style>
+
+    <!-- Android 12+ system splash: the K emblem on navy, then the real UI. -->
+    <style name="Theme.Kattappa.Starting" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenBackground">@color/kattappa_navy</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/ic_launcher_foreground</item>
+        <item name="postSplashScreenTheme">@style/Theme.Kattappa</item>
+    </style>
+</resources>

@@ -1,0 +1,51 @@
+package com.kattappa.assistant
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.runtime.Composable
+import androidx.navigation.NavDestination
+import androidx.navigation.NavDestination.Companion.hasRoute
+import androidx.navigation.NavHostController
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.navDeepLink
+import com.kattappa.assistant.feature.launcher.HomeRoute
+import com.kattappa.assistant.feature.onboarding.OnboardingRoute
+import com.kattappa.assistant.feature.settings.LicensesRoute
+import com.kattappa.assistant.feature.settings.SettingsRoute
+
+const val SETTINGS_DEEP_LINK = "kattappa://settings"
+
+@Composable
+fun KattappaNavHost(navController: NavHostController, startDestination: Any) {
+    NavHost(navController = navController, startDestination = startDestination) {
+        composable<Onboarding> {
+            OnboardingRoute(onFinished = {
+                navController.navigate(Home) { popUpTo<Onboarding> { inclusive = true } }
+            })
+        }
+        composable<Home> {
+            // A launcher has nowhere to go back to: Back on the home screen does nothing.
+            BackHandler {}
+            HomeRoute(onOpenSettings = { navController.navigate(Settings) { launchSingleTop = true } })
+        }
+        composable<Settings>(deepLinks = listOf(navDeepLink<Settings>(basePath = SETTINGS_DEEP_LINK))) {
+            SettingsRoute(
+                onBack = { navController.popBackStack() },
+                onOpenLicenses = { navController.navigate(Licenses) { launchSingleTop = true } },
+            )
+        }
+        composable<Licenses> {
+            LicensesRoute(onBack = { navController.popBackStack() })
+        }
+    }
+}
+
+/** Maps the current destination back to its route object for [onHomeIntent]. */
+fun routeOf(destination: NavDestination?): Any? = when {
+    destination == null -> null
+    destination.hasRoute<Onboarding>() -> Onboarding
+    destination.hasRoute<Home>() -> Home
+    destination.hasRoute<Settings>() -> Settings
+    destination.hasRoute<Licenses>() -> Licenses
+    else -> null
+}

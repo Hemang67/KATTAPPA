@@ -1,0 +1,44 @@
+package com.kattappa.assistant
+
+import android.app.Application
+import androidx.hilt.work.HiltWorkerFactory
+import androidx.work.Configuration
+import com.kattappa.assistant.core.data.SettingsRepository
+import com.kattappa.assistant.updater.UpdateConfig
+import com.kattappa.assistant.updater.cancelDailyUpdateCheck
+import com.kattappa.assistant.updater.scheduleDailyUpdateCheck
+import dagger.hilt.android.HiltAndroidApp
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
+import javax.inject.Inject
+
+@HiltAndroidApp
+class KattappaApp : Application(), Configuration.Provider {
+
+    @Inject lateinit var workerFactory: HiltWorkerFactory
+    @Inject lateinit var settings: SettingsRepository
+    @Inject lateinit var updateConfig: UpdateConfig
+
+    private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
+    override val workManagerConfiguration: Configuration
+        get() = Configuration.Builder().setWorkerFactory(workerFactory).build()
+
+    override fun onCreate() {
+        super.onCreate()
+        // The daily update check follows the "Check every day" setting; no source configured → nothing scheduled.
+        appScope.launch {
+            settings.settings.map { it.updateAutoCheck }.distinctUntilChanged().collect { autoCheck ->
+                if (autoCheck && updateConfig.isConfigured) {
+                    scheduleDailyUpdateCheck(this@KattappaApp)
+                } else {
+                    cancelDailyUpdateCheck(this@KattappaApp)
+                }
+            }
+        }
+    }
+}

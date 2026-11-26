@@ -1,0 +1,36 @@
+package com.kattappa.assistant.di
+
+import com.kattappa.assistant.BuildConfig
+import com.kattappa.assistant.domain.AssistantEngine
+import com.kattappa.assistant.domain.EchoAssistantEngine
+import com.kattappa.assistant.feature.launcher.Capabilities
+import com.kattappa.assistant.updater.UpdateConfig
+import dagger.Module
+import dagger.Provides
+import dagger.hilt.InstallIn
+import dagger.hilt.components.SingletonComponent
+import javax.inject.Singleton
+
+@Module
+@InstallIn(SingletonComponent::class)
+object AppModule {
+
+    @Provides
+    @Singleton
+    fun updateConfig(): UpdateConfig = UpdateConfig(
+        repo = BuildConfig.UPDATE_REPO,
+        apiBaseUrl = BuildConfig.UPDATE_API_BASE,
+        currentVersionName = BuildConfig.VERSION_NAME,
+        currentVersionCode = BuildConfig.VERSION_CODE,
+        pinnedCertSha256 = BuildConfig.UPDATE_CERT_SHA256.ifBlank { null },
+    )
+
+    /** Phase 1: a labelled stub. Phase 3 binds the real rule-based engine here. */
+    @Provides
+    @Singleton
+    fun assistantEngine(): AssistantEngine = EchoAssistantEngine()
+
+    /** Phase 1 has no voice input, wake word or power-button activation yet. */
+    @Provides
+    fun capabilities(): Capabilities = Capabilities(voiceInput = false, wakeWord = false, powerButton = false)
+}

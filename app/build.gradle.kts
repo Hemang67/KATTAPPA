@@ -1,6 +1,9 @@
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
+    alias(libs.plugins.kotlin.serialization)
+    alias(libs.plugins.ksp)
+    alias(libs.plugins.hilt)
 }
 
 /** versionCode = X*10000 + Y*100 + Z for versionName "X.Y.Z". Anything else fails the build. */
@@ -11,7 +14,12 @@ fun versionCodeOf(name: String): Int {
     return major.toInt() * 10000 + minor.toInt() * 100 + patch.toInt()
 }
 
-val kattappaVersionName: String = providers.gradleProperty("kattappa.versionName").get()
+fun prop(name: String): String = providers.gradleProperty(name).getOrElse("")
+
+/** Quote a value for a BuildConfig String field. */
+fun quoted(value: String) = "\"" + value.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
+
+val kattappaVersionName: String = prop("kattappa.versionName")
 
 android {
     namespace = "com.kattappa.assistant"
@@ -27,15 +35,22 @@ android {
         targetSdk = 36
         versionName = kattappaVersionName
         versionCode = versionCodeOf(kattappaVersionName)
+
+        buildConfigField("String", "UPDATE_REPO", quoted(prop("kattappa.updateRepo")))
+        buildConfigField("String", "UPDATE_API_BASE", quoted(prop("kattappa.updateApiBase")))
     }
 
     buildTypes {
         debug {
             applicationIdSuffix = ".debug"
+            // Debug builds are signed with the per-machine debug key: no pin (the installed-key check still applies).
+            buildConfigField("String", "UPDATE_CERT_SHA256", quoted(""))
         }
         release {
             isMinifyEnabled = true
+            isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            buildConfigField("String", "UPDATE_CERT_SHA256", quoted(prop("kattappa.releaseCertSha256")))
         }
     }
 
@@ -46,13 +61,33 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 }
 
 dependencies {
+    implementation(project(":core:common"))
+    implementation(project(":core:data"))
+    implementation(project(":core:designsystem"))
+    implementation(project(":domain"))
+    implementation(project(":integration"))
+    implementation(project(":updater"))
+    implementation(project(":feature:launcher"))
+    implementation(project(":feature:settings"))
+    implementation(project(":feature:onboarding"))
+
     implementation(libs.androidx.core.ktx)
+    implementation(libs.androidx.core.splashscreen)
     implementation(libs.androidx.activity.compose)
-    implementation(platform(libs.compose.bom))
-    implementation(libs.compose.ui)
-    implementation(libs.compose.material3)
+    implementation(libs.androidx.lifecycle.runtime.compose)
+    implementation(libs.androidx.navigation.compose)
+    implementation(libs.kotlinx.serialization.json)
+    implementation(libs.androidx.work.runtime.ktx)
+    implementation(libs.androidx.hilt.work)
+    implementation(libs.hilt.android)
+    ksp(libs.hilt.compiler)
+    ksp(libs.androidx.hilt.compiler)
+
+    testImplementation(libs.junit)
+    testImplementation(libs.truth)
 }

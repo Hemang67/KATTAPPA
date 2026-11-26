@@ -3,7 +3,7 @@ package com.kattappa.assistant.integration.system
 import android.app.role.RoleManager
 import android.content.Context
 import android.content.Intent
-import android.net.Uri
+import androidx.core.net.toUri
 import android.provider.Settings
 
 /** Intents that send the owner to the system screen where they grant something. */
@@ -15,11 +15,11 @@ object SystemIntents {
 
     /** "Install unknown apps" switch for KATTAPPA, needed by the in-app updater. */
     fun manageUnknownSources(context: Context): Intent =
-        Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${context.packageName}"))
+        Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, "package:${context.packageName}".toUri())
 
     /** KATTAPPA's App info page (permissions, "Allow restricted settings"). */
     fun appDetails(context: Context): Intent =
-        Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}"))
+        Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, "package:${context.packageName}".toUri())
 
     /** Android's own Settings app. */
     fun systemSettings(): Intent = Intent(Settings.ACTION_SETTINGS)
