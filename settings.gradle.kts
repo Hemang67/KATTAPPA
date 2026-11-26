@@ -17,3 +17,4 @@ dependencyResolutionManagement {
 rootProject.name = "kattappa"
 
 include(":app")
+include(":core:common")
