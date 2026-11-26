@@ -18,3 +18,4 @@ rootProject.name = "kattappa"
 
 include(":app")
 include(":core:common")
+include(":core:data")

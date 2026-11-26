@@ -11,3 +11,22 @@ plugins {
     alias(libs.plugins.ksp) apply false
     alias(libs.plugins.hilt) apply false
 }
+
+// Shared settings for every Android library module (keeps module build files short).
+subprojects {
+    plugins.withId("com.android.library") {
+        extensions.configure<com.android.build.api.dsl.LibraryExtension> {
+            compileSdk {
+                version = release(37) {
+                    minorApiLevel = 2
+                }
+            }
+            defaultConfig { minSdk = 31 }
+            compileOptions {
+                sourceCompatibility = JavaVersion.VERSION_17
+                targetCompatibility = JavaVersion.VERSION_17
+            }
+            testOptions { unitTests.isIncludeAndroidResources = true }
+        }
+    }
+}
