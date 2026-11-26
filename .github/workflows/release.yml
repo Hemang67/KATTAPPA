@@ -1,0 +1,82 @@
+name: Release
+
+# Push a tag vX.Y.Z (matching kattappa.versionName in gradle.properties) to publish
+# kattappa-X.Y.Z.apk and kattappa-X.Y.Z.apk.sha256 as a GitHub release.
+# The in-app updater reads exactly these two assets.
+on:
+  push:
+    tags: ['v*.*.*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - uses: gradle/actions/setup-gradle@v5
+
+      - name: Check the tag matches the app version
+        run: |
+          TAG_VERSION="${GITHUB_REF_NAME#v}"
+          FILE_VERSION="$(grep '^kattappa.versionName=' gradle.properties | cut -d= -f2 | tr -d '\r')"
+          if [ "$TAG_VERSION" != "$FILE_VERSION" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match kattappa.versionName=$FILE_VERSION"
+            exit 1
+          fi
+          echo "VERSION=$FILE_VERSION" >> "$GITHUB_ENV"
+
+      - name: Decode the signing key
+        env:
+          KATTAPPA_KEYSTORE_BASE64: ${{ secrets.KATTAPPA_KEYSTORE_BASE64 }}
+        run: |
+          if [ -z "$KATTAPPA_KEYSTORE_BASE64" ]; then
+            echo "::error::Repository secret KATTAPPA_KEYSTORE_BASE64 is not set (see docs/release.md)"
+            exit 1
+          fi
+          echo "$KATTAPPA_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/release.jks"
+          echo "KATTAPPA_KEYSTORE_FILE=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
+
+      - name: Test and build the signed release
+        env:
+          KATTAPPA_KEYSTORE_PASSWORD: ${{ secrets.KATTAPPA_KEYSTORE_PASSWORD }}
+          KATTAPPA_KEY_ALIAS: ${{ secrets.KATTAPPA_KEY_ALIAS }}
+          KATTAPPA_KEY_PASSWORD: ${{ secrets.KATTAPPA_KEY_PASSWORD }}
+        # The updater checks the repository that built it.
+        run: ./gradlew testReleaseUnitTest assembleRelease -Pkattappa.updateRepo="$GITHUB_REPOSITORY" --console=plain
+
+      - name: Refuse to publish an APK signed with any other key
+        run: |
+          EXPECTED="$(grep '^kattappa.releaseCertSha256=' gradle.properties | cut -d= -f2 | tr -d '\r')"
+          APKSIGNER="$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)apksigner"
+          ACTUAL="$("$APKSIGNER" verify --print-certs app/build/outputs/apk/release/app-release.apk | grep 'SHA-256 digest' | head -1 | awk '{print $NF}')"
+          if [ "$ACTUAL" != "$EXPECTED" ]; then
+            echo "::error::APK is signed with $ACTUAL, expected $EXPECTED"
+            exit 1
+          fi
+
+      - name: Package release assets
+        run: |
+          cp app/build/outputs/apk/release/app-release.apk "kattappa-$VERSION.apk"
+          sha256sum "kattappa-$VERSION.apk" > "kattappa-$VERSION.apk.sha256"
+          awk -v v="$VERSION" 'index($0, "## [" v "]") == 1 {f=1; next} /^## \[/ {f=0} f' CHANGELOG.md > notes.md
+          [ -s notes.md ] || echo "KATTAPPA $VERSION" > notes.md
+
+      - name: Publish the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >-
+          gh release create "$GITHUB_REF_NAME"
+          "kattappa-$VERSION.apk" "kattappa-$VERSION.apk.sha256"
+          --title "KATTAPPA $VERSION" --notes-file notes.md
+
+      - name: Remove the signing key from the runner
+        if: always()
+        run: rm -f "$RUNNER_TEMP/release.jks"

@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
@@ -21,6 +23,18 @@ fun quoted(value: String) = "\"" + value.replace("\\", "\\\\").replace("\"", "\\
 
 val kattappaVersionName: String = prop("kattappa.versionName")
 
+/**
+ * Release signing: environment variables (CI) win, else the git-ignored keystore.properties
+ * (this PC). With neither, release builds are produced unsigned.
+ */
+val keystoreProps = Properties().apply {
+    val f = rootProject.file("keystore.properties")
+    if (f.exists()) f.inputStream().use(::load)
+}
+fun signing(env: String, key: String): String? =
+    providers.environmentVariable(env).orNull?.takeIf { it.isNotBlank() } ?: keystoreProps.getProperty(key)
+val releaseStoreFile = signing("KATTAPPA_KEYSTORE_FILE", "storeFile")
+
 android {
     namespace = "com.kattappa.assistant"
     compileSdk {
@@ -40,6 +54,17 @@ android {
         buildConfigField("String", "UPDATE_API_BASE", quoted(prop("kattappa.updateApiBase")))
     }
 
+    signingConfigs {
+        if (releaseStoreFile != null) {
+            create("release") {
+                storeFile = file(releaseStoreFile)
+                storePassword = signing("KATTAPPA_KEYSTORE_PASSWORD", "storePassword")
+                keyAlias = signing("KATTAPPA_KEY_ALIAS", "keyAlias")
+                keyPassword = signing("KATTAPPA_KEY_PASSWORD", "keyPassword")
+            }
+        }
+    }
+
     buildTypes {
         debug {
             applicationIdSuffix = ".debug"
@@ -49,6 +74,7 @@ android {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
+            signingConfig = signingConfigs.findByName("release")
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             buildConfigField("String", "UPDATE_CERT_SHA256", quoted(prop("kattappa.releaseCertSha256")))
         }

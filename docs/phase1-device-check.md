@@ -16,6 +16,12 @@ Status: **pending — needs the Nothing Phone (2a) connected over USB with USB d
 | 7 | Choose the stock launcher as Home in system Settings, return to KATTAPPA | `NOT SET AS HOME APP` in amber | |
 | 8 | Screenshot vs approved home image | Same layout and mood | |
 
+## Release build (plan Task 13, step 2)
+
+| # | Check | Expected | Result |
+|---|---|---|---|
+| 1 | `adb install app/build/outputs/apk/release/app-release.apk` (minified, release-signed) | Installs and launches; setup, Home and Settings work (R8 kept everything needed) | |
+
 ## Updater end to end (plan Task 13, step 6)
 
 | # | Check | Expected | Result |
