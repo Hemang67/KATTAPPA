@@ -4,7 +4,7 @@ import com.google.common.truth.Truth.assertThat
 import com.kattappa.assistant.core.common.AppLanguage
 import com.kattappa.assistant.core.common.MessagingApp
 import com.kattappa.assistant.core.data.AssistantSettings
-import com.kattappa.assistant.core.data.SettingsRepository
+import com.kattappa.assistant.core.data.InMemorySettingsRepository
 import com.kattappa.assistant.integration.system.SystemStatus
 import com.kattappa.assistant.updater.SemVer
 import com.kattappa.assistant.updater.UpdateConfig
@@ -29,7 +29,7 @@ import org.junit.Test
 @OptIn(ExperimentalCoroutinesApi::class)
 class SettingsViewModelTest {
     private val dispatcher = UnconfinedTestDispatcher()
-    private val settings = FakeSettings()
+    private var settings = InMemorySettingsRepository()
     private var status = SystemStatus(isDefaultHome = true, microphoneGranted = true, notificationsGranted = true, canInstallPackages = true)
     private var installed = setOf("com.whatsapp")
     private val updates = FakeUpdates()
@@ -41,7 +41,7 @@ class SettingsViewModelTest {
     private fun viewModel() = SettingsViewModel(settings, { status }, { it in installed }, updates, config)
 
     @Test fun initialState_reflectsRepositoryAndSystem() = runTest(dispatcher) {
-        settings.flow.value = AssistantSettings(language = AppLanguage.HINDI, messagingApp = MessagingApp.SMS)
+        settings = InMemorySettingsRepository(AssistantSettings(language = AppLanguage.HINDI, messagingApp = MessagingApp.SMS))
         val s = viewModel().state.value
         assertThat(s.language).isEqualTo(AppLanguage.HINDI)
         assertThat(s.messagingApp).isEqualTo(MessagingApp.SMS)
@@ -55,7 +55,7 @@ class SettingsViewModelTest {
         val vm = viewModel()
         vm.setLanguage(AppLanguage.GUJARATI)
         advanceUntilIdle()
-        assertThat(settings.flow.first().language).isEqualTo(AppLanguage.GUJARATI)
+        assertThat(settings.current.language).isEqualTo(AppLanguage.GUJARATI)
         assertThat(vm.state.value.language).isEqualTo(AppLanguage.GUJARATI)
     }
 
@@ -63,7 +63,7 @@ class SettingsViewModelTest {
         val vm = viewModel()
         vm.setAutoCheck(false)
         advanceUntilIdle()
-        assertThat(settings.flow.value.updateAutoCheck).isFalse()
+        assertThat(settings.current.updateAutoCheck).isFalse()
     }
 
     @Test fun resume_rereadsHomeRole() = runTest(dispatcher) {
@@ -74,7 +74,7 @@ class SettingsViewModelTest {
     }
 
     @Test fun savedAppNoLongerInstalled_staysListedButMarked() = runTest(dispatcher) {
-        settings.flow.value = AssistantSettings(messagingApp = MessagingApp.TELEGRAM)
+        settings = InMemorySettingsRepository(AssistantSettings(messagingApp = MessagingApp.TELEGRAM))
         val s = viewModel().state.value
         assertThat(s.messagingOptions).containsExactly(MessagingApp.WHATSAPP, MessagingApp.TELEGRAM, MessagingApp.SMS).inOrder()
         assertThat(s.installedMessagingApps).doesNotContain(MessagingApp.TELEGRAM)
@@ -107,14 +107,6 @@ class SettingsViewModelTest {
         assertThat(updateStatusText(UpdateUiState.Failed("No connection to GitHub."), t)).isEqualTo("No connection to GitHub.")
     }
 
-    private class FakeSettings : SettingsRepository {
-        val flow = MutableStateFlow(AssistantSettings())
-        override val settings: Flow<AssistantSettings> = flow
-        override suspend fun setLanguage(language: AppLanguage) { flow.value = flow.value.copy(language = language) }
-        override suspend fun setMessagingApp(app: MessagingApp) { flow.value = flow.value.copy(messagingApp = app) }
-        override suspend fun setOnboardingCompleted(done: Boolean) { flow.value = flow.value.copy(onboardingCompleted = done) }
-        override suspend fun setUpdateAutoCheck(on: Boolean) { flow.value = flow.value.copy(updateAutoCheck = on) }
-    }
 
     private class FakeUpdates : UpdateController {
         val mutable = MutableStateFlow<UpdateUiState>(UpdateUiState.Idle(null))

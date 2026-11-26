@@ -9,4 +9,16 @@ data class AssistantSettings(
     val messagingApp: MessagingApp = MessagingApp.WHATSAPP,
     val onboardingCompleted: Boolean = false,
     val updateAutoCheck: Boolean = true,
-)
+    /** Chosen TTS voice per language (engine voice name); absent = engine default. */
+    val voiceIds: Map<AppLanguage, String> = emptyMap(),
+    /** TTS pitch, 0.80 (deepest) to 1.00. */
+    val voiceDepth: Float = DEFAULT_DEPTH,
+    /** Languages the owner allowed to use Google's online speech recognition. */
+    val onlineSpeechConsent: Set<AppLanguage> = emptySet(),
+) {
+    companion object {
+        const val DEFAULT_DEPTH = 0.9f
+        const val MIN_DEPTH = 0.8f
+        const val MAX_DEPTH = 1.0f
+    }
+}

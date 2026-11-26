@@ -5,7 +5,7 @@ import com.google.common.truth.Truth.assertThat
 import com.kattappa.assistant.core.common.AppLanguage
 import com.kattappa.assistant.core.common.MessagingApp
 import com.kattappa.assistant.core.data.AssistantSettings
-import com.kattappa.assistant.core.data.SettingsRepository
+import com.kattappa.assistant.core.data.InMemorySettingsRepository
 import com.kattappa.assistant.core.designsystem.motion.CoreState
 import com.kattappa.assistant.domain.EchoAssistantEngine
 import com.kattappa.assistant.integration.system.SystemStatus
@@ -26,7 +26,7 @@ import org.junit.Test
 class HomeViewModelTest {
     private val dispatcher = StandardTestDispatcher()
     private var status = SystemStatus(isDefaultHome = true, microphoneGranted = true, notificationsGranted = true, canInstallPackages = true)
-    private val settings = FakeSettings()
+    private var settings = InMemorySettingsRepository()
 
     @Before fun setUp() = Dispatchers.setMain(dispatcher)
     @After fun tearDown() = Dispatchers.resetMain()
@@ -122,12 +122,4 @@ class HomeViewModelTest {
         assertThat(second.splashStep.value).isNull()
     }
 
-    private class FakeSettings : SettingsRepository {
-        val flow = MutableStateFlow(AssistantSettings())
-        override val settings: Flow<AssistantSettings> = flow
-        override suspend fun setLanguage(language: AppLanguage) { flow.value = flow.value.copy(language = language) }
-        override suspend fun setMessagingApp(app: MessagingApp) { flow.value = flow.value.copy(messagingApp = app) }
-        override suspend fun setOnboardingCompleted(done: Boolean) { flow.value = flow.value.copy(onboardingCompleted = done) }
-        override suspend fun setUpdateAutoCheck(on: Boolean) { flow.value = flow.value.copy(updateAutoCheck = on) }
-    }
 }

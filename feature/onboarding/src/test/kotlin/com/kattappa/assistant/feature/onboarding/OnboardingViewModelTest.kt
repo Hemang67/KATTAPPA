@@ -4,7 +4,7 @@ import com.google.common.truth.Truth.assertThat
 import com.kattappa.assistant.core.common.AppLanguage
 import com.kattappa.assistant.core.common.MessagingApp
 import com.kattappa.assistant.core.data.AssistantSettings
-import com.kattappa.assistant.core.data.SettingsRepository
+import com.kattappa.assistant.core.data.InMemorySettingsRepository
 import com.kattappa.assistant.integration.system.SystemStatus
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -21,7 +21,7 @@ import org.junit.Test
 @OptIn(ExperimentalCoroutinesApi::class)
 class OnboardingViewModelTest {
     private val dispatcher = UnconfinedTestDispatcher()
-    private val settings = FakeSettings()
+    private var settings = InMemorySettingsRepository()
     private var status = SystemStatus(isDefaultHome = false, microphoneGranted = false, notificationsGranted = true, canInstallPackages = false)
 
     @Before fun setUp() = Dispatchers.setMain(dispatcher)
@@ -43,10 +43,10 @@ class OnboardingViewModelTest {
 
     @Test fun skip_movesOnWithoutChangingSettings() = runTest(dispatcher) {
         val vm = viewModel()
-        val before = settings.flow.value
+        val before = settings.current
         vm.skip()
         assertThat(vm.state.value.step).isEqualTo(OnboardingStep.Microphone)
-        assertThat(settings.flow.value).isEqualTo(before)
+        assertThat(settings.current).isEqualTo(before)
     }
 
     @Test fun resume_afterGrant_marksStepSatisfied() = runTest(dispatcher) {
@@ -61,7 +61,7 @@ class OnboardingViewModelTest {
     @Test fun finish_persistsCompleted() = runTest(dispatcher) {
         val vm = viewModel()
         vm.finish()
-        assertThat(settings.flow.value.onboardingCompleted).isTrue()
+        assertThat(settings.current.onboardingCompleted).isTrue()
         assertThat(vm.finished.value).isTrue()
     }
 
@@ -82,7 +82,7 @@ class OnboardingViewModelTest {
     @Test fun setLanguage_persists() = runTest(dispatcher) {
         val vm = viewModel()
         vm.setLanguage(AppLanguage.GUJARATI)
-        assertThat(settings.flow.value.language).isEqualTo(AppLanguage.GUJARATI)
+        assertThat(settings.current.language).isEqualTo(AppLanguage.GUJARATI)
         assertThat(vm.state.value.language).isEqualTo(AppLanguage.GUJARATI)
     }
 
@@ -106,12 +106,4 @@ class OnboardingViewModelTest {
         assertThat(isSatisfied(OnboardingStep.Summary, s)).isFalse()
     }
 
-    private class FakeSettings : SettingsRepository {
-        val flow = MutableStateFlow(AssistantSettings())
-        override val settings: Flow<AssistantSettings> = flow
-        override suspend fun setLanguage(language: AppLanguage) { flow.value = flow.value.copy(language = language) }
-        override suspend fun setMessagingApp(app: MessagingApp) { flow.value = flow.value.copy(messagingApp = app) }
-        override suspend fun setOnboardingCompleted(done: Boolean) { flow.value = flow.value.copy(onboardingCompleted = done) }
-        override suspend fun setUpdateAutoCheck(on: Boolean) { flow.value = flow.value.copy(updateAutoCheck = on) }
-    }
 }
