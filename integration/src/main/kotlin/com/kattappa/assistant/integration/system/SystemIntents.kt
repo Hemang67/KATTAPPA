@@ -21,6 +21,9 @@ object SystemIntents {
     fun appDetails(context: Context): Intent =
         Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, "package:${context.packageName}".toUri())
 
+    /** "Default digital assistant app": where the owner picks KATTAPPA so the power button opens it. */
+    fun defaultAssistantSettings(): Intent = Intent(Settings.ACTION_VOICE_INPUT_SETTINGS)
+
     /** Android's own Settings app. */
     fun systemSettings(): Intent = Intent(Settings.ACTION_SETTINGS)
 }

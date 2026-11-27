@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
     <!-- Resolves "call Papa" to a contact. Requested at runtime; contacts are read, never copied. -->
     <uses-permission android:name="android.permission.READ_CONTACTS" />
@@ -27,6 +28,33 @@
             Bound by Android only after the owner grants notification access (offered only when "Notification
             reading" is switched on in Settings). It records nothing unless that feature is enabled.
         -->
+        <!--
+            Offered under "Default digital assistant app". Choosing it is the owner's decision, and it does
+            nothing unless "Power-button assistant" is also switched on in KATTAPPA's Settings.
+        -->
+        <service
+            android:name=".assistant.KattappaVoiceInteractionService"
+            android:exported="true"
+            android:label="KATTAPPA"
+            android:permission="android.permission.BIND_VOICE_INTERACTION">
+            <meta-data
+                android:name="android.voice_interaction"
+                android:resource="@xml/voice_interaction_service" />
+            <intent-filter>
+                <action android:name="android.service.voice.VoiceInteractionService" />
+            </intent-filter>
+        </service>
+        <service
+            android:name=".assistant.KattappaSessionService"
+            android:exported="true"
+            android:permission="android.permission.BIND_VOICE_INTERACTION" />
+        <!-- No intent filter: it can never be picked as a speech recogniser. -->
+        <service
+            android:name=".assistant.KattappaRecognitionStub"
+            android:exported="true"
+            android:label="KATTAPPA"
+            tools:ignore="ExportedService" />
+
         <service
             android:name=".notifications.KattappaNotificationListener"
             android:exported="true"

@@ -94,6 +94,7 @@ class HomeViewModel @Inject constructor(
             launchRequests.requests.collect { request ->
                 when (request) {
                     HomeRequest.Briefing -> presentBriefingIfEnabled()
+                    HomeRequest.Listen -> onAssistLaunched()
                 }
             }
         }
@@ -113,6 +114,15 @@ class HomeViewModel @Inject constructor(
         conversation.onEnteredScreen()
         status.value = statusReader.read()
         viewModelScope.launch { autoPresentBriefing() }
+    }
+
+    /**
+     * The power button was held. Checked again here (not only where the session starts us) because the LISTEN
+     * action can reach Home from anywhere: with the switch off, nothing happens.
+     */
+    private suspend fun onAssistLaunched() {
+        if (!features.gate.isEnabled(AssistantFeature.PowerButton)) return
+        conversation.onCoreTap()
     }
 
     private val briefingLock = Mutex()

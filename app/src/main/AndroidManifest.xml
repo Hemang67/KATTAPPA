@@ -35,6 +35,11 @@
                 <category android:name="android.intent.category.HOME" />
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
+            <!-- Sent by the assistant session when the power button is held (only while that feature is on). -->
+            <intent-filter>
+                <action android:name="com.kattappa.assistant.LISTEN" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
             <!-- kattappa://briefing, used by the morning-briefing notification. -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />

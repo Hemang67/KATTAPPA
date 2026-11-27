@@ -423,4 +423,54 @@ class HomeViewModelTest {
         assertThat(tts.spoken).isEmpty()
         assertThat(vm.state.value.replyLine).isNull()
     }
+
+    // ---- the power-button assistant
+
+    private fun powerButtonOn() {
+        features.on += com.kattappa.assistant.domain.feature.AssistantFeature.PowerButton
+    }
+
+    @Test fun onAssistLaunched_whileIdle_startsListening() = runTest(dispatcher) {
+        powerButtonOn()
+        val vm = viewModel()
+        advanceUntilIdle()
+        launchRequests.request(HomeRequest.Listen)
+        advanceUntilIdle()
+        assertThat(stt.listenCalls).hasSize(1)
+        assertThat(vm.state.value.coreState).isEqualTo(CoreState.Listening)
+    }
+
+    @Test fun onAssistLaunched_whileSpeaking_stopsSpeechAndListens() = runTest(dispatcher) {
+        powerButtonOn()
+        tts.hang = true
+        stt.script += listOf(SttEvent.Final(listOf("hello"), null))
+        val vm = viewModel()
+        vm.onCoreTap()
+        advanceUntilIdle()
+        assertThat(vm.state.value.coreState).isEqualTo(CoreState.Speaking)
+        launchRequests.request(HomeRequest.Listen)
+        advanceUntilIdle()
+        assertThat(tts.stopCalls).isAtLeast(1)
+        assertThat(stt.listenCalls).hasSize(2)
+    }
+
+    @Test fun onAssistLaunched_whenMicDenied_showsThePermissionPrompt() = runTest(dispatcher) {
+        powerButtonOn()
+        status = status.copy(microphoneGranted = false)
+        val vm = viewModel()
+        advanceUntilIdle()
+        launchRequests.request(HomeRequest.Listen)
+        advanceUntilIdle()
+        assertThat(vm.state.value.prompt).isEqualTo(ConversationPrompt.MicPermission)
+        assertThat(stt.listenCalls).isEmpty()
+    }
+
+    @Test fun onAssistLaunched_whenTheSwitchIsOff_doesNothing() = runTest(dispatcher) {
+        val vm = viewModel() // another app could send the LISTEN action; the gate is checked again here
+        advanceUntilIdle()
+        launchRequests.request(HomeRequest.Listen)
+        advanceUntilIdle()
+        assertThat(stt.listenCalls).isEmpty()
+        assertThat(vm.state.value.coreState).isEqualTo(CoreState.Idle)
+    }
 }

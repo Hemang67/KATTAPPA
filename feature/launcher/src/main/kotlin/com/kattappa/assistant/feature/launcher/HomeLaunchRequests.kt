@@ -6,8 +6,8 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import javax.inject.Inject
 import javax.inject.Singleton
 
-/** Something other than a tap asked Home to do: a notification tap, the power button. */
-enum class HomeRequest { Briefing }
+/** Something other than a tap asked Home to do: a notification tap (Briefing), the power button (Listen). */
+enum class HomeRequest { Briefing, Listen }
 
 /**
  * A one-way mailbox from the activity (which sees the intents) to Home. A request made before Home is showing

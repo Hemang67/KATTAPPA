@@ -14,6 +14,7 @@ import com.kattappa.assistant.integration.calendar.AndroidCalendarSource
 import com.kattappa.assistant.integration.system.AndroidDeviceLock
 import com.kattappa.assistant.integration.system.FeatureRequirementsReader
 import com.kattappa.assistant.domain.feature.FeatureGate
+import com.kattappa.assistant.integration.assistant.AssistRouter
 import com.kattappa.assistant.integration.notifications.NotificationRecorder
 import com.kattappa.assistant.integration.notifications.NotificationStore
 import com.kattappa.assistant.integration.system.AndroidPackageChecker
@@ -72,6 +73,10 @@ object IntegrationModule {
     @Singleton
     fun notificationRecorder(@ApplicationContext context: Context, store: NotificationStore, gate: FeatureGate): NotificationRecorder =
         NotificationRecorder(store, gate, ownPackage = context.packageName)
+
+    @Provides
+    @Singleton
+    fun assistRouter(@ApplicationContext context: Context, gate: FeatureGate): AssistRouter = AssistRouter(gate, context.packageName)
 
     @Provides
     @Singleton

@@ -15,6 +15,7 @@ import com.kattappa.assistant.core.data.SettingsRepository
 import com.kattappa.assistant.core.designsystem.component.HudBackground
 import com.kattappa.assistant.core.designsystem.theme.KattappaTheme
 import com.kattappa.assistant.feature.launcher.HomeLaunchRequests
+import com.kattappa.assistant.integration.assistant.ACTION_LISTEN
 import com.kattappa.assistant.feature.launcher.HomeRequest
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
@@ -57,6 +58,10 @@ class HomeActivity : ComponentActivity() {
     private fun routeLaunch(intent: Intent?): Boolean = when {
         intent?.data?.toString() == "kattappa://briefing" -> {
             launchRequests.request(HomeRequest.Briefing)
+            true
+        }
+        intent?.action == ACTION_LISTEN -> {
+            launchRequests.request(HomeRequest.Listen)
             true
         }
         else -> false

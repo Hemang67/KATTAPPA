@@ -6,6 +6,7 @@ import android.content.pm.PackageManager
 import android.location.Location
 import android.location.LocationManager
 import android.os.CancellationSignal
+import androidx.annotation.RequiresPermission
 import androidx.core.content.ContextCompat
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
@@ -34,6 +35,8 @@ class AndroidDeviceLocation(private val context: Context) : DeviceLocation {
         }
     }
 
+    /** Only called after the permission was checked in [coarse]; a revoked permission surfaces as SecurityException there. */
+    @RequiresPermission(Manifest.permission.ACCESS_COARSE_LOCATION)
     private suspend fun currentFix(manager: LocationManager): Location? {
         val provider = listOf(LocationManager.NETWORK_PROVIDER, LocationManager.FUSED_PROVIDER, LocationManager.PASSIVE_PROVIDER)
             .firstOrNull { runCatching { manager.isProviderEnabled(it) }.getOrDefault(false) }
