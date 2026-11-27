@@ -14,6 +14,8 @@ import androidx.navigation.compose.rememberNavController
 import com.kattappa.assistant.core.data.SettingsRepository
 import com.kattappa.assistant.core.designsystem.component.HudBackground
 import com.kattappa.assistant.core.designsystem.theme.KattappaTheme
+import com.kattappa.assistant.feature.launcher.HomeLaunchRequests
+import com.kattappa.assistant.feature.launcher.HomeRequest
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
 
@@ -22,6 +24,7 @@ import javax.inject.Inject
 class HomeActivity : ComponentActivity() {
 
     @Inject lateinit var settings: SettingsRepository
+    @Inject lateinit var launchRequests: HomeLaunchRequests
 
     private var navController: NavHostController? = null
 
@@ -31,6 +34,7 @@ class HomeActivity : ComponentActivity() {
         // Keep Android's own splash until settings are read, so there is no blank frame.
         installSplashScreen().setKeepOnScreenCondition { !ready }
         super.onCreate(savedInstanceState)
+        if (savedInstanceState == null) routeLaunch(intent)
         enableEdgeToEdge()
         setContent {
             KattappaTheme {
@@ -49,8 +53,22 @@ class HomeActivity : ComponentActivity() {
         }
     }
 
+    /** Turns the intents other parts of KATTAPPA send into a request for Home. True when [intent] was one. */
+    private fun routeLaunch(intent: Intent?): Boolean = when {
+        intent?.data?.toString() == "kattappa://briefing" -> {
+            launchRequests.request(HomeRequest.Briefing)
+            true
+        }
+        else -> false
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        if (routeLaunch(intent)) {
+            // Something asked Home to act (the briefing notification): show Home, not wherever the owner was.
+            navController?.popBackStack<Home>(inclusive = false)
+            return
+        }
         val controller = navController ?: return
         if (intent.hasCategory(Intent.CATEGORY_HOME)) {
             if (onHomeIntent(routeOf(controller.currentDestination)) == HomeIntentAction.PopToHome) {

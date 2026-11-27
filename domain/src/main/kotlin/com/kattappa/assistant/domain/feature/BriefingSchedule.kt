@@ -13,6 +13,21 @@ fun nextBriefingTime(now: ZonedDateTime, minutesOfDay: Int): ZonedDateTime {
     return if (today.isAfter(now)) today else on(now.toLocalDate().plusDays(1))
 }
 
+/** The current moment in the phone's own time zone; injected so time-dependent code can be tested. */
+fun interface TimeSource {
+    fun now(): ZonedDateTime
+}
+
+/** What decides whether KATTAPPA may speak right now: a silent phone or a call must never be talked over. */
+interface SpeakGuard {
+    fun ringerNormal(): Boolean
+    fun inCall(): Boolean
+}
+
+/** Today's briefing time has passed and it was not already presented today. */
+fun briefingDue(now: ZonedDateTime, briefingMinutes: Int, lastPresentedDay: String?): Boolean =
+    lastPresentedDay != now.toLocalDate().toString() && now.hour * 60 + now.minute >= briefingMinutes
+
 /**
  * Whether Home should speak the briefing now: only when the owner turned auto-speak on, today's briefing
  * time has passed, it was not already presented today, the ringer is normal and no call is active.
@@ -26,6 +41,5 @@ fun shouldAutoSpeak(
     inCall: Boolean,
 ): Boolean {
     if (!autoSpeakOn || !ringerNormal || inCall) return false
-    if (lastSpokenDay == now.toLocalDate().toString()) return false
-    return now.hour * 60 + now.minute >= briefingMinutes
+    return briefingDue(now, briefingMinutes, lastSpokenDay)
 }

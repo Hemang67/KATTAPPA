@@ -10,7 +10,18 @@ import com.kattappa.assistant.domain.command.AppResolver
 import com.kattappa.assistant.domain.command.ContactDirectory
 import com.kattappa.assistant.domain.command.ContactResolver
 import com.kattappa.assistant.domain.engine.AssistantSettingsView
+import android.content.Context
+import com.kattappa.assistant.briefing.BriefingNotice
+import com.kattappa.assistant.briefing.BriefingNotifier
+import com.kattappa.assistant.briefing.BriefingScheduler
+import com.kattappa.assistant.briefing.WorkManagerBriefingWork
 import com.kattappa.assistant.domain.feature.AssistantFeature
+import com.kattappa.assistant.domain.feature.BriefingSource
+import com.kattappa.assistant.domain.feature.SpeakGuard
+import com.kattappa.assistant.domain.feature.TimeSource
+import com.kattappa.assistant.integration.system.AndroidSpeakGuard
+import dagger.hilt.android.qualifiers.ApplicationContext
+import java.time.ZonedDateTime
 import com.kattappa.assistant.domain.feature.CalendarSource
 import com.kattappa.assistant.domain.feature.DeviceLock
 import com.kattappa.assistant.integration.system.FeatureRequirementsReader
@@ -112,11 +123,30 @@ object AppModule {
         calendar = calendar,
         notifications = notifications,
         lock = lock,
-        briefingSources = { emptySet() },
+        briefingSources = {
+            settings.settings.first().briefingSources.mapNotNull { name -> BriefingSource.entries.firstOrNull { it.name == name } }.toSet()
+        },
     )
 
     @Provides
     fun updateCheckRunner(updates: UpdateController): UpdateCheckRunner = UpdateCheckRunner { updates.checkNow() }
+
+    @Provides
+    @Singleton
+    fun timeSource(): TimeSource = TimeSource { ZonedDateTime.now() }
+
+    @Provides
+    @Singleton
+    fun speakGuard(@ApplicationContext context: Context): SpeakGuard = AndroidSpeakGuard(context)
+
+    @Provides
+    @Singleton
+    fun briefingScheduler(@ApplicationContext context: Context, time: TimeSource): BriefingScheduler =
+        BriefingScheduler(WorkManagerBriefingWork(context), time)
+
+    @Provides
+    @Singleton
+    fun briefingNotice(@ApplicationContext context: Context): BriefingNotice = BriefingNotifier(context)
 
     /** Phase 2: tap-to-speak works; the wake word (phase 5) and power button (phase 4) don't yet. */
     @Provides

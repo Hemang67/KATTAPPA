@@ -414,6 +414,14 @@ object Phrases {
     fun briefingIntro(date: LocalDate, l: AppLanguage): String =
         pick(l, "Good morning.", "सुप्रभात।", "સુપ્રભાત.") + " " + dateToday(date, l)
 
+    /** The notification text posted at the briefing time. */
+    fun briefingReady(l: AppLanguage) = pick(
+        l,
+        "Good morning, your briefing is ready ▶",
+        "सुप्रभात, आपकी ब्रीफिंग तैयार है ▶",
+        "સુપ્રભાત, તમારી બ્રીફિંગ તૈયાર છે ▶",
+    )
+
     /** One sentence naming a briefing source that was left out, and why. */
     fun briefingSkipped(source: BriefingSource, reason: SkipReason, l: AppLanguage): String {
         val what = when (source) {

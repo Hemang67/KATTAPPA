@@ -3,7 +3,10 @@ package com.kattappa.assistant
 import android.app.Application
 import androidx.hilt.work.HiltWorkerFactory
 import androidx.work.Configuration
+import com.kattappa.assistant.briefing.BriefingScheduler
 import com.kattappa.assistant.core.data.SettingsRepository
+import com.kattappa.assistant.domain.feature.AssistantFeature
+import com.kattappa.assistant.domain.feature.FeatureGate
 import com.kattappa.assistant.integration.notifications.NotificationRecorder
 import com.kattappa.assistant.updater.UpdateConfig
 import com.kattappa.assistant.updater.cancelDailyUpdateCheck
@@ -24,6 +27,8 @@ class KattappaApp : Application(), Configuration.Provider {
     @Inject lateinit var settings: SettingsRepository
     @Inject lateinit var updateConfig: UpdateConfig
     @Inject lateinit var notificationRecorder: NotificationRecorder
+    @Inject lateinit var briefingScheduler: BriefingScheduler
+    @Inject lateinit var featureGate: FeatureGate
 
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
@@ -32,6 +37,12 @@ class KattappaApp : Application(), Configuration.Provider {
 
     override fun onCreate() {
         super.onCreate()
+        // The morning briefing job exists only while its switch is on and its permission is still granted.
+        appScope.launch {
+            settings.settings.map { it.briefingOn to it.briefingMinutes }.distinctUntilChanged().collect { (on, minutes) ->
+                if (on && featureGate.isEnabled(AssistantFeature.Briefing)) briefingScheduler.schedule(minutes) else briefingScheduler.cancel()
+            }
+        }
         // Notification text is forgotten the moment the owner switches notification reading off.
         appScope.launch {
             settings.settings.map { it.notificationsOn }.distinctUntilChanged().collect { notificationRecorder.syncWithGate() }

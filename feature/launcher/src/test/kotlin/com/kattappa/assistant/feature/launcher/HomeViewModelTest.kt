@@ -43,13 +43,17 @@ class HomeViewModelTest {
     private var engine: AssistantEngine = EchoAssistantEngine()
     private val executor = FakeActionExecutor()
     private var updateChecks = 0
+    private val features = com.kattappa.assistant.core.testing.fakeFeatures()
+    private val guard = com.kattappa.assistant.core.testing.FakeSpeakGuard()
+    private val launchRequests = HomeLaunchRequests()
+    private var now = java.time.ZonedDateTime.of(java.time.LocalDateTime.of(2026, 11, 28, 9, 0), java.time.ZoneId.of("Asia/Kolkata"))
     private val voice = Capabilities(voiceInput = true, wakeWord = false, powerButton = false)
 
     @Before fun setUp() = Dispatchers.setMain(dispatcher)
     @After fun tearDown() = Dispatchers.resetMain()
 
     private fun viewModel(startup: StartupInitializer = StartupInitializer(settings) { status }) =
-        HomeViewModel(settings, { status }, stt, tts, engine, executor, voice, { updateChecks++ }, startup)
+        HomeViewModel(settings, { status }, stt, tts, engine, executor, voice, { updateChecks++ }, features.services, guard, { now }, launchRequests, startup)
 
     @Test fun headlineAndHint_advertiseTapToSpeak() = runTest(dispatcher) {
         val vm = viewModel()
@@ -311,5 +315,112 @@ class HomeViewModelTest {
     @Test fun newPrompts_haveButtonLabels() {
         assertThat(promptActionLabel(ConversationPrompt.ContactsPermission)).isEqualTo("Allow contacts")
         assertThat(promptActionLabel(ConversationPrompt.CallPermission)).isEqualTo("Allow calling")
+    }
+
+    // ---- the morning briefing
+
+    private fun briefingOn(speak: Boolean = true, last: String? = null) {
+        features.on += com.kattappa.assistant.domain.feature.AssistantFeature.Briefing
+        settings = InMemorySettingsRepository(
+            AssistantSettings(briefingOn = true, briefingSpeak = speak, briefingMinutes = 8 * 60, lastBriefingDay = last, briefingSources = emptySet()),
+        )
+    }
+
+    @Test fun autoSpeak_firstResumeAfterTheTime_speaksOnce_thenNotAgainToday() = runTest(dispatcher) {
+        briefingOn()
+        val vm = viewModel()
+        vm.onResume()
+        advanceUntilIdle()
+        assertThat(tts.spoken).hasSize(1)
+        assertThat(tts.spoken.single().text).startsWith("Good morning.")
+        assertThat(settings.settings.first().lastBriefingDay).isEqualTo("2026-11-28")
+        vm.onResume()
+        advanceUntilIdle()
+        assertThat(tts.spoken).hasSize(1)
+    }
+
+    @Test fun autoSpeak_twoResumesAtOnce_speakOnlyOnce() = runTest(dispatcher) {
+        briefingOn()
+        val vm = viewModel()
+        vm.onResume()
+        vm.onResume()
+        advanceUntilIdle()
+        assertThat(tts.spoken).hasSize(1)
+    }
+
+    @Test fun autoSpeakOff_neverSpeaksOnResume() = runTest(dispatcher) {
+        briefingOn(speak = false)
+        val vm = viewModel()
+        vm.onResume()
+        advanceUntilIdle()
+        assertThat(tts.spoken).isEmpty()
+        assertThat(vm.state.value.replyLine).isNull()
+    }
+
+    @Test fun beforeTheTime_onResume_doesNothing() = runTest(dispatcher) {
+        briefingOn()
+        now = now.withHour(7)
+        val vm = viewModel()
+        vm.onResume()
+        advanceUntilIdle()
+        assertThat(tts.spoken).isEmpty()
+    }
+
+    @Test fun alreadyPresentedToday_onResume_doesNothing() = runTest(dispatcher) {
+        briefingOn(last = "2026-11-28")
+        val vm = viewModel()
+        vm.onResume()
+        advanceUntilIdle()
+        assertThat(tts.spoken).isEmpty()
+    }
+
+    @Test fun briefingSwitchOff_onResume_doesNothing() = runTest(dispatcher) {
+        briefingOn()
+        features.on.clear()
+        val vm = viewModel()
+        vm.onResume()
+        advanceUntilIdle()
+        assertThat(tts.spoken).isEmpty()
+        assertThat(settings.settings.first().lastBriefingDay).isNull()
+    }
+
+    @Test fun silentRinger_showsTheTextButDoesNotSpeak() = runTest(dispatcher) {
+        briefingOn()
+        guard.ringerNormal = false
+        val vm = viewModel()
+        vm.onResume()
+        advanceUntilIdle()
+        assertThat(tts.spoken).isEmpty()
+        assertThat(vm.state.value.replyLine).startsWith("Good morning.")
+    }
+
+    @Test fun duringACall_showsTheTextButDoesNotSpeak() = runTest(dispatcher) {
+        briefingOn()
+        guard.inCall = true
+        val vm = viewModel()
+        vm.onResume()
+        advanceUntilIdle()
+        assertThat(tts.spoken).isEmpty()
+        assertThat(vm.state.value.replyLine).startsWith("Good morning.")
+    }
+
+    @Test fun briefingNotificationTap_presentsTheBriefing_evenWithAutoSpeakOff() = runTest(dispatcher) {
+        briefingOn(speak = false)
+        now = now.withHour(6)
+        val vm = viewModel()
+        advanceUntilIdle()
+        launchRequests.request(HomeRequest.Briefing)
+        advanceUntilIdle()
+        assertThat(tts.spoken).hasSize(1)
+        assertThat(vm.state.value.replyLine).startsWith("Good morning.")
+    }
+
+    @Test fun briefingNotificationTap_whenTheSwitchIsOff_doesNothing() = runTest(dispatcher) {
+        val vm = viewModel()
+        advanceUntilIdle()
+        launchRequests.request(HomeRequest.Briefing)
+        advanceUntilIdle()
+        assertThat(tts.spoken).isEmpty()
+        assertThat(vm.state.value.replyLine).isNull()
     }
 }

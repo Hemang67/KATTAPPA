@@ -35,6 +35,12 @@
                 <category android:name="android.intent.category.HOME" />
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
+            <!-- kattappa://briefing, used by the morning-briefing notification. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="kattappa" android:host="briefing" />
+            </intent-filter>
             <!-- kattappa://settings, used by the update notification. -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />

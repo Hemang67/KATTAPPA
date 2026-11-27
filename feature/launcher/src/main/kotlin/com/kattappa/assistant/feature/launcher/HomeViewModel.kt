@@ -12,6 +12,12 @@ import com.kattappa.assistant.domain.conversation.ConversationPhase
 import com.kattappa.assistant.domain.conversation.ConversationPrompt
 import com.kattappa.assistant.domain.conversation.ConversationState
 import com.kattappa.assistant.domain.conversation.VoicePrefs
+import com.kattappa.assistant.domain.feature.AssistantFeature
+import com.kattappa.assistant.domain.feature.BriefingBuilder
+import com.kattappa.assistant.domain.feature.FeatureServices
+import com.kattappa.assistant.domain.feature.SpeakGuard
+import com.kattappa.assistant.domain.feature.TimeSource
+import com.kattappa.assistant.domain.feature.briefingDue
 import com.kattappa.assistant.domain.speech.SpeechToTextEngine
 import com.kattappa.assistant.domain.speech.TextToSpeechEngine
 import com.kattappa.assistant.integration.system.SystemStatus
@@ -28,6 +34,8 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
 import javax.inject.Inject
 
@@ -41,6 +49,10 @@ class HomeViewModel @Inject constructor(
     executor: ActionExecutor,
     private val capabilities: Capabilities,
     private val updates: UpdateCheckRunner,
+    private val features: FeatureServices,
+    private val speakGuard: SpeakGuard,
+    private val time: TimeSource,
+    private val launchRequests: HomeLaunchRequests,
     private val startup: StartupInitializer,
 ) : ViewModel() {
 
@@ -79,6 +91,13 @@ class HomeViewModel @Inject constructor(
             }
         }
         viewModelScope.launch {
+            launchRequests.requests.collect { request ->
+                when (request) {
+                    HomeRequest.Briefing -> presentBriefingIfEnabled()
+                }
+            }
+        }
+        viewModelScope.launch {
             conversation.actions.collect { action ->
                 when (action) {
                     AssistantAction.OpenSettings -> eventChannel.send(HomeEvent.OpenSettings)
@@ -93,6 +112,31 @@ class HomeViewModel @Inject constructor(
     fun onResume() {
         conversation.onEnteredScreen()
         status.value = statusReader.read()
+        viewModelScope.launch { autoPresentBriefing() }
+    }
+
+    private val briefingLock = Mutex()
+
+    /** The owner tapped the briefing notification (or asked): present it, if the briefing is still enabled. */
+    private suspend fun presentBriefingIfEnabled() = briefingLock.withLock {
+        if (features.gate.isEnabled(AssistantFeature.Briefing)) presentBriefing()
+    }
+
+    /** Auto-speak: the first time Home shows after the briefing time each day, and only if the owner turned it on. */
+    private suspend fun autoPresentBriefing() = briefingLock.withLock {
+        val s = settings.settings.first()
+        if (!s.briefingSpeak || !features.gate.isEnabled(AssistantFeature.Briefing)) return@withLock
+        if (!briefingDue(time.now(), s.briefingMinutes, s.lastBriefingDay)) return@withLock
+        presentBriefing()
+    }
+
+    /** Builds from the enabled sources and shows it; speaks only if the ringer is normal and no call is active. */
+    private suspend fun presentBriefing() {
+        val s = settings.settings.first()
+        val now = time.now()
+        val text = BriefingBuilder(features, { now.toLocalDateTime() }, now.zone).build(s.language)
+        settings.setLastBriefingDay(now.toLocalDate().toString())
+        conversation.present(text, speak = speakGuard.ringerNormal() && !speakGuard.inCall())
     }
 
     /** KATTAPPA left the screen: release the microphone; an action's spoken outcome may finish. */

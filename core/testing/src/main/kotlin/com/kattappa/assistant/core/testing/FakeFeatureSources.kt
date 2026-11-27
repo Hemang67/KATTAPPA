@@ -48,6 +48,11 @@ class FakeDeviceLock(var locked: Boolean = false) : DeviceLock {
     override fun isLocked(): Boolean = locked
 }
 
+class FakeSpeakGuard(var ringerNormal: Boolean = true, var inCall: Boolean = false) : com.kattappa.assistant.domain.feature.SpeakGuard {
+    override fun ringerNormal(): Boolean = ringerNormal
+    override fun inCall(): Boolean = inCall
+}
+
 /** A weather report that reads naturally in tests. */
 fun sampleWeather(place: String = "Ahmedabad") = WeatherReport(
     temperatureC = 31, feelsLikeC = 33, code = 0, highC = 34, lowC = 24, rainChancePercent = 10, placeName = place,

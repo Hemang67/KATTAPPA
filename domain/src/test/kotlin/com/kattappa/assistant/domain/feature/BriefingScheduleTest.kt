@@ -47,6 +47,13 @@ class BriefingScheduleTest {
         assertThat(Duration.between(now, next).toHours()).isEqualTo(24)
     }
 
+    // ---- is it due
+
+    @Test fun briefingDue_afterTheTime_notYetToday_isTrue() = assertThat(briefingDue(at(9, 0), eight, null)).isTrue()
+    @Test fun briefingDue_beforeTheTime_isFalse() = assertThat(briefingDue(at(7, 59), eight, null)).isFalse()
+    @Test fun briefingDue_alreadyToday_isFalse() = assertThat(briefingDue(at(9, 0), eight, "2026-11-28")).isFalse()
+    @Test fun briefingDue_lastWasYesterday_isTrue() = assertThat(briefingDue(at(9, 0), eight, "2026-11-27")).isTrue()
+
     // ---- auto-speak
 
     private fun speak(
