@@ -75,6 +75,12 @@ private fun copyFor(step: OnboardingStep) = when (step) {
         "So you can say “call Papa” or “message Meera”. KATTAPPA reads your contacts only to find the name you said; it never copies or uploads them. You can skip this and use numbers instead.",
         "Allow contacts",
     )
+    OnboardingStep.Extras -> StepCopy(
+        "Extras",
+        "KATTAPPA can also tell you the weather, read today's calendar, read your latest messages, give a morning briefing and open when you hold the power button. " +
+            "All of these are off. Each one asks for what it needs only when you turn it on in Settings, and does nothing until then.",
+        null,
+    )
     OnboardingStep.Notifications -> StepCopy(
         "Notifications",
         "Used to tell you when a KATTAPPA update is ready, and later for your morning briefing.",
@@ -126,7 +132,7 @@ fun OnboardingRoute(onFinished: () -> Unit, viewModel: OnboardingViewModel = hil
                     }
                 OnboardingStep.HomeApp -> requestHomeRole()
                 OnboardingStep.Updates -> context.startActivity(SystemIntents.manageUnknownSources(context))
-                OnboardingStep.Language, OnboardingStep.Speech, OnboardingStep.Voice, OnboardingStep.Summary -> Unit
+                OnboardingStep.Language, OnboardingStep.Speech, OnboardingStep.Voice, OnboardingStep.Extras, OnboardingStep.Summary -> Unit
             }
         },
         onNext = viewModel::next,
@@ -196,6 +202,7 @@ fun OnboardingScreen(
                         HudButton("▶ Preview", onPreviewVoice)
                         HudButton("Continue", onNext)
                     }
+                    OnboardingStep.Extras -> HudButton("Continue", onNext)
                     OnboardingStep.Summary -> {
                         state.summary.forEach { (label, on) -> SummaryRow(label, on) }
                         HudButton("Start KATTAPPA", onFinish)

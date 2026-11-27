@@ -5,7 +5,7 @@ import com.kattappa.assistant.domain.speech.SpeechAvailability
 import com.kattappa.assistant.integration.system.SystemStatus
 
 /** First-run steps, in order. Later phases add steps (assistant role, wake word…). */
-enum class OnboardingStep { Language, Microphone, Speech, Voice, Contacts, Notifications, HomeApp, Updates, Summary }
+enum class OnboardingStep { Language, Microphone, Speech, Voice, Contacts, Extras, Notifications, HomeApp, Updates, Summary }
 
 /**
  * Whether the phone already has what [step] asks for. Speech is ready when the language works
@@ -20,7 +20,8 @@ fun isSatisfied(step: OnboardingStep, status: SystemStatus, speech: SpeechAvaila
         OnboardingStep.Notifications -> status.notificationsGranted
         OnboardingStep.HomeApp -> status.isDefaultHome
         OnboardingStep.Updates -> status.canInstallPackages
-        OnboardingStep.Language, OnboardingStep.Voice, OnboardingStep.Summary -> false
+        // Extras only explains: it requests nothing, so there is nothing to be satisfied.
+        OnboardingStep.Language, OnboardingStep.Voice, OnboardingStep.Extras, OnboardingStep.Summary -> false
     }
 
 data class OnboardingUiState(

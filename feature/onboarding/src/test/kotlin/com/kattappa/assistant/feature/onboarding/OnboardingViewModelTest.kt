@@ -39,7 +39,7 @@ class OnboardingViewModelTest {
 
     @Test fun stepOrder() = assertThat(OnboardingStep.entries).containsExactly(
         OnboardingStep.Language, OnboardingStep.Microphone, OnboardingStep.Speech, OnboardingStep.Voice,
-        OnboardingStep.Contacts, OnboardingStep.Notifications, OnboardingStep.HomeApp, OnboardingStep.Updates, OnboardingStep.Summary,
+        OnboardingStep.Contacts, OnboardingStep.Extras, OnboardingStep.Notifications, OnboardingStep.HomeApp, OnboardingStep.Updates, OnboardingStep.Summary,
     ).inOrder()
 
     @Test fun stepsRunInEnumOrder_andStopAtSummary() = runTest(dispatcher) {
@@ -151,6 +151,19 @@ class OnboardingViewModelTest {
             "Home app" to false,
             "Install updates" to false,
         ).inOrder()
+    }
+
+    @Test fun extras_isNeverSatisfied_whateverIsGranted() {
+        val everything = SystemStatus(isDefaultHome = true, microphoneGranted = true, notificationsGranted = true, canInstallPackages = true, contactsGranted = true, callPhoneGranted = true)
+        assertThat(isSatisfied(OnboardingStep.Extras, everything, SpeechAvailability.InstalledOffline, true)).isFalse()
+    }
+
+    @Test fun extras_addsNoRowToTheSummary_andAsksForNothing() = runTest(dispatcher) {
+        val vm = viewModel()
+        vm.goTo(OnboardingStep.Extras)
+        assertThat(vm.state.value.satisfied).isFalse()
+        assertThat(vm.state.value.summary.map { it.first }).doesNotContain("Extras")
+        assertThat(vm.state.value.summary).hasSize(6)
     }
 
     @Test fun isSatisfied_mapping() {
