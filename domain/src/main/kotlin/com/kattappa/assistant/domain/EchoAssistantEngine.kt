@@ -3,20 +3,21 @@ package com.kattappa.assistant.domain
 import com.kattappa.assistant.core.common.AppLanguage
 
 /**
- * Placeholder until phase 3. It understands only "settings" and says plainly, in the owner's
- * language, that real command understanding arrives in phase 3 — it never pretends to act.
+ * The simple fallback engine: it understands only "settings" and otherwise repeats what it heard.
+ * The real assistant is [com.kattappa.assistant.domain.engine.RuleAssistantEngine]; this stays for
+ * previews and tests of the voice pipeline.
  */
 class EchoAssistantEngine : AssistantEngine {
 
-    override suspend fun handle(input: String, language: AppLanguage): AssistantReply? {
-        val text = input.trim()
-        if (text.isEmpty()) return null
-        if (text.lowercase() in SETTINGS_WORDS) {
-            return AssistantReply(Phrases.openingSettings(language), AssistantAction.OpenSettings)
-        }
+    override suspend fun handle(u: Utterance): EngineReply? {
+        val text = u.alternatives.firstOrNull { it.isNotBlank() }?.trim() ?: return null
+        if (text.lowercase() in SETTINGS_WORDS) return EngineReply("", AssistantAction.OpenSettings)
         val quoted = if (text.length > MAX_ECHO) text.take(MAX_ECHO) + "…" else text
-        return AssistantReply(Phrases.heard(quoted, language))
+        return EngineReply(Phrases.heard(quoted, u.language))
     }
+
+    override fun describe(action: AssistantAction, result: ActionResult, language: AppLanguage): EngineReply =
+        if (action == AssistantAction.OpenSettings) EngineReply(Phrases.openingSettings(language)) else EngineReply("")
 
     private companion object {
         const val MAX_ECHO = 120

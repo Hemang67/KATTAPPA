@@ -11,6 +11,14 @@ import com.kattappa.assistant.domain.text.TextNormalizer
 object Lexicon {
     private fun words(vararg w: String): Set<String> = w.map(TextNormalizer::normalize).toSet()
 
+    // ---- answers to a question
+    val yesWords = words(
+        "yes", "yeah", "yep", "yup", "ok", "okay", "sure", "haan", "han", "ha", "haa",
+        "हाँ", "हां", "हा", "ठीक", "ठीक है", "जी", "जी हाँ", "जी हां", "बिल्कुल",
+        "હા", "જી", "બરાબર", "ઠીક છે", "ચોક્કસ",
+    )
+    val noWords = words("no", "nope", "nah", "nahi", "na", "नहीं", "नही", "ना", "ના", "નહીં", "નહિ")
+
     // ---- whole-utterance and simple triggers
     val cancelPhrases = words(
         "cancel", "cancel that", "cancel it", "stop", "never mind", "nevermind", "forget it",

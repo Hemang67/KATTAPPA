@@ -110,9 +110,12 @@ class ContactResolver(
     /** E.164 where possible, and the same number written two ways counted once. */
     private fun normalisedNumbers(contact: ContactEntry): List<PhoneNumber> =
         contact.numbers
-            .map { it.copy(number = e164India(it.number) ?: it.number) }
+            .map { it.copy(number = e164India(it.number) ?: dialable(it.number)) }
             .groupBy { it.number }
             .map { (_, same) -> same.first().copy(primary = same.any { it.primary }) }
+
+    /** Anything that isn't an Indian mobile keeps only digits and a leading +, so spaces and brackets can't reach the dialler. */
+    private fun dialable(raw: String): String = raw.filterIndexed { i, c -> c.isDigit() || (c == '+' && i == 0) }
 
     private fun numberMatching(contact: ContactEntry, e164: String): PhoneNumber =
         normalisedNumbers(contact).firstOrNull { it.number == e164 } ?: PhoneNumber(e164, "", primary = false)

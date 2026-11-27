@@ -35,5 +35,7 @@ fun promptActionLabel(prompt: ConversationPrompt): String = when (prompt) {
     is ConversationPrompt.Download -> "Download"
     is ConversationPrompt.OnlineConsent -> "Allow online"
     is ConversationPrompt.VoiceMissing -> "Install voices"
+    ConversationPrompt.ContactsPermission -> "Allow contacts"
+    ConversationPrompt.CallPermission -> "Allow calling"
     ConversationPrompt.RecognizerMissing -> "OK"
 }

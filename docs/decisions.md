@@ -10,3 +10,11 @@ Decisions made while building, recorded so later phases (and reviewers) know why
 | 2026-11-26 | Release workflow passes `-Pkattappa.updateRepo=$GITHUB_REPOSITORY` and refuses to publish an APK whose certificate differs from the pinned fingerprint | Released apps update from the repo that built them; a wrong key can never reach phones |
 | 2026-11-26 | Lint must stay at 0 errors; it already caught Android 12 crashes (Android 13-only PackageManager/Intent APIs) | minSdk is 31 |
 | 2026-11-26 | Release key moved by the owner to `D:\Hemang\Docs\Mine\Keys\KATTAPPA\kattappa-release.jks`; same key (fingerprint `f76e8492…0bf2` re-verified) | `keystore.properties` updated to the new path |
+| 2026-11-27 | `AssistantEngine.describe()` returns an `EngineReply` (text, optional prompt, optional listen-again), not a bare string | The outcome of a failed WhatsApp send must be able to ask "send an SMS instead?" and a refused call permission must raise a prompt |
+| 2026-11-27 | Phone actions are executed by `ActionExecutor`; the spoken outcome is built only from its `ActionResult`; the controller never says "done" on its own | KATTAPPA must not claim something worked when the phone refused it |
+| 2026-11-27 | A question is asked, and "remember that X means Y?" is put, BEFORE an app opens | Once another app is in the foreground KATTAPPA can no longer listen |
+| 2026-11-27 | Open settings, change language and check updates go to the app (`actions` channel); everything else runs through the executor | Only the app owns its own screens, language setting and updater |
+| 2026-11-27 | After a question the controller listens again once, capped at 4 chained listens; an interrupted or prompt-carrying reply never auto-listens | The microphone must never reopen on its own indefinitely |
+| 2026-11-27 | When the name already resolved but a contact has several numbers, choosing the number does not offer to save an alias | There is nothing new to remember; only suggestions and clarifications offer an alias |
+| 2026-11-27 | Non-Indian-mobile numbers are stripped to digits and a leading `+` before dialling | Spaces and brackets from contact cards must not reach the dialler |
+| 2026-11-27 | `ActionExecutor` is temporarily bound to "Unavailable" in `AppModule` until Task 9/10 | Honest placeholder; the Echo engine only emits app-handled actions |

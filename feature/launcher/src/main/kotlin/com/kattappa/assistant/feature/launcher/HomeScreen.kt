@@ -81,6 +81,9 @@ fun HomeRoute(onOpenSettings: () -> Unit, viewModel: HomeViewModel = hiltViewMod
         viewModel.onMicPermissionResult(granted, canAskAgain)
     }
 
+    val contactsPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission(), viewModel::onContactsPermissionResult)
+    val callPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission(), viewModel::onCallPermissionResult)
+
     LifecycleResumeEffect(Unit) {
         viewModel.onResume()
         // Leaving the home screen stops listening/speaking and releases the microphone.
@@ -92,6 +95,8 @@ fun HomeRoute(onOpenSettings: () -> Unit, viewModel: HomeViewModel = hiltViewMod
                 HomeEvent.OpenSettings -> onOpenSettings()
                 HomeEvent.FixHomeRole -> requestHomeRole()
                 HomeEvent.RequestMicPermission -> micPermission.launch(Manifest.permission.RECORD_AUDIO)
+                HomeEvent.RequestContactsPermission -> contactsPermission.launch(Manifest.permission.READ_CONTACTS)
+                HomeEvent.RequestCallPermission -> callPermission.launch(Manifest.permission.CALL_PHONE)
                 HomeEvent.OpenAppSettings -> context.startActivity(SystemIntents.appDetails(context))
                 HomeEvent.InstallVoiceData -> runCatching {
                     context.startActivity(Intent(TextToSpeech.Engine.ACTION_INSTALL_TTS_DATA).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))

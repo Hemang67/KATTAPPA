@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.kattappa.assistant.core.data.SettingsRepository
 import com.kattappa.assistant.core.designsystem.motion.CoreState
+import com.kattappa.assistant.domain.ActionExecutor
 import com.kattappa.assistant.domain.AssistantAction
 import com.kattappa.assistant.domain.AssistantEngine
 import com.kattappa.assistant.domain.conversation.ConversationController
@@ -37,6 +38,7 @@ class HomeViewModel @Inject constructor(
     private val stt: SpeechToTextEngine,
     tts: TextToSpeechEngine,
     engine: AssistantEngine,
+    executor: ActionExecutor,
     private val capabilities: Capabilities,
     private val startup: StartupInitializer,
 ) : ViewModel() {
@@ -45,6 +47,7 @@ class HomeViewModel @Inject constructor(
         stt = stt,
         tts = tts,
         engine = engine,
+        executor = executor,
         prefs = {
             val s = settings.settings.first()
             VoicePrefs(s.language, s.voiceIds, s.voiceDepth, s.onlineSpeechConsent)
@@ -129,6 +132,8 @@ class HomeViewModel @Inject constructor(
                 eventChannel.trySend(HomeEvent.InstallVoiceData)
                 conversation.dismissPrompt()
             }
+            ConversationPrompt.ContactsPermission -> eventChannel.trySend(HomeEvent.RequestContactsPermission)
+            ConversationPrompt.CallPermission -> eventChannel.trySend(HomeEvent.RequestCallPermission)
             ConversationPrompt.RecognizerMissing -> conversation.dismissPrompt()
             null -> Unit
         }
@@ -146,6 +151,18 @@ class HomeViewModel @Inject constructor(
             }
             !canAskAgain -> eventChannel.trySend(HomeEvent.OpenAppSettings)
         }
+    }
+
+    /** After the contacts dialog. Granted: listen, so the owner can simply repeat the request. */
+    fun onContactsPermissionResult(granted: Boolean) {
+        conversation.dismissPrompt()
+        if (granted) conversation.onCoreTap()
+    }
+
+    /** After the calling dialog. Granted: listen for the "yes" that the engine is still waiting for. */
+    fun onCallPermissionResult(granted: Boolean) {
+        conversation.dismissPrompt()
+        if (granted) conversation.onCoreTap()
     }
 
     private fun toUiState(c: ConversationState, s: SystemStatus, isTyping: Boolean): HomeUiState {

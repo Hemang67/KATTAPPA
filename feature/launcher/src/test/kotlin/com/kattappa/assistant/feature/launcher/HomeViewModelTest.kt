@@ -7,6 +7,7 @@ import com.kattappa.assistant.core.common.AppLanguage.GUJARATI
 import com.kattappa.assistant.core.data.AssistantSettings
 import com.kattappa.assistant.core.data.InMemorySettingsRepository
 import com.kattappa.assistant.core.designsystem.motion.CoreState
+import com.kattappa.assistant.core.testing.FakeActionExecutor
 import com.kattappa.assistant.core.testing.FakeSpeechToTextEngine
 import com.kattappa.assistant.core.testing.FakeTextToSpeechEngine
 import com.kattappa.assistant.domain.EchoAssistantEngine
@@ -39,7 +40,7 @@ class HomeViewModelTest {
     @After fun tearDown() = Dispatchers.resetMain()
 
     private fun viewModel(startup: StartupInitializer = StartupInitializer(settings) { status }) =
-        HomeViewModel(settings, { status }, stt, tts, EchoAssistantEngine(), voice, startup)
+        HomeViewModel(settings, { status }, stt, tts, EchoAssistantEngine(), FakeActionExecutor(), voice, startup)
 
     @Test fun headlineAndHint_advertiseTapToSpeak() = runTest(dispatcher) {
         val vm = viewModel()

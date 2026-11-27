@@ -2,6 +2,8 @@ package com.kattappa.assistant.di
 
 import com.kattappa.assistant.BuildConfig
 import com.kattappa.assistant.core.common.DeveloperTools
+import com.kattappa.assistant.domain.ActionExecutor
+import com.kattappa.assistant.domain.ActionResult
 import com.kattappa.assistant.domain.AssistantEngine
 import com.kattappa.assistant.domain.EchoAssistantEngine
 import com.kattappa.assistant.feature.launcher.Capabilities
@@ -30,6 +32,11 @@ object AppModule {
     @Provides
     @Singleton
     fun assistantEngine(): AssistantEngine = EchoAssistantEngine()
+
+    // Placeholder until the Android executor lands: reports honestly that nothing was done.
+    @Provides
+    @Singleton
+    fun actionExecutor(): ActionExecutor = ActionExecutor { ActionResult.Unavailable }
 
     /** Phase 2: tap-to-speak works; the wake word (phase 5) and power button (phase 4) don't yet. */
     @Provides
