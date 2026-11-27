@@ -576,8 +576,35 @@ class RuleAssistantEngineTest {
         assertThat(say("read Suresh's message").text).isEqualTo(Phrases.noNotificationsFrom("suresh", ENGLISH))
     }
 
-    @Test fun briefing_whenOff_saysOff() = runTest {
+    @Test fun briefing_whenSwitchOff_saysOff_andFetchesNothing() = runTest {
+        features.on += AssistantFeature.Weather
+        features.weather.result = WeatherResult.Ok(com.kattappa.assistant.core.testing.sampleWeather())
         assertThat(say("give me today's briefing").text).isEqualTo(Phrases.featureOff(AssistantFeature.Briefing, ENGLISH))
+        assertThat(features.weather.calls).isEqualTo(0)
+    }
+
+    @Test fun briefing_whenOnButPermissionGone_saysOff() = runTest {
+        features.on += AssistantFeature.Briefing
+        features.requirementMet = { it != AssistantFeature.Briefing }
+        assertThat(say("give me today's briefing").text).isEqualTo(Phrases.featureOff(AssistantFeature.Briefing, ENGLISH))
+    }
+
+    @Test fun briefing_whenOn_returnsWhatTheBuilderBuilds() = runTest {
+        features.on += setOf(AssistantFeature.Briefing, AssistantFeature.Weather)
+        val report = com.kattappa.assistant.core.testing.sampleWeather()
+        features.weather.result = WeatherResult.Ok(report)
+        val expected = com.kattappa.assistant.domain.feature.BriefingBuilder(
+            features.services, { java.time.LocalDateTime.of(2026, 11, 27, 18, 30) }, features.services.zone,
+        ).build(ENGLISH)
+        val text = say("give me today's briefing").text
+        assertThat(text).isEqualTo(expected)
+        assertThat(text).contains(Phrases.weatherNow(report, ENGLISH))
+    }
+
+    @Test fun briefing_isAnsweredInHindi() = runTest {
+        features.on += AssistantFeature.Briefing
+        assertThat(say("आज की ब्रीफिंग सुनाओ", language = HINDI).text)
+            .startsWith(Phrases.briefingIntro(java.time.LocalDate.of(2026, 11, 27), HINDI))
     }
 
     // ======================================================================== Hindi and Gujarati

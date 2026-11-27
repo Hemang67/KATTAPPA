@@ -28,6 +28,7 @@ import com.kattappa.assistant.domain.command.ordinalChoice
 import com.kattappa.assistant.domain.command.spokenDigits
 import com.kattappa.assistant.domain.conversation.ConversationPrompt
 import com.kattappa.assistant.domain.feature.AssistantFeature
+import com.kattappa.assistant.domain.feature.BriefingBuilder
 import com.kattappa.assistant.domain.feature.FeatureServices
 import com.kattappa.assistant.domain.feature.WeatherResult
 import com.kattappa.assistant.domain.text.NameMatcher
@@ -204,8 +205,7 @@ class RuleAssistantEngine(
             Command.Cancel -> cancel(l)
             Command.Weather -> weather(l)
             Command.CalendarToday -> calendarToday(l)
-            // The briefing is completed in its own task; until then it is honest about being off.
-            Command.Briefing -> EngineReply(Phrases.featureOff(AssistantFeature.Briefing, l))
+            Command.Briefing -> briefing(l, now)
             is Command.ReadNotifications -> readNotifications(command.from, l)
             is Command.Question -> ask(Kind.OfferSearch(command.text), Phrases.questionOffline(l), Phrases.sayYesOrNo(l))
             Command.Unknown -> EngineReply(Phrases.notUnderstood(l))
@@ -221,6 +221,11 @@ class RuleAssistantEngine(
                 WeatherResult.Unreachable -> Phrases.weatherUnreachable(l)
             },
         )
+    }
+
+    private suspend fun briefing(l: AppLanguage, now: LocalDateTime): EngineReply {
+        if (!features.gate.isEnabled(AssistantFeature.Briefing)) return EngineReply(Phrases.featureOff(AssistantFeature.Briefing, l))
+        return EngineReply(BriefingBuilder(features, { now }, features.zone).build(l))
     }
 
     private suspend fun readNotifications(from: String?, l: AppLanguage): EngineReply {

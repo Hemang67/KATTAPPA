@@ -236,4 +236,10 @@ class CommandParserTest {
         assertThat(CommandParser.parse("message Harsh that the meeting is at 5")).isInstanceOf(Message::class.java)
         assertThat(CommandParser.parse("open calendar")).isEqualTo(OpenApp("calendar"))
     }
+
+    @Test fun briefing_bareWordsAndPhrases() {
+        for (phrase in listOf("briefing", "morning briefing", "ब्रीफिंग", "બ્રીફિંગ")) {
+            assertThat(CommandParser.parse(phrase)).isEqualTo(Command.Briefing)
+        }
+    }
 }

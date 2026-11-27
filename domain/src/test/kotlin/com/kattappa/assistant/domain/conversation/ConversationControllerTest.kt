@@ -470,4 +470,35 @@ class ConversationControllerTest {
         runCurrent()
         assertThat(stt.listenCalls).hasSize(1)
     }
+
+    // ---- presenting text that nobody asked for (the morning briefing)
+
+    @Test fun present_withSpeakFalse_showsTextAndNeverSpeaks() = runTest {
+        val c = controller()
+        c.present("Good morning.", speak = false)
+        runCurrent()
+        assertThat(c.state.value.replyLine).isEqualTo("Good morning.")
+        assertThat(c.state.value.phase).isEqualTo(ConversationPhase.Idle)
+        assertThat(tts.spoken).isEmpty()
+        assertThat(stt.listenCalls).isEmpty()
+    }
+
+    @Test fun present_withSpeakTrue_speaksIt_inTheOwnersLanguage() = runTest {
+        language = HINDI
+        val c = controller()
+        c.present("सुप्रभात।", speak = true)
+        runCurrent()
+        assertThat(tts.spoken.single().text).isEqualTo("सुप्रभात।")
+        assertThat(tts.spoken.single().language).isEqualTo(HINDI)
+        assertThat(c.state.value.replyLine).isEqualTo("सुप्रभात।")
+        assertThat(stt.listenCalls).isEmpty()
+    }
+
+    @Test fun present_blankText_isIgnored() = runTest {
+        val c = controller()
+        c.present("   ", speak = true)
+        runCurrent()
+        assertThat(tts.spoken).isEmpty()
+        assertThat(c.state.value).isEqualTo(ConversationState())
+    }
 }

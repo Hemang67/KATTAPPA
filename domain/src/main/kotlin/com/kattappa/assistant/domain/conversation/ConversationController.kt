@@ -97,6 +97,22 @@ class ConversationController(
         }
     }
 
+    /**
+     * Shows [text] as KATTAPPA's reply without the owner having asked (the morning briefing). It is spoken only
+     * when [speak] is true, so a silent phone just shows it. Never opens the microphone.
+     */
+    fun present(text: String, speak: Boolean) {
+        if (text.isBlank()) return
+        startTurn {
+            val p = prefs()
+            if (speak) {
+                say(text, p.language, p)
+            } else {
+                mutable.update { it.copy(phase = ConversationPhase.Idle, level = 0f, userLine = null, replyLine = text, prompt = null) }
+            }
+        }
+    }
+
     fun onTyped(text: String) {
         val input = text.trim()
         if (input.isEmpty()) return

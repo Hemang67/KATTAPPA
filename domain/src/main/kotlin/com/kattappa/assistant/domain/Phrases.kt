@@ -6,7 +6,9 @@ import com.kattappa.assistant.core.common.AppLanguage.GUJARATI
 import com.kattappa.assistant.core.common.AppLanguage.HINDI
 import com.kattappa.assistant.domain.command.ClockTime
 import com.kattappa.assistant.domain.feature.AssistantFeature
+import com.kattappa.assistant.domain.feature.BriefingSource
 import com.kattappa.assistant.domain.feature.CalendarEvent
+import com.kattappa.assistant.domain.feature.SkipReason
 import com.kattappa.assistant.domain.feature.NotificationItem
 import java.time.ZoneId
 import com.kattappa.assistant.domain.feature.WeatherReport
@@ -406,6 +408,26 @@ object Phrases {
 
     /** "9:30 AM", "4 PM" (a whole hour drops ":00"); Hindi and Gujarati name the part of the day. */
     private fun eventTime(time: ClockTime, l: AppLanguage): String = timeBase(time, l).replace(":00", "")
+
+    // ---- morning briefing
+
+    fun briefingIntro(date: LocalDate, l: AppLanguage): String =
+        pick(l, "Good morning.", "सुप्रभात।", "સુપ્રભાત.") + " " + dateToday(date, l)
+
+    /** One sentence naming a briefing source that was left out, and why. */
+    fun briefingSkipped(source: BriefingSource, reason: SkipReason, l: AppLanguage): String {
+        val what = when (source) {
+            BriefingSource.Weather -> pick(l, "the weather", "मौसम", "હવામાન")
+            BriefingSource.Calendar -> pick(l, "your calendar", "आपका कैलेंडर", "તમારું કેલેન્ડર")
+            BriefingSource.Notifications -> pick(l, "your notifications", "आपके नोटिफिकेशन", "તમારા નોટિફિકેશન")
+        }
+        val why = when (reason) {
+            SkipReason.Off -> pick(l, "it is off", "यह बंद है", "તે બંધ છે")
+            SkipReason.Locked -> pick(l, "your phone is locked", "आपका फ़ोन लॉक है", "તમારો ફોન લૉક છે")
+            SkipReason.Failed -> pick(l, "I couldn't get it", "मैं इसे नहीं ला पाया", "હું તે મેળવી શક્યો નહીં")
+        }
+        return pick(l, "I skipped $what because $why.", "मैंने $what छोड़ दिया क्योंकि $why।", "મેં $what છોડી દીધું કારણ કે $why.")
+    }
 
     // ---- notifications
 

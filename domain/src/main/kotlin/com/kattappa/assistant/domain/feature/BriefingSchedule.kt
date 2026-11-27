@@ -1,0 +1,31 @@
+package com.kattappa.assistant.domain.feature
+
+import java.time.LocalDate
+import java.time.ZonedDateTime
+
+/**
+ * The next moment the briefing should be ready: today at [minutesOfDay] if that is still ahead, otherwise
+ * tomorrow. The wall-clock time is resolved on the target date, so a daylight-saving change never shifts it.
+ */
+fun nextBriefingTime(now: ZonedDateTime, minutesOfDay: Int): ZonedDateTime {
+    fun on(day: LocalDate): ZonedDateTime = day.atTime(minutesOfDay / 60, minutesOfDay % 60).atZone(now.zone)
+    val today = on(now.toLocalDate())
+    return if (today.isAfter(now)) today else on(now.toLocalDate().plusDays(1))
+}
+
+/**
+ * Whether Home should speak the briefing now: only when the owner turned auto-speak on, today's briefing
+ * time has passed, it was not already presented today, the ringer is normal and no call is active.
+ */
+fun shouldAutoSpeak(
+    now: ZonedDateTime,
+    briefingMinutes: Int,
+    lastSpokenDay: String?,
+    autoSpeakOn: Boolean,
+    ringerNormal: Boolean,
+    inCall: Boolean,
+): Boolean {
+    if (!autoSpeakOn || !ringerNormal || inCall) return false
+    if (lastSpokenDay == now.toLocalDate().toString()) return false
+    return now.hour * 60 + now.minute >= briefingMinutes
+}
