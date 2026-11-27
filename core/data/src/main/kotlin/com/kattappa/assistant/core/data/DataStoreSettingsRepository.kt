@@ -6,10 +6,12 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.floatPreferencesKey
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import com.kattappa.assistant.core.common.AppLanguage
 import com.kattappa.assistant.core.common.MessagingApp
+import com.kattappa.assistant.core.common.WeatherPlace
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
@@ -30,6 +32,16 @@ class DataStoreSettingsRepository(private val dataStore: DataStore<Preferences>)
                 onboardingCompleted = p[ONBOARDING_COMPLETED] ?: false,
                 updateAutoCheck = p[UPDATE_AUTO_CHECK] ?: true,
                 directCall = p[DIRECT_CALL] ?: false,
+                weatherOn = p[featureKey("Weather")] ?: false,
+                calendarOn = p[featureKey("Calendar")] ?: false,
+                briefingOn = p[featureKey("Briefing")] ?: false,
+                notificationsOn = p[featureKey("Notifications")] ?: false,
+                powerButtonOn = p[featureKey("PowerButton")] ?: false,
+                weatherPlace = p[WEATHER_PLACE]?.let(::parsePlace),
+                briefingMinutes = clampMinutes(p[BRIEFING_MINUTES] ?: AssistantSettings.DEFAULT_BRIEFING_MINUTES),
+                briefingSources = p[BRIEFING_SOURCES] ?: AssistantSettings.DEFAULT_BRIEFING_SOURCES,
+                briefingSpeak = p[BRIEFING_SPEAK] ?: false,
+                lastBriefingDay = p[LAST_BRIEFING_DAY],
                 voiceIds = AppLanguage.entries.mapNotNull { l -> p[voiceKey(l)]?.let { l to it } }.toMap(),
                 voiceDepth = clampDepth(p[VOICE_DEPTH] ?: AssistantSettings.DEFAULT_DEPTH),
                 onlineSpeechConsent = (p[ONLINE_SPEECH] ?: emptySet())
@@ -58,6 +70,31 @@ class DataStoreSettingsRepository(private val dataStore: DataStore<Preferences>)
         dataStore.edit { it[DIRECT_CALL] = on }
     }
 
+    override suspend fun setFeatureOn(feature: String, on: Boolean) {
+        requireFeature(feature)
+        dataStore.edit { it[featureKey(feature)] = on }
+    }
+
+    override suspend fun setWeatherPlace(place: WeatherPlace?) {
+        dataStore.edit { if (place == null) it.remove(WEATHER_PLACE) else it[WEATHER_PLACE] = "${place.name.replace("|", " ")}|${place.latitude}|${place.longitude}" }
+    }
+
+    override suspend fun setBriefingMinutes(minutes: Int) {
+        dataStore.edit { it[BRIEFING_MINUTES] = clampMinutes(minutes) }
+    }
+
+    override suspend fun setBriefingSources(sources: Set<String>) {
+        dataStore.edit { it[BRIEFING_SOURCES] = sources }
+    }
+
+    override suspend fun setBriefingSpeak(on: Boolean) {
+        dataStore.edit { it[BRIEFING_SPEAK] = on }
+    }
+
+    override suspend fun setLastBriefingDay(day: String?) {
+        dataStore.edit { if (day == null) it.remove(LAST_BRIEFING_DAY) else it[LAST_BRIEFING_DAY] = day }
+    }
+
     override suspend fun setVoice(language: AppLanguage, voiceId: String?) {
         dataStore.edit { if (voiceId == null) it.remove(voiceKey(language)) else it[voiceKey(language)] = voiceId }
     }
@@ -74,6 +111,22 @@ class DataStoreSettingsRepository(private val dataStore: DataStore<Preferences>)
     }
 
     private companion object {
+        fun featureKey(feature: String) = booleanPreferencesKey("feature_${feature.lowercase()}")
+        val WEATHER_PLACE = stringPreferencesKey("weather_place")
+        val BRIEFING_MINUTES = intPreferencesKey("briefing_minutes")
+        val BRIEFING_SOURCES = stringSetPreferencesKey("briefing_sources")
+        val BRIEFING_SPEAK = booleanPreferencesKey("briefing_speak")
+        val LAST_BRIEFING_DAY = stringPreferencesKey("last_briefing_day")
+
+        /** "name|lat|lon"; anything malformed reads as no place. */
+        fun parsePlace(raw: String): WeatherPlace? {
+            val parts = raw.split('|')
+            if (parts.size != 3) return null
+            val lat = parts[1].toDoubleOrNull() ?: return null
+            val lon = parts[2].toDoubleOrNull() ?: return null
+            return parts[0].takeIf { it.isNotBlank() }?.let { WeatherPlace(it, lat, lon) }
+        }
+
         fun voiceKey(language: AppLanguage) = stringPreferencesKey("voice_${language.tag}")
         val VOICE_DEPTH = floatPreferencesKey("voice_depth")
         val DIRECT_CALL = booleanPreferencesKey("direct_call")

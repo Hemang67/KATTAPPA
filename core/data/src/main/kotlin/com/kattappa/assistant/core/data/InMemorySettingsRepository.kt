@@ -2,6 +2,7 @@ package com.kattappa.assistant.core.data
 
 import com.kattappa.assistant.core.common.AppLanguage
 import com.kattappa.assistant.core.common.MessagingApp
+import com.kattappa.assistant.core.common.WeatherPlace
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
@@ -25,6 +26,25 @@ class InMemorySettingsRepository(initial: AssistantSettings = AssistantSettings(
     override suspend fun setVoiceDepth(depth: Float) = state.update { it.copy(voiceDepth = clampDepth(depth)) }
 
     override suspend fun setDirectCall(on: Boolean) = state.update { it.copy(directCall = on) }
+
+    override suspend fun setFeatureOn(feature: String, on: Boolean) {
+        requireFeature(feature)
+        state.update {
+            when (feature) {
+                "Weather" -> it.copy(weatherOn = on)
+                "Calendar" -> it.copy(calendarOn = on)
+                "Briefing" -> it.copy(briefingOn = on)
+                "Notifications" -> it.copy(notificationsOn = on)
+                else -> it.copy(powerButtonOn = on)
+            }
+        }
+    }
+
+    override suspend fun setWeatherPlace(place: WeatherPlace?) = state.update { it.copy(weatherPlace = place) }
+    override suspend fun setBriefingMinutes(minutes: Int) = state.update { it.copy(briefingMinutes = clampMinutes(minutes)) }
+    override suspend fun setBriefingSources(sources: Set<String>) = state.update { it.copy(briefingSources = sources) }
+    override suspend fun setBriefingSpeak(on: Boolean) = state.update { it.copy(briefingSpeak = on) }
+    override suspend fun setLastBriefingDay(day: String?) = state.update { it.copy(lastBriefingDay = day) }
 
     override suspend fun setOnlineSpeechConsent(language: AppLanguage, allowed: Boolean) = state.update {
         it.copy(onlineSpeechConsent = if (allowed) it.onlineSpeechConsent + language else it.onlineSpeechConsent - language)

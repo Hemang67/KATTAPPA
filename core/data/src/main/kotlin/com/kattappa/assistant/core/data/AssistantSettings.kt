@@ -2,6 +2,7 @@ package com.kattappa.assistant.core.data
 
 import com.kattappa.assistant.core.common.AppLanguage
 import com.kattappa.assistant.core.common.MessagingApp
+import com.kattappa.assistant.core.common.WeatherPlace
 
 /** Everything the owner chooses in Settings or setup. Later phases add fields here. */
 data class AssistantSettings(
@@ -17,10 +18,28 @@ data class AssistantSettings(
     val onlineSpeechConsent: Set<AppLanguage> = emptySet(),
     /** Place calls straight away after a spoken yes, instead of opening the dialler (needs CALL_PHONE). */
     val directCall: Boolean = false,
+    /** The five opt-in assistant features. Each does nothing, and asks for nothing, until its switch is on. */
+    val weatherOn: Boolean = false,
+    val calendarOn: Boolean = false,
+    val briefingOn: Boolean = false,
+    val notificationsOn: Boolean = false,
+    val powerButtonOn: Boolean = false,
+    val weatherPlace: WeatherPlace? = null,
+    /** Minutes after midnight; 480 is 08:00. */
+    val briefingMinutes: Int = DEFAULT_BRIEFING_MINUTES,
+    /** Names of the briefing sources in use (Weather, Calendar, Notifications). */
+    val briefingSources: Set<String> = DEFAULT_BRIEFING_SOURCES,
+    /** Speak the briefing on the first Home screen after its time. A separate switch, off until turned on. */
+    val briefingSpeak: Boolean = false,
+    /** ISO date (yyyy-MM-dd) the briefing was last presented, so it is spoken once a day. */
+    val lastBriefingDay: String? = null,
 ) {
     companion object {
         const val DEFAULT_DEPTH = 0.9f
         const val MIN_DEPTH = 0.8f
         const val MAX_DEPTH = 1.0f
+        const val DEFAULT_BRIEFING_MINUTES = 480
+        val DEFAULT_BRIEFING_SOURCES = setOf("Weather", "Calendar", "Notifications")
+        val FEATURE_NAMES = setOf("Weather", "Calendar", "Briefing", "Notifications", "PowerButton")
     }
 }
