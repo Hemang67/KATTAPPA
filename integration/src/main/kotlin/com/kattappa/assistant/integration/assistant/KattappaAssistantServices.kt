@@ -6,8 +6,6 @@ import android.os.Bundle
 import android.service.voice.VoiceInteractionService
 import android.service.voice.VoiceInteractionSession
 import android.service.voice.VoiceInteractionSessionService
-import android.speech.RecognitionService
-import android.speech.SpeechRecognizer
 import dagger.hilt.EntryPoint
 import dagger.hilt.InstallIn
 import dagger.hilt.android.EntryPointAccessors
@@ -28,7 +26,13 @@ interface AssistAccess {
  * Lets Android offer KATTAPPA under "Default digital assistant app" so holding the power button opens it.
  * Selecting it there is the owner's choice; it only does anything while "Power-button assistant" is switched on.
  */
-class KattappaVoiceInteractionService : VoiceInteractionService()
+class KattappaVoiceInteractionService : VoiceInteractionService() {
+    override fun onReady() {
+        super.onReady()
+        // KATTAPPA uses neither the foreground app's assist data nor a screenshot of it, so Android is told not to send them.
+        setDisabledShowContext(VoiceInteractionSession.SHOW_WITH_ASSIST or VoiceInteractionSession.SHOW_WITH_SCREENSHOT)
+    }
+}
 
 class KattappaSessionService : VoiceInteractionSessionService() {
     override fun onNewSession(args: Bundle?): VoiceInteractionSession = KattappaSession(this)
@@ -61,18 +65,4 @@ class KattappaSession(private val context: Context) : VoiceInteractionSession(co
         scope.cancel()
         super.onDestroy()
     }
-}
-
-/**
- * Some Android versions want a recognition service named in the assistant's description. This one has no intent
- * filter, so it can never be chosen as a speech recogniser; KATTAPPA listens through Android's own recogniser.
- */
-class KattappaRecognitionStub : RecognitionService() {
-    override fun onStartListening(recognizerIntent: Intent?, listener: Callback?) {
-        listener?.error(SpeechRecognizer.ERROR_RECOGNIZER_BUSY)
-    }
-
-    override fun onCancel(listener: Callback?) = Unit
-
-    override fun onStopListening(listener: Callback?) = Unit
 }

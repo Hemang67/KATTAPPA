@@ -145,13 +145,20 @@ class HomeViewModel @Inject constructor(
         presentBriefing()
     }
 
-    /** Builds from the enabled sources and shows it; speaks only if the ringer is normal and no call is active. */
+    /**
+     * Builds the briefing from the enabled sources and shows it. It is spoken only when the owner turned "Speak it
+     * aloud" on AND the ringer is normal AND no call is active; otherwise the text is just shown. If a
+     * conversation is already under way (listening, understanding or speaking) it is never interrupted: the
+     * briefing stays due and is presented the next time Home comes back.
+     */
     private suspend fun presentBriefing() {
         val s = settings.settings.first()
         val now = time.now()
         val text = BriefingBuilder(features, { now.toLocalDateTime() }, now.zone).build(s.language)
+        // Building can take a while (the weather is fetched): look again at what the owner is doing right now.
+        if (conversation.state.value.phase != ConversationPhase.Idle) return
         settings.setLastBriefingDay(now.toLocalDate().toString())
-        conversation.present(text, speak = speakGuard.ringerNormal() && !speakGuard.inCall())
+        conversation.present(text, speak = s.briefingSpeak && speakGuard.ringerNormal() && !speakGuard.inCall())
     }
 
     /** KATTAPPA left the screen: release the microphone; an action's spoken outcome may finish. */

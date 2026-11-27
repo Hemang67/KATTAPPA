@@ -48,12 +48,6 @@
             android:name=".assistant.KattappaSessionService"
             android:exported="true"
             android:permission="android.permission.BIND_VOICE_INTERACTION" />
-        <!-- No intent filter: it can never be picked as a speech recogniser. -->
-        <service
-            android:name=".assistant.KattappaRecognitionStub"
-            android:exported="true"
-            android:label="KATTAPPA"
-            tools:ignore="ExportedService" />
 
         <service
             android:name=".notifications.KattappaNotificationListener"

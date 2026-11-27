@@ -405,15 +405,57 @@ class HomeViewModelTest {
         assertThat(vm.state.value.replyLine).startsWith("Good morning.")
     }
 
-    @Test fun briefingNotificationTap_presentsTheBriefing_evenWithAutoSpeakOff() = runTest(dispatcher) {
+    @Test fun briefingNotificationTap_presentsTheBriefing_butStaysSilentWhenSpeakAloudIsOff() = runTest(dispatcher) {
         briefingOn(speak = false)
         now = now.withHour(6)
         val vm = viewModel()
         advanceUntilIdle()
         launchRequests.request(HomeRequest.Briefing)
         advanceUntilIdle()
-        assertThat(tts.spoken).hasSize(1)
         assertThat(vm.state.value.replyLine).startsWith("Good morning.")
+        assertThat(tts.spoken).isEmpty() // "Speak it aloud" is off: never read a calendar out in a quiet office
+    }
+
+    @Test fun briefingNotificationTap_speaksWhenSpeakAloudIsOn() = runTest(dispatcher) {
+        briefingOn(speak = true)
+        now = now.withHour(6)
+        viewModel()
+        advanceUntilIdle()
+        launchRequests.request(HomeRequest.Briefing)
+        advanceUntilIdle()
+        assertThat(tts.spoken).hasSize(1)
+    }
+
+    @Test fun autoBriefing_doesNotCutOffAConversationThatIsAlreadyListening() = runTest(dispatcher) {
+        briefingOn()
+        val vm = viewModel()
+        vm.onCoreTap() // listening for a command
+        advanceUntilIdle()
+        assertThat(stt.activeCollectors).isEqualTo(1)
+        vm.onResume()
+        advanceUntilIdle()
+        assertThat(tts.spoken).isEmpty()
+        assertThat(stt.activeCollectors).isEqualTo(1) // still listening
+        assertThat(settings.settings.first().lastBriefingDay).isNull() // still due: the next resume presents it
+        vm.onCoreTap() // owner stops listening
+        advanceUntilIdle()
+        vm.onResume()
+        advanceUntilIdle()
+        assertThat(tts.spoken).hasSize(1)
+        assertThat(settings.settings.first().lastBriefingDay).isEqualTo("2026-11-28")
+    }
+
+    @Test fun briefingRequestedFromTheNotification_whileSpeakingSomethingElse_isNotInterruptedEither() = runTest(dispatcher) {
+        briefingOn()
+        tts.hang = true
+        stt.script += listOf(SttEvent.Final(listOf("hello"), null))
+        val vm = viewModel()
+        vm.onCoreTap()
+        advanceUntilIdle()
+        assertThat(vm.state.value.coreState).isEqualTo(CoreState.Speaking)
+        launchRequests.request(HomeRequest.Briefing)
+        advanceUntilIdle()
+        assertThat(tts.spoken.map { it.text }.none { it.startsWith("Good morning.") }).isTrue()
     }
 
     @Test fun briefingNotificationTap_whenTheSwitchIsOff_doesNothing() = runTest(dispatcher) {

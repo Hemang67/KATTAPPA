@@ -59,8 +59,12 @@ Not checkable here (no network for Open-Meteo, no real notifications, and the Sy
 | 20 | Turn "Speak it aloud" on; put the phone on silent; open KATTAPPA after the time | The text is shown, nothing is spoken; with the ringer normal it speaks once, not again the same day | |
 | 21 | Turn the briefing off | No more notification at the time (check `adb shell dumpsys jobscheduler \| findstr kattappa` shows no briefing job) | |
 | 22 | Power-button assistant: turn on | Opens Android's "Default digital assistant app"; choose KATTAPPA. **If KATTAPPA is not in the list, tell me: the fallback is an `ACTION_ASSIST` activity** | |
-| 23 | Hold the power button (also: Settings › Special features › Press and hold power button › Digital assistant) | KATTAPPA opens and starts listening, also over the lock screen | |
+| 23 | Hold the power button (also: Settings › Special features › Press and hold power button › Digital assistant) | KATTAPPA opens and starts listening **on an unlocked phone**. Over the lock screen it does not yet (known deviation, Phase 5) | |
 | 24 | Switch the feature off in KATTAPPA but leave KATTAPPA as the assistant in Android, hold the power button | **Nothing visible happens** | |
+| 24b | After choosing KATTAPPA as the digital assistant, run `adb shell settings get secure voice_recognition_service` and note it, then tap the core and speak (also try another app's voice typing) | The value is still the usual Google recogniser, and speech recognition still works everywhere. If it changed to KATTAPPA, tell me | |
+| 24c | Briefing on a cold process: set the time two minutes ahead, then force-stop KATTAPPA from App info and wait | The notification still arrives (the pending job survives a restart) | |
+| 24d | Briefing: revoke the notification permission in App info, then allow it again, then open KATTAPPA | The Morning briefing switch is on and the job is scheduled again (no process restart needed) | |
+| 24e | Notification reading: leave Android's notification access on, switch KATTAPPA's switch off, then ask | "Notification reading is off"; nothing was read meanwhile. Switch it on again with the shade full: "what messages arrived" counts what is already there | |
 | 25 | Everything off: `adb shell dumpsys notification` and `dumpsys jobscheduler` | No KATTAPPA listener bound, no briefing job | |
 
 ## Wording to review
