@@ -1,6 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
+    <!-- Resolves "call Papa" to a contact. Requested at runtime; contacts are read, never copied. -->
+    <uses-permission android:name="android.permission.READ_CONTACTS" />
+
     <!-- Targeted package visibility only; KATTAPPA never declares QUERY_ALL_PACKAGES. -->
     <queries>
         <package android:name="com.whatsapp" />
