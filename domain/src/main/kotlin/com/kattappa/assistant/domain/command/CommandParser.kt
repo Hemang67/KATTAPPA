@@ -17,7 +17,7 @@ object CommandParser {
             ?: messageWithBody(u) // first, so a body like "turn on the flashlight" can never trigger the flashlight
             ?: checkUpdates(u)
             ?: changeLanguage(u)
-            ?: comingLater(u)
+            ?: information(u)
             ?: flashlight(u)
             ?: volume(u)
             ?: alarm(u)
@@ -91,16 +91,27 @@ object CommandParser {
         return null
     }
 
-    private fun comingLater(u: Utterance): Command? {
+    private fun information(u: Utterance): Command? {
         val w = u.words
         return when {
-            w.hasAny(L.weatherWords) -> Command.ComingLater(Upcoming.Weather)
-            w.hasAny(L.briefingWords) -> Command.ComingLater(Upcoming.Briefing)
+            w.hasAny(L.weatherWords) -> Command.Weather
+            w.hasAny(L.briefingWords) -> Command.Briefing
             w.hasAny(L.messageNouns) && w.hasAny(L.readOrArrive) && !w.hasAny(L.strictSendVerbs) && !w.hasAny(L.separators) ->
-                Command.ComingLater(Upcoming.Notifications)
+                Command.ReadNotifications(notificationSender(w))
             else -> null
         }
     }
+
+    /** The person whose messages to read ("harsh" in "read Harsh's message"), or null for "what messages arrived". */
+    private fun notificationSender(words: List<String>): String? {
+        gujaratiPossessive(words)?.let { return it }
+        return nameSpan(words, L.notificationSkip + L.readOrArrive).joinToString(" ").ifEmpty { null }
+    }
+
+    /** Gujarati "હર્ષનો મેસેજ" ("Harsh's message"): the person carries the suffix ના/નો/ની/નું. */
+    private fun gujaratiPossessive(words: List<String>): String? =
+        words.firstOrNull { w -> w.length > 2 && w !in L.notificationSkip && listOf("નો", "ની", "નું", "ના").any { w.endsWith(it) } }
+            ?.dropLast(2)
 
     private fun flashlight(u: Utterance): Command? {
         if (!u.words.hasAny(L.torchWords)) return null

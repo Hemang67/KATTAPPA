@@ -6,7 +6,7 @@ import com.kattappa.assistant.core.common.AppLanguage.ENGLISH
 import com.kattappa.assistant.core.common.AppLanguage.GUJARATI
 import com.kattappa.assistant.core.common.AppLanguage.HINDI
 import com.kattappa.assistant.domain.command.ClockTime
-import com.kattappa.assistant.domain.command.Upcoming
+import com.kattappa.assistant.domain.feature.WeatherReport
 import com.kattappa.assistant.domain.command.VolumeChange
 import org.junit.Test
 import java.time.LocalDate
@@ -53,9 +53,9 @@ class ActionPhrasesTest {
         "questionOffline" to { l -> Phrases.questionOffline(l) },
         "searching" to { l -> Phrases.searching("quantum computing", l) },
         "notUnderstood" to { l -> Phrases.notUnderstood(l) },
-        "comingLaterWeather" to { l -> Phrases.comingLater(Upcoming.Weather, l) },
-        "comingLaterBriefing" to { l -> Phrases.comingLater(Upcoming.Briefing, l) },
-        "comingLaterNotifications" to { l -> Phrases.comingLater(Upcoming.Notifications, l) },
+        "weatherNow" to { l -> Phrases.weatherNow(report, l) },
+        "weatherNoLocation" to { l -> Phrases.weatherNoLocation(l) },
+        "weatherUnreachable" to { l -> Phrases.weatherUnreachable(l) },
         "cancelled" to { l -> Phrases.cancelled(l) },
         "sayYesOrNo" to { l -> Phrases.sayYesOrNo(l) },
         "failed" to { l -> Phrases.failed(l) },
@@ -82,9 +82,7 @@ class ActionPhrasesTest {
         for (l in AppLanguage.entries) {
             assertThat(setOf(Phrases.flashlight(true, l), Phrases.flashlight(false, l))).hasSize(2)
             assertThat(setOf(Phrases.volume(VolumeChange.Up, l), Phrases.volume(VolumeChange.Down, l), Phrases.volume(VolumeChange.Mute, l))).hasSize(3)
-            assertThat(
-                setOf(Phrases.comingLater(Upcoming.Weather, l), Phrases.comingLater(Upcoming.Briefing, l), Phrases.comingLater(Upcoming.Notifications, l)),
-            ).hasSize(3)
+            assertThat(setOf(Phrases.weatherNoLocation(l), Phrases.weatherUnreachable(l))).hasSize(2)
         }
     }
 
@@ -217,5 +215,38 @@ class ActionPhrasesTest {
         assertThat(Phrases.languageChanged(ENGLISH)).isEqualTo("I'll speak English now.")
         assertThat(hasDevanagari(Phrases.languageChanged(HINDI))).isTrue()
         assertThat(hasGujarati(Phrases.languageChanged(GUJARATI))).isTrue()
+    }
+
+    private val report = WeatherReport(31, 33, 0, 34, 24, 10, "Ahmedabad")
+
+    @Test fun weatherNow_english_readsTheWholeReport() {
+        assertThat(Phrases.weatherNow(report, AppLanguage.ENGLISH)).isEqualTo(
+            "In Ahmedabad it is 31 degrees and clear. Feels like 33. Today's high is 34, low 24, with a 10 percent chance of rain.",
+        )
+    }
+
+    @Test fun weatherNow_containsThePlaceAndTemperature_inEveryLanguage() {
+        for (l in AppLanguage.entries) {
+            val text = Phrases.weatherNow(report, l)
+            assertThat(text).contains("Ahmedabad")
+            assertThat(text).contains("31")
+        }
+    }
+
+    @Test fun weatherCondition_english_clear() = assertThat(Phrases.weatherCondition(0, AppLanguage.ENGLISH)).isEqualTo("clear")
+
+    @Test fun weatherCondition_everyWmoCode_hasAPhraseInEveryLanguage() {
+        val codes = listOf(0, 1, 2, 3, 45, 48, 51, 53, 55, 56, 57, 61, 63, 65, 66, 67, 71, 73, 75, 77, 80, 81, 82, 85, 86, 95, 96, 99)
+        for (code in codes) for (l in AppLanguage.entries) assertThat(Phrases.weatherCondition(code, l)).isNotEmpty()
+    }
+
+    @Test fun weatherCondition_unknownCode_isNeutral_notBlank() {
+        for (l in AppLanguage.entries) assertThat(Phrases.weatherCondition(1234, l)).isNotEmpty()
+    }
+
+    @Test fun weatherCondition_differsByLanguage() {
+        for (code in listOf(0, 3, 63, 95)) {
+            assertThat(AppLanguage.entries.map { Phrases.weatherCondition(code, it) }.toSet()).hasSize(3)
+        }
     }
 }

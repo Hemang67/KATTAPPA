@@ -24,7 +24,8 @@ import com.kattappa.assistant.domain.command.ContactResolver
 import com.kattappa.assistant.domain.command.DefaultAppKind
 import com.kattappa.assistant.domain.command.PhoneNumber
 import com.kattappa.assistant.domain.command.SystemPanel
-import com.kattappa.assistant.domain.command.Upcoming
+import com.kattappa.assistant.domain.feature.AssistantFeature
+import com.kattappa.assistant.domain.feature.WeatherResult
 import com.kattappa.assistant.domain.command.VolumeChange
 import com.kattappa.assistant.domain.conversation.ConversationPrompt
 import com.kattappa.assistant.domain.text.Icu4jTransliterator
@@ -411,8 +412,61 @@ class RuleAssistantEngineTest {
     @Test fun date() = runTest {
         assertThat(say("what's the date today").text).isEqualTo(Phrases.dateToday(java.time.LocalDate.of(2026, 11, 27), ENGLISH))
     }
-    @Test fun comingLater() = runTest {
-        assertThat(say("what's the weather").text).isEqualTo(Phrases.comingLater(Upcoming.Weather, ENGLISH))
+
+    // ======================================================================== weather (opt-in)
+
+    @Test fun weather_whenOff_saysOff_andNeverAsksTheSource() = runTest {
+        features.weather.result = WeatherResult.Ok(com.kattappa.assistant.core.testing.sampleWeather())
+        assertThat(say("what's the weather").text).isEqualTo(Phrases.featureOff(AssistantFeature.Weather, ENGLISH))
+        assertThat(features.weather.calls).isEqualTo(0)
+    }
+
+    @Test fun weather_whenSwitchOnButRequirementMissing_saysOff() = runTest {
+        features.on += AssistantFeature.Weather
+        features.requirementMet = { false }
+        assertThat(say("what's the weather").text).isEqualTo(Phrases.featureOff(AssistantFeature.Weather, ENGLISH))
+        assertThat(features.weather.calls).isEqualTo(0)
+    }
+
+    @Test fun weather_whenOn_speaksTheReport() = runTest {
+        features.on += AssistantFeature.Weather
+        val report = com.kattappa.assistant.core.testing.sampleWeather()
+        features.weather.result = WeatherResult.Ok(report)
+        assertThat(say("what's the weather").text).isEqualTo(Phrases.weatherNow(report, ENGLISH))
+    }
+
+    @Test fun weather_noPlace_saysNoPlaceIsSet() = runTest {
+        features.on += AssistantFeature.Weather
+        features.weather.result = WeatherResult.NoLocation
+        assertThat(say("what's the weather").text).isEqualTo(Phrases.weatherNoLocation(ENGLISH))
+    }
+
+    @Test fun weather_unreachable_saysCouldNotReach_andSpeaksNoForecast() = runTest {
+        features.on += AssistantFeature.Weather
+        features.weather.result = WeatherResult.Unreachable
+        val reply = say("what's the weather")
+        assertThat(reply.text).isEqualTo(Phrases.weatherUnreachable(ENGLISH))
+        assertThat(reply.text).doesNotContain("degrees")
+    }
+
+    @Test fun weather_whileLocked_stillWorks() = runTest {
+        features.on += AssistantFeature.Weather
+        features.lock.locked = true
+        val report = com.kattappa.assistant.core.testing.sampleWeather()
+        features.weather.result = WeatherResult.Ok(report)
+        assertThat(say("what's the weather").text).isEqualTo(Phrases.weatherNow(report, ENGLISH))
+    }
+
+    @Test fun weather_isAnsweredInTheOwnersLanguage() = runTest {
+        features.on += AssistantFeature.Weather
+        assertThat(say("मौसम कैसा है", language = HINDI).text).isEqualTo(Phrases.weatherNoLocation(HINDI))
+        assertThat(say("હવામાન કેવું છે", language = com.kattappa.assistant.core.common.AppLanguage.GUJARATI).text)
+            .isEqualTo(Phrases.weatherNoLocation(com.kattappa.assistant.core.common.AppLanguage.GUJARATI))
+    }
+
+    @Test fun briefingAndNotifications_whenOff_sayTheyAreOff() = runTest {
+        assertThat(say("give me today's briefing").text).isEqualTo(Phrases.featureOff(AssistantFeature.Briefing, ENGLISH))
+        assertThat(say("what messages arrived").text).isEqualTo(Phrases.featureOff(AssistantFeature.Notifications, ENGLISH))
     }
 
     // ======================================================================== Hindi and Gujarati
@@ -422,8 +476,7 @@ class RuleAssistantEngineTest {
         val call = say("पापा को कॉल करो", language = HINDI)
         assertThat(call.action).isEqualTo(AssistantAction.Dial("+919123456789", "Rajesh Patel"))
         assertThat(engine.describe(call.action, ActionResult.HandedOff, HINDI).text).isEqualTo(Phrases.dialerOpen("Rajesh Patel", HINDI))
-        assertThat(say("मौसम कैसा है", language = HINDI).text).isEqualTo(Phrases.comingLater(Upcoming.Weather, HINDI))
-        assertThat(say("कैमरा खोलो", language = HINDI).action).isEqualTo(AssistantAction.OpenApp("com.cam", "cam.Main", "Camera"))
+                assertThat(say("कैमरा खोलो", language = HINDI).action).isEqualTo(AssistantAction.OpenApp("com.cam", "cam.Main", "Camera"))
     }
 
     @Test fun hindiYes_isUnderstood() = runTest {

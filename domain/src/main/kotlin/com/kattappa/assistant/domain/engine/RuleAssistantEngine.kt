@@ -27,7 +27,9 @@ import com.kattappa.assistant.domain.command.normalizeAlias
 import com.kattappa.assistant.domain.command.ordinalChoice
 import com.kattappa.assistant.domain.command.spokenDigits
 import com.kattappa.assistant.domain.conversation.ConversationPrompt
+import com.kattappa.assistant.domain.feature.AssistantFeature
 import com.kattappa.assistant.domain.feature.FeatureServices
+import com.kattappa.assistant.domain.feature.WeatherResult
 import com.kattappa.assistant.domain.text.NameMatcher
 import com.kattappa.assistant.domain.text.TextNormalizer
 import java.time.LocalDateTime
@@ -200,10 +202,24 @@ class RuleAssistantEngine(
             is Command.ChangeLanguage -> EngineReply("", AssistantAction.SetLanguage(command.language))
             Command.CheckUpdates -> EngineReply("", AssistantAction.CheckUpdates)
             Command.Cancel -> cancel(l)
-            is Command.ComingLater -> EngineReply(Phrases.comingLater(command.feature, l))
+            Command.Weather -> weather(l)
+            // Briefing and notification reading are completed in their own tasks; until then they are honest about being off.
+            Command.Briefing -> EngineReply(Phrases.featureOff(AssistantFeature.Briefing, l))
+            is Command.ReadNotifications -> EngineReply(Phrases.featureOff(AssistantFeature.Notifications, l))
             is Command.Question -> ask(Kind.OfferSearch(command.text), Phrases.questionOffline(l), Phrases.sayYesOrNo(l))
             Command.Unknown -> EngineReply(Phrases.notUnderstood(l))
         }
+    }
+
+    private suspend fun weather(l: AppLanguage): EngineReply {
+        if (!features.gate.isEnabled(AssistantFeature.Weather)) return EngineReply(Phrases.featureOff(AssistantFeature.Weather, l))
+        return EngineReply(
+            when (val r = features.weather.today()) {
+                is WeatherResult.Ok -> Phrases.weatherNow(r.report, l)
+                WeatherResult.NoLocation -> Phrases.weatherNoLocation(l)
+                WeatherResult.Unreachable -> Phrases.weatherUnreachable(l)
+            },
+        )
     }
 
     private fun cancel(l: AppLanguage): EngineReply {

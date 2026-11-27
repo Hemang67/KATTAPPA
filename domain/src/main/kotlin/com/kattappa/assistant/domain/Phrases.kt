@@ -5,8 +5,8 @@ import com.kattappa.assistant.core.common.AppLanguage.ENGLISH
 import com.kattappa.assistant.core.common.AppLanguage.GUJARATI
 import com.kattappa.assistant.core.common.AppLanguage.HINDI
 import com.kattappa.assistant.domain.command.ClockTime
-import com.kattappa.assistant.domain.command.Upcoming
 import com.kattappa.assistant.domain.feature.AssistantFeature
+import com.kattappa.assistant.domain.feature.WeatherReport
 import com.kattappa.assistant.domain.command.VolumeChange
 import java.time.LocalDate
 import java.time.format.TextStyle
@@ -318,26 +318,50 @@ object Phrases {
         "હું સમજી શક્યો નહીં. તમે કહી શકો છો \"વોટ્સએપ ખોલો\" અથવા \"પપ્પાને ફોન કરો\".",
     )
 
-    fun comingLater(feature: Upcoming, l: AppLanguage) = when (feature) {
-        Upcoming.Weather -> pick(
+    // ---- weather
+
+    fun weatherNow(r: WeatherReport, l: AppLanguage): String {
+        val condition = weatherCondition(r.code, l)
+        return pick(
             l,
-            "Weather arrives in a later update.",
-            "मौसम की जानकारी बाद के अपडेट में आएगी।",
-            "હવામાનની માહિતી પછીના અપડેટમાં આવશે.",
-        )
-        Upcoming.Briefing -> pick(
-            l,
-            "The morning briefing arrives in a later update.",
-            "सुबह की ब्रीफिंग बाद के अपडेट में आएगी।",
-            "સવારની બ્રીફિંગ પછીના અપડેટમાં આવશે.",
-        )
-        Upcoming.Notifications -> pick(
-            l,
-            "Reading your notifications arrives in a later update.",
-            "आपके नोटिफिकेशन पढ़ना बाद के अपडेट में आएगा।",
-            "તમારા નોટિફિકેશન વાંચવાનું પછીના અપડેટમાં આવશે.",
+            "In ${r.placeName} it is ${r.temperatureC} degrees and $condition. Feels like ${r.feelsLikeC}. " +
+                "Today's high is ${r.highC}, low ${r.lowC}, with a ${r.rainChancePercent} percent chance of rain.",
+            "${r.placeName} में अभी ${r.temperatureC} डिग्री है और मौसम $condition है। महसूस ${r.feelsLikeC} डिग्री जैसा हो रहा है। " +
+                "आज का अधिकतम ${r.highC}, न्यूनतम ${r.lowC} डिग्री है, और बारिश की संभावना ${r.rainChancePercent} प्रतिशत है।",
+            "${r.placeName} માં અત્યારે ${r.temperatureC} ડિગ્રી છે અને હવામાન $condition છે. ${r.feelsLikeC} ડિગ્રી જેવું લાગે છે. " +
+                "આજનું મહત્તમ ${r.highC}, લઘુત્તમ ${r.lowC} ડિગ્રી છે, અને વરસાદની શક્યતા ${r.rainChancePercent} ટકા છે.",
         )
     }
+
+    /** A WMO weather code as an adjective that fits "it is 31 degrees and …". Unknown codes read as "mixed". */
+    fun weatherCondition(code: Int, l: AppLanguage): String = when (code) {
+        0 -> pick(l, "clear", "साफ़", "સ્વચ્છ")
+        1 -> pick(l, "mostly clear", "ज़्यादातर साफ़", "મોટે ભાગે સ્વચ્છ")
+        2 -> pick(l, "partly cloudy", "आंशिक रूप से बादल वाला", "આંશિક વાદળછાયું")
+        3 -> pick(l, "cloudy", "बादलों से घिरा", "વાદળછાયું")
+        45, 48 -> pick(l, "foggy", "कोहरे वाला", "ધુમ્મસવાળું")
+        51, 53, 55 -> pick(l, "drizzly", "बूँदाबाँदी वाला", "ઝરમર વરસાદવાળું")
+        56, 57, 66, 67 -> pick(l, "icy with freezing rain", "जमने वाली बारिश वाला", "થીજવી દેતા વરસાદવાળું")
+        61, 63, 65 -> pick(l, "rainy", "बारिश वाला", "વરસાદી")
+        71, 73, 75, 77, 85, 86 -> pick(l, "snowy", "बर्फ़ीला", "બરફવાળું")
+        80, 81, 82 -> pick(l, "showery", "बौछारों वाला", "ઝાપટાંવાળું")
+        95, 96, 99 -> pick(l, "stormy", "आंधी-तूफ़ान वाला", "વાવાઝોડાવાળું")
+        else -> pick(l, "mixed", "मिला-जुला", "મિશ્ર")
+    }
+
+    fun weatherNoLocation(l: AppLanguage) = pick(
+        l,
+        "I don't know where you are. Choose a place for the weather in Settings.",
+        "मुझे नहीं पता आप कहाँ हैं। सेटिंग्स में मौसम के लिए जगह चुनिए।",
+        "મને ખબર નથી તમે ક્યાં છો. સેટિંગ્સમાં હવામાન માટે જગ્યા પસંદ કરો.",
+    )
+
+    fun weatherUnreachable(l: AppLanguage) = pick(
+        l,
+        "I couldn't reach the weather service just now. Please try again later.",
+        "मैं अभी मौसम सेवा तक नहीं पहुँच पाया। कृपया बाद में फिर कोशिश कीजिए।",
+        "હું હમણાં હવામાન સેવા સુધી પહોંચી શક્યો નહીં. કૃપા કરીને પછી ફરી પ્રયાસ કરો.",
+    )
 
     /** What KATTAPPA says when a feature is asked for but is not switched on (or its permission is gone). */
     fun featureOff(feature: AssistantFeature, l: AppLanguage) = when (feature) {
