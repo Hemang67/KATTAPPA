@@ -2,6 +2,18 @@
 
 All notable changes to KATTAPPA. Each version's section becomes its GitHub release notes, which the app shows before you install the update.
 
+## [0.4.0] - 2026-11-28
+
+Phase 4, the assistant features. **Every one of them is off until you turn it on** in Settings › Assistant features. Each asks for its permission only when you turn it on, and does nothing, reads nothing and runs nothing while it is off.
+
+- **Weather:** today's weather for a city you type (or your location once), from Open-Meteo, in English, Hindi or Gujarati. It never speaks an old forecast as current; with no network it says it could not reach the service.
+- **Calendar:** hear today's events when you ask. Read from your phone's calendar only when you ask and only on an unlocked phone.
+- **Notification reading:** "what messages arrived", "read Harsh's message". Notification text is kept in memory only (the last 50), never saved or sent, and forgotten the moment you switch it off. Read aloud only on an unlocked phone.
+- **Morning briefing:** a "Good morning, your briefing is ready" notification at the time you choose; opening it presents the date plus the weather, calendar and notification summary you ticked. Anything that cannot be included is named ("I skipped your calendar because your phone is locked"). Speaking it aloud is a separate switch, also off by default, and it never speaks over a silent phone or a call.
+- **Power-button assistant:** choose KATTAPPA as Android's digital assistant and holding the power button opens it listening. With the switch off it does nothing, even if KATTAPPA is still selected in Android.
+- A switch always shows what is really allowed right now: if you take a permission away in Android's settings, the switch reads off.
+- Setup gains an "Extras" step that only explains these features and asks for nothing.
+
 ## [0.3.0] - 2026-11-27
 
 Phase 3, phone actions.

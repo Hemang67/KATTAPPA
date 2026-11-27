@@ -13,11 +13,11 @@ It is a personal project, installed from this repository's GitHub Releases, and 
 | 1 | Foundation: HUD design, launcher, settings, first-run setup, self-updater, release pipeline | Built; checked on the emulator |
 | 2 | Voice: speech recognition and spoken replies (EN/HI/GU) | Built and unit-tested; on-phone check pending |
 | 3 | Phone actions: apps, contacts, calls, SMS/WhatsApp/Telegram handoff | Built and unit-tested; on-phone check pending |
-| 4 | Assistant: power-button activation, notifications, calendar, weather, morning briefing | Planned |
+| 4 | Assistant: power-button activation, notifications, calendar, weather, morning briefing (each opt-in, off by default) | Built and unit-tested; on-phone check pending |
 | 5 | "Hey Kattappa" wake word, "Only my voice", lock-screen wallpaper | Planned |
 | 6 | First public release (v1.0.0) | Planned |
 
-KATTAPPA listens, understands and acts in English, Hindi and Gujarati: open apps, call, message (WhatsApp, WhatsApp Business, Telegram, SMS), search, flashlight, volume, alarms and timers, the time and date. It never sends a message for you (you tap send), opens the dialler for calls unless you turn on direct calling, reads back any number you say, and tells you plainly when something didn't work. Weather, notifications, calendar and the morning briefing arrive in phase 4. Long-press the core to type instead of speaking.
+KATTAPPA listens, understands and acts in English, Hindi and Gujarati: open apps, call, message (WhatsApp, WhatsApp Business, Telegram, SMS), search, flashlight, volume, alarms and timers, the time and date. It never sends a message for you (you tap send), opens the dialler for calls unless you turn on direct calling, reads back any number you say, and tells you plainly when something didn't work. Phase 4 adds weather, today's calendar, reading your latest messages, a morning briefing and a power-button shortcut. **All five are off until you turn them on** in Settings › Assistant features; each asks for its permission only then and does nothing while off. Notification text lives in memory only. Long-press the core to type instead of speaking.
 
 ## Install
 
