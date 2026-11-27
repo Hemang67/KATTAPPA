@@ -10,15 +10,20 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.util.concurrent.TimeUnit
 
+/** Finds places by name; a seam so Settings can be tested without a network. */
+fun interface PlaceSearch {
+    /** At most five matches; empty for blank input or on any failure. */
+    suspend fun search(city: String): List<WeatherPlace>
+}
+
 /** Turns a typed city into places the owner can choose from. Only the typed text is sent. */
 class CityGeocoder(
     http: OkHttpClient,
     private val baseUrl: String = "https://geocoding-api.open-meteo.com",
-) {
+) : PlaceSearch {
     private val http = http.newBuilder().callTimeout(10, TimeUnit.SECONDS).build()
 
-    /** At most five matches; empty for blank input or on any failure. */
-    suspend fun search(city: String): List<WeatherPlace> {
+    override suspend fun search(city: String): List<WeatherPlace> {
         val name = city.trim()
         if (name.isEmpty()) return emptyList()
         return withContext(Dispatchers.IO) {

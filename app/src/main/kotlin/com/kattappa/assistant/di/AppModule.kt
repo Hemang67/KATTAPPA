@@ -3,6 +3,7 @@ package com.kattappa.assistant.di
 import com.kattappa.assistant.BuildConfig
 import com.kattappa.assistant.core.common.DeveloperTools
 import com.kattappa.assistant.core.data.SettingsRepository
+import com.kattappa.assistant.core.data.featureGate
 import com.kattappa.assistant.domain.AssistantEngine
 import com.kattappa.assistant.domain.command.AliasStore
 import com.kattappa.assistant.domain.command.AppCatalog
@@ -104,21 +105,7 @@ object AppModule {
         notifications: NotificationStore,
         lock: DeviceLock,
     ): FeatureServices = FeatureServices(
-        gate = FeatureGate(
-            switchedOn = {
-                val s = settings.settings.first()
-                buildSet {
-                    if (s.weatherOn) add(AssistantFeature.Weather)
-                    if (s.calendarOn) add(AssistantFeature.Calendar)
-                    if (s.briefingOn) add(AssistantFeature.Briefing)
-                    if (s.notificationsOn) add(AssistantFeature.Notifications)
-                    if (s.powerButtonOn) add(AssistantFeature.PowerButton)
-                }
-            },
-            requirementMet = { feature ->
-                if (feature == AssistantFeature.Weather) settings.settings.first().weatherPlace != null else requirements.isMet(feature)
-            },
-        ),
+        gate = settings.featureGate { feature -> requirements.isMet(feature) },
         weather = OpenMeteoWeatherSource(OpenMeteoClient(http), place = { settings.settings.first().weatherPlace }, clock = System::currentTimeMillis),
         calendar = calendar,
         notifications = notifications,

@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Chat
@@ -31,6 +32,7 @@ import androidx.compose.material3.RadioButton
 import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -71,6 +73,29 @@ fun SettingsRoute(
         viewModel.onResume()
         onPauseOrDispose { }
     }
+    val featurePermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission(), viewModel::onFeaturePermissionResult)
+    LaunchedEffect(viewModel) {
+        viewModel.featureEvents.collect { event ->
+            when (event) {
+                is FeatureSetupEvent.RequestPermission -> featurePermission.launch(event.permission)
+                FeatureSetupEvent.OpenNotificationAccess ->
+                    runCatching { context.startActivity(Intent(android.provider.Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
+                FeatureSetupEvent.OpenDefaultAssistant ->
+                    runCatching { context.startActivity(SystemIntents.defaultAssistantSettings()) }
+            }
+        }
+    }
+    val featureActions = FeatureActions(
+        onToggle = viewModel::onFeatureToggle,
+        onChangePlace = viewModel::changePlace,
+        onCancelPlace = viewModel::cancelPlaceChooser,
+        onSearchCity = viewModel::searchCity,
+        onChoosePlace = viewModel::choosePlace,
+        onUseMyLocation = viewModel::useMyLocation,
+        onBriefingTime = viewModel::setBriefingTime,
+        onBriefingSource = viewModel::toggleBriefingSource,
+        onBriefingSpeak = viewModel::setBriefingSpeak,
+    )
     val contactsPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
         viewModel.onContactsPermissionResult()
     }
@@ -98,6 +123,7 @@ fun SettingsRoute(
     SettingsScreen(
         voiceActions = voiceActions,
         contactActions = contactActions,
+        featureActions = featureActions,
         state = state,
         onBack = onBack,
         onLanguage = viewModel::setLanguage,
@@ -125,6 +151,7 @@ fun SettingsScreen(
     onOpenLicenses: () -> Unit,
     voiceActions: VoiceActions = VoiceActions(),
     contactActions: ContactActions = ContactActions(),
+    featureActions: FeatureActions = FeatureActions(),
 ) {
     HudBackground(showFloorRing = false) {
         Column(Modifier.fillMaxSize().safeDrawingPadding()) {
@@ -137,6 +164,8 @@ fun SettingsScreen(
                 item { LanguagePanel(state.language, onLanguage) }
                 item { MessagingPanel(state, onMessagingApp) }
                 item { ContactsPanel(state, contactActions) }
+                item { SectionLabel("ASSISTANT FEATURES · ALL OFF UNTIL YOU TURN THEM ON") }
+                items(state.features) { row -> AssistantFeaturePanel(state, row, featureActions) }
                 item { VoiceResponsePanel(state, voiceActions) }
                 item { SpeechPrivacyPanel(state, voiceActions) }
                 item { HomePanel(state.isDefaultHome, onSetHome) }
@@ -146,6 +175,11 @@ fun SettingsScreen(
             }
         }
     }
+}
+
+@Composable
+private fun SectionLabel(text: String) {
+    Text(text, Modifier.padding(top = 8.dp), style = MaterialTheme.typography.labelLarge, color = KattappaColors.cyan)
 }
 
 @Composable

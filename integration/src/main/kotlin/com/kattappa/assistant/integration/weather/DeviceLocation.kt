@@ -14,7 +14,7 @@ import java.util.concurrent.Executor
 import kotlin.coroutines.resume
 
 /** One coarse reading, only when the owner asks "use my location" and has allowed it. Never kept running. */
-interface DeviceLocation {
+fun interface DeviceLocation {
     /** latitude, longitude; null when permission is missing, the phone has no fix, or location is off. */
     suspend fun coarse(): Pair<Double, Double>?
 }

@@ -20,6 +20,7 @@ import com.kattappa.assistant.integration.notifications.NotificationStore
 import com.kattappa.assistant.integration.system.AndroidPackageChecker
 import com.kattappa.assistant.integration.weather.AndroidDeviceLocation
 import com.kattappa.assistant.integration.weather.CityGeocoder
+import com.kattappa.assistant.integration.weather.PlaceSearch
 import com.kattappa.assistant.integration.weather.DeviceLocation
 import okhttp3.OkHttpClient
 import com.kattappa.assistant.integration.system.AndroidSystemStatusReader
@@ -84,7 +85,7 @@ object IntegrationModule {
 
     @Provides
     @Singleton
-    fun cityGeocoder(http: OkHttpClient): CityGeocoder = CityGeocoder(http)
+    fun placeSearch(http: OkHttpClient): PlaceSearch = CityGeocoder(http)
 
     @Provides
     @Singleton

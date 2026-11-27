@@ -13,6 +13,7 @@ import com.kattappa.assistant.domain.speech.availabilityText
 import com.kattappa.assistant.domain.speech.VoiceOption
 import com.kattappa.assistant.core.data.AssistantSettings
 import com.kattappa.assistant.core.data.InMemorySettingsRepository
+import com.kattappa.assistant.core.data.featureGate
 import com.kattappa.assistant.integration.system.SystemStatus
 import com.kattappa.assistant.updater.SemVer
 import com.kattappa.assistant.updater.UpdateConfig
@@ -51,7 +52,10 @@ class SettingsViewModelTest {
     private var developer = DeveloperTools(enabled = false)
 
     private fun viewModel() =
-        SettingsViewModel(settings, { status }, { it in installed }, updates, config, stt, tts, developer)
+        SettingsViewModel(
+            settings, { status }, { it in installed }, updates, config, stt, tts, developer,
+            settings.featureGate { true }, { emptyList() }, { null },
+        )
 
     @Test fun initialState_reflectsRepositoryAndSystem() = runTest(dispatcher) {
         settings = InMemorySettingsRepository(AssistantSettings(language = AppLanguage.HINDI, messagingApp = MessagingApp.SMS))
