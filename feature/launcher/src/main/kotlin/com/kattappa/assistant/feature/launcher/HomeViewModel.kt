@@ -40,6 +40,7 @@ class HomeViewModel @Inject constructor(
     engine: AssistantEngine,
     executor: ActionExecutor,
     private val capabilities: Capabilities,
+    private val updates: UpdateCheckRunner,
     private val startup: StartupInitializer,
 ) : ViewModel() {
 
@@ -79,17 +80,23 @@ class HomeViewModel @Inject constructor(
         }
         viewModelScope.launch {
             conversation.actions.collect { action ->
-                if (action == AssistantAction.OpenSettings) eventChannel.send(HomeEvent.OpenSettings)
+                when (action) {
+                    AssistantAction.OpenSettings -> eventChannel.send(HomeEvent.OpenSettings)
+                    is AssistantAction.SetLanguage -> settings.setLanguage(action.language)
+                    AssistantAction.CheckUpdates -> launch { updates.checkNow() }
+                    else -> Unit
+                }
             }
         }
     }
 
     fun onResume() {
+        conversation.onEnteredScreen()
         status.value = statusReader.read()
     }
 
-    /** KATTAPPA left the screen: stop listening and speaking, release the microphone. */
-    fun onPause() = conversation.cancel()
+    /** KATTAPPA left the screen: release the microphone; an action's spoken outcome may finish. */
+    fun onPause() = conversation.onLeftScreen()
 
     fun onCoreTap() = conversation.onCoreTap()
 

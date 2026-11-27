@@ -2,16 +2,27 @@ package com.kattappa.assistant.di
 
 import com.kattappa.assistant.BuildConfig
 import com.kattappa.assistant.core.common.DeveloperTools
-import com.kattappa.assistant.domain.ActionExecutor
-import com.kattappa.assistant.domain.ActionResult
+import com.kattappa.assistant.core.data.SettingsRepository
 import com.kattappa.assistant.domain.AssistantEngine
-import com.kattappa.assistant.domain.EchoAssistantEngine
+import com.kattappa.assistant.domain.command.AliasStore
+import com.kattappa.assistant.domain.command.AppCatalog
+import com.kattappa.assistant.domain.command.AppResolver
+import com.kattappa.assistant.domain.command.ContactDirectory
+import com.kattappa.assistant.domain.command.ContactResolver
+import com.kattappa.assistant.domain.engine.AssistantSettingsView
+import com.kattappa.assistant.domain.engine.RuleAssistantEngine
+import com.kattappa.assistant.domain.text.NameMatcher
+import com.kattappa.assistant.domain.text.Transliterator
 import com.kattappa.assistant.feature.launcher.Capabilities
+import com.kattappa.assistant.feature.launcher.UpdateCheckRunner
 import com.kattappa.assistant.updater.UpdateConfig
+import com.kattappa.assistant.updater.UpdateController
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
+import kotlinx.coroutines.flow.first
+import java.time.LocalDateTime
 import javax.inject.Singleton
 
 @Module
@@ -28,15 +39,33 @@ object AppModule {
         pinnedCertSha256 = BuildConfig.UPDATE_CERT_SHA256.ifBlank { null },
     )
 
-    /** Phase 1: a labelled stub. Phase 3 binds the real rule-based engine here. */
+    /** The rule-based assistant: understands EN/HI/GU commands, asks when unsure, never guesses a call. */
     @Provides
     @Singleton
-    fun assistantEngine(): AssistantEngine = EchoAssistantEngine()
+    fun assistantEngine(
+        catalog: AppCatalog,
+        directory: ContactDirectory,
+        aliases: AliasStore,
+        transliterator: Transliterator,
+        settings: SettingsRepository,
+    ): AssistantEngine {
+        val matcher = NameMatcher(transliterator)
+        return RuleAssistantEngine(
+            apps = AppResolver(catalog, aliases, matcher),
+            contacts = ContactResolver(directory, aliases, matcher),
+            aliases = aliases,
+            matcher = matcher,
+            settings = {
+                val s = settings.settings.first()
+                AssistantSettingsView(s.language, s.messagingApp, s.directCall)
+            },
+            clock = System::currentTimeMillis,
+            today = { LocalDateTime.now() },
+        )
+    }
 
-    // Placeholder until the Android executor lands: reports honestly that nothing was done.
     @Provides
-    @Singleton
-    fun actionExecutor(): ActionExecutor = ActionExecutor { ActionResult.Unavailable }
+    fun updateCheckRunner(updates: UpdateController): UpdateCheckRunner = UpdateCheckRunner { updates.checkNow() }
 
     /** Phase 2: tap-to-speak works; the wake word (phase 5) and power button (phase 4) don't yet. */
     @Provides

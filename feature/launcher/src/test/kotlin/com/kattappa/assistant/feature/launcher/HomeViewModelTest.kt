@@ -10,7 +10,12 @@ import com.kattappa.assistant.core.designsystem.motion.CoreState
 import com.kattappa.assistant.core.testing.FakeActionExecutor
 import com.kattappa.assistant.core.testing.FakeSpeechToTextEngine
 import com.kattappa.assistant.core.testing.FakeTextToSpeechEngine
+import com.kattappa.assistant.domain.AssistantAction
+import com.kattappa.assistant.domain.AssistantEngine
 import com.kattappa.assistant.domain.EchoAssistantEngine
+import com.kattappa.assistant.domain.EngineReply
+import com.kattappa.assistant.core.common.AppLanguage
+import com.kattappa.assistant.core.testing.FakeAssistantEngine
 import com.kattappa.assistant.domain.Phrases
 import com.kattappa.assistant.domain.conversation.ConversationPrompt
 import com.kattappa.assistant.domain.speech.SpeechAvailability
@@ -18,6 +23,7 @@ import com.kattappa.assistant.domain.speech.SttEvent
 import com.kattappa.assistant.integration.system.SystemStatus
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
@@ -34,13 +40,16 @@ class HomeViewModelTest {
     private var settings = InMemorySettingsRepository()
     private val stt = FakeSpeechToTextEngine()
     private val tts = FakeTextToSpeechEngine()
+    private var engine: AssistantEngine = EchoAssistantEngine()
+    private val executor = FakeActionExecutor()
+    private var updateChecks = 0
     private val voice = Capabilities(voiceInput = true, wakeWord = false, powerButton = false)
 
     @Before fun setUp() = Dispatchers.setMain(dispatcher)
     @After fun tearDown() = Dispatchers.resetMain()
 
     private fun viewModel(startup: StartupInitializer = StartupInitializer(settings) { status }) =
-        HomeViewModel(settings, { status }, stt, tts, EchoAssistantEngine(), FakeActionExecutor(), voice, startup)
+        HomeViewModel(settings, { status }, stt, tts, engine, executor, voice, { updateChecks++ }, startup)
 
     @Test fun headlineAndHint_advertiseTapToSpeak() = runTest(dispatcher) {
         val vm = viewModel()
@@ -225,5 +234,82 @@ class HomeViewModelTest {
         assertThat(first.splashStep.value).isNull()
         assertThat(startup.alreadyDone).isTrue()
         assertThat(viewModel(startup).splashStep.value).isNull()
+    }
+
+    // ---- actions and prompts for commands
+
+    private fun scripted(vararg replies: EngineReply?) = FakeAssistantEngine().also { it.replies.addAll(replies) }
+
+    @Test fun setLanguageAction_persistsTheLanguage() = runTest(dispatcher) {
+        engine = scripted(EngineReply("", AssistantAction.SetLanguage(AppLanguage.HINDI)))
+        val vm = viewModel()
+        vm.onTypedSubmit("speak hindi")
+        advanceUntilIdle()
+        assertThat(settings.settings.first().language).isEqualTo(AppLanguage.HINDI)
+    }
+
+    @Test fun checkUpdatesAction_startsTheUpdateCheck_notTheExecutor() = runTest(dispatcher) {
+        engine = scripted(EngineReply("", AssistantAction.CheckUpdates))
+        val vm = viewModel()
+        vm.onTypedSubmit("check for updates")
+        advanceUntilIdle()
+        assertThat(updateChecks).isEqualTo(1)
+        assertThat(executor.executed).isEmpty()
+    }
+
+    @Test fun phoneAction_isExecuted_andItsOutcomeSpoken() = runTest(dispatcher) {
+        val open = AssistantAction.Flashlight(on = true)
+        engine = FakeAssistantEngine { _, _, _ -> EngineReply("Flashlight on.") }.also { it.replies += EngineReply("", open) }
+        val vm = viewModel()
+        vm.onTypedSubmit("torch on")
+        advanceUntilIdle()
+        assertThat(executor.executed).containsExactly(open)
+        assertThat(tts.spoken.single().text).isEqualTo("Flashlight on.")
+    }
+
+    @Test fun contactsPrompt_requestsPermission_thenListensForTheRepeat() = runTest(dispatcher) {
+        engine = scripted(EngineReply("I need contacts.", prompt = ConversationPrompt.ContactsPermission))
+        val vm = viewModel()
+        vm.onTypedSubmit("call papa")
+        advanceUntilIdle()
+        assertThat(vm.state.value.prompt).isEqualTo(ConversationPrompt.ContactsPermission)
+        vm.events.test {
+            vm.onPromptAction()
+            assertThat(awaitItem()).isEqualTo(HomeEvent.RequestContactsPermission)
+        }
+        vm.onContactsPermissionResult(granted = true)
+        advanceUntilIdle()
+        assertThat(vm.state.value.prompt).isNull()
+        assertThat(stt.listenCalls).hasSize(1)
+    }
+
+    @Test fun contactsDenied_justDismisses() = runTest(dispatcher) {
+        engine = scripted(EngineReply("I need contacts.", prompt = ConversationPrompt.ContactsPermission))
+        val vm = viewModel()
+        vm.onTypedSubmit("call papa")
+        advanceUntilIdle()
+        vm.onContactsPermissionResult(granted = false)
+        advanceUntilIdle()
+        assertThat(vm.state.value.prompt).isNull()
+        assertThat(stt.listenCalls).isEmpty()
+    }
+
+    @Test fun callPrompt_requestsPermission_thenListensForTheYes() = runTest(dispatcher) {
+        engine = scripted(EngineReply("Calling needs permission.", prompt = ConversationPrompt.CallPermission))
+        val vm = viewModel()
+        vm.onTypedSubmit("yes")
+        advanceUntilIdle()
+        vm.events.test {
+            vm.onPromptAction()
+            assertThat(awaitItem()).isEqualTo(HomeEvent.RequestCallPermission)
+        }
+        vm.onCallPermissionResult(granted = true)
+        advanceUntilIdle()
+        assertThat(stt.listenCalls).hasSize(1)
+    }
+
+    @Test fun newPrompts_haveButtonLabels() {
+        assertThat(promptActionLabel(ConversationPrompt.ContactsPermission)).isEqualTo("Allow contacts")
+        assertThat(promptActionLabel(ConversationPrompt.CallPermission)).isEqualTo("Allow calling")
     }
 }

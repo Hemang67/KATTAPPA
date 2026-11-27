@@ -76,6 +76,12 @@ class ConversationController(
 
     private var turn: Job? = null
 
+    /** False while another app (perhaps one KATTAPPA just opened) has the screen: the microphone must stay closed. */
+    @Volatile private var onScreen = true
+
+    /** True while the outcome of an executed action is being said; that sentence is allowed to finish in the background. */
+    @Volatile private var finishingAction = false
+
     fun onCoreTap() {
         when (mutable.value.phase) {
             ConversationPhase.Idle -> startTurn { chained { listen() } }
@@ -111,6 +117,21 @@ class ConversationController(
 
     fun dismissPrompt() = mutable.update { it.copy(prompt = null) }
 
+    /**
+     * KATTAPPA lost the screen. Listening stops at once and so does an ordinary reply, but the outcome of
+     * an action ("Opening WhatsApp") is finished, because the action itself is what moved us to the
+     * background. Nothing is listened for until [onEnteredScreen].
+     */
+    fun onLeftScreen() {
+        onScreen = false
+        val phase = mutable.value.phase
+        if (phase == ConversationPhase.Listening || (phase == ConversationPhase.Speaking && !finishingAction)) cancel()
+    }
+
+    fun onEnteredScreen() {
+        onScreen = true
+    }
+
     private fun startTurn(block: suspend () -> Unit) {
         val previous = turn
         turn = scope.launch {
@@ -127,7 +148,7 @@ class ConversationController(
     private suspend fun chained(first: suspend () -> Boolean) {
         var again = first()
         var chain = 1
-        while (again && chain < MAX_CHAIN) {
+        while (again && onScreen && chain < MAX_CHAIN) {
             chain++
             again = listen()
         }
@@ -193,6 +214,7 @@ class ConversationController(
      * was asked and its answer should be listened for.
      */
     private suspend fun respond(alternatives: List<String>, language: AppLanguage, p: VoicePrefs): Boolean {
+        finishingAction = false
         val reply = engine.handle(Utterance(alternatives, language))
         if (reply == null) {
             toIdle()
@@ -204,6 +226,7 @@ class ConversationController(
         var spokenIn = language
         val action = reply.action
         if (action != AssistantAction.None) {
+            finishingAction = true
             val result = if (action.handledByApp()) {
                 actionChannel.send(action)
                 ActionResult.Done
@@ -235,7 +258,7 @@ class ConversationController(
         prompt: ConversationPrompt? = null,
         listenAgain: Boolean = false,
     ): Boolean {
-        if (text.isBlank()) {
+        if (text.isBlank() || (!onScreen && !finishingAction)) {
             mutable.update { it.copy(phase = ConversationPhase.Idle, level = 0f, prompt = prompt ?: it.prompt) }
             return false
         }
@@ -248,7 +271,8 @@ class ConversationController(
                 prompt = if (result == SpeakResult.NoVoice) ConversationPrompt.VoiceMissing(language) else it.prompt,
             )
         }
-        return listenAgain && prompt == null && result == SpeakResult.Done
+        finishingAction = false
+        return listenAgain && prompt == null && onScreen && result == SpeakResult.Done
     }
 
     /** Shows [text] without speaking (the problem may be the microphone or the voice itself). */

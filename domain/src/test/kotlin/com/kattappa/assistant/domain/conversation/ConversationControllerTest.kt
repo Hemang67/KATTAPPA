@@ -410,4 +410,64 @@ class ConversationControllerTest {
         assertThat(tts.spoken).isEmpty()
         assertThat(c.state.value.phase).isEqualTo(ConversationPhase.Idle)
     }
+
+    // ---- leaving the screen (opening another app puts KATTAPPA in the background)
+
+    @Test fun leavingWhileListening_releasesTheMicrophone() = runTest {
+        val c = controller()
+        c.onCoreTap()
+        runCurrent()
+        c.onLeftScreen()
+        runCurrent()
+        assertThat(stt.activeCollectors).isEqualTo(0)
+        assertThat(c.state.value.phase).isEqualTo(ConversationPhase.Idle)
+    }
+
+    @Test fun leavingWhileSpeakingAnOrdinaryReply_stopsIt() = runTest {
+        tts.hang = true
+        val c = controller()
+        c.onTyped("hello")
+        runCurrent()
+        assertThat(c.state.value.phase).isEqualTo(ConversationPhase.Speaking)
+        c.onLeftScreen()
+        runCurrent()
+        assertThat(tts.stopCalls).isAtLeast(1)
+        assertThat(c.state.value.phase).isEqualTo(ConversationPhase.Idle)
+    }
+
+    @Test fun leavingWhileSpeakingAnActionsOutcome_letsItFinish() = runTest {
+        tts.hang = true
+        val engine = scripted(EngineReply("", open)) { _, _, _ -> EngineReply("Opening WhatsApp.") }
+        val c = controller(engine)
+        c.onTyped("open whatsapp")
+        runCurrent()
+        assertThat(c.state.value.phase).isEqualTo(ConversationPhase.Speaking)
+        c.onLeftScreen() // the opened app just took the screen
+        runCurrent()
+        assertThat(tts.stopCalls).isEqualTo(0)
+        assertThat(c.state.value.phase).isEqualTo(ConversationPhase.Speaking)
+    }
+
+    @Test fun anActionsOutcome_isStillSpokenWhenTheScreenWasLeftDuringIt_butNeverListensAgain() = runTest {
+        lateinit var c: ConversationController
+        val engine = scripted(EngineReply("", open)) { _, _, _ ->
+            c.onLeftScreen() // the executor's launch backgrounded KATTAPPA before the outcome was built
+            EngineReply("Opening WhatsApp. Anything else?", listenAgain = true)
+        }
+        c = controller(engine)
+        c.onTyped("open whatsapp")
+        runCurrent()
+        assertThat(tts.spoken.single().text).isEqualTo("Opening WhatsApp. Anything else?")
+        assertThat(stt.listenCalls).isEmpty()
+    }
+
+    @Test fun backOnScreen_questionsListenAgain() = runTest {
+        val c = controller(scripted(EngineReply("Which one?", listenAgain = true), EngineReply("OK.")))
+        c.onLeftScreen()
+        c.onEnteredScreen()
+        stt.script += listOf(final("first"))
+        c.onTyped("x")
+        runCurrent()
+        assertThat(stt.listenCalls).hasSize(1)
+    }
 }

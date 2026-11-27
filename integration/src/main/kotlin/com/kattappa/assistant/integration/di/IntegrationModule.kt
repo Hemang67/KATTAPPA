@@ -1,10 +1,18 @@
 package com.kattappa.assistant.integration.di
 
 import android.content.Context
+import com.kattappa.assistant.domain.ActionExecutor
+import com.kattappa.assistant.domain.command.AppCatalog
+import com.kattappa.assistant.domain.command.ContactDirectory
+import com.kattappa.assistant.domain.text.Transliterator
+import com.kattappa.assistant.integration.actions.AndroidActionExecutor
+import com.kattappa.assistant.integration.apps.LauncherAppCatalog
+import com.kattappa.assistant.integration.contacts.AndroidContactDirectory
 import com.kattappa.assistant.integration.system.AndroidPackageChecker
 import com.kattappa.assistant.integration.system.AndroidSystemStatusReader
 import com.kattappa.assistant.integration.system.PackageChecker
 import com.kattappa.assistant.integration.system.SystemStatusReader
+import com.kattappa.assistant.integration.text.IcuTransliterator
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -22,4 +30,21 @@ object IntegrationModule {
     @Provides
     @Singleton
     fun packageChecker(@ApplicationContext context: Context): PackageChecker = AndroidPackageChecker(context)
+
+    @Provides
+    @Singleton
+    fun transliterator(): Transliterator = IcuTransliterator()
+
+    @Provides
+    @Singleton
+    fun appCatalog(@ApplicationContext context: Context): AppCatalog = LauncherAppCatalog(context)
+
+    @Provides
+    @Singleton
+    fun contactDirectory(@ApplicationContext context: Context): ContactDirectory = AndroidContactDirectory(context)
+
+    @Provides
+    @Singleton
+    fun actionExecutor(@ApplicationContext context: Context, packages: PackageChecker): ActionExecutor =
+        AndroidActionExecutor(context, packages)
 }
