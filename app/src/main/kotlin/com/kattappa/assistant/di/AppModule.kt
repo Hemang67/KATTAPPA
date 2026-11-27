@@ -15,6 +15,8 @@ import android.content.Context
 import com.kattappa.assistant.briefing.BriefingNotice
 import com.kattappa.assistant.briefing.BriefingNotifier
 import com.kattappa.assistant.briefing.BriefingScheduler
+import com.kattappa.assistant.briefing.BriefingSync
+import com.kattappa.assistant.domain.feature.FeatureResync
 import com.kattappa.assistant.briefing.WorkManagerBriefingWork
 import com.kattappa.assistant.domain.feature.AssistantFeature
 import com.kattappa.assistant.domain.feature.BriefingSource
@@ -130,6 +132,14 @@ object AppModule {
     @Singleton
     fun briefingScheduler(@ApplicationContext context: Context, time: TimeSource): BriefingScheduler =
         BriefingScheduler(WorkManagerBriefingWork(context), time)
+
+    @Provides
+    @Singleton
+    fun briefingSync(gate: FeatureGate, settings: SettingsRepository, scheduler: BriefingScheduler): BriefingSync =
+        BriefingSync(gate, settings, scheduler)
+
+    @Provides
+    fun featureResync(sync: BriefingSync): FeatureResync = FeatureResync { sync.sync(replace = false) }
 
     @Provides
     @Singleton

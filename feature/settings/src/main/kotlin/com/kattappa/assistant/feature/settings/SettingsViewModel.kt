@@ -13,6 +13,7 @@ import com.kattappa.assistant.domain.Phrases
 import com.kattappa.assistant.domain.feature.AssistantFeature
 import com.kattappa.assistant.domain.feature.BriefingSource
 import com.kattappa.assistant.domain.feature.FeatureGate
+import com.kattappa.assistant.domain.feature.FeatureResync
 import com.kattappa.assistant.domain.feature.FeatureState
 import com.kattappa.assistant.domain.speech.SpeechAvailability
 import com.kattappa.assistant.domain.speech.SpeechToTextEngine
@@ -58,6 +59,7 @@ class SettingsViewModel @Inject constructor(
     private val gate: FeatureGate,
     private val places: PlaceSearch,
     private val location: DeviceLocation,
+    private val resync: FeatureResync,
 ) : ViewModel() {
 
     private val system = MutableStateFlow(statusReader.read())
@@ -106,6 +108,7 @@ class SettingsViewModel @Inject constructor(
         system.value = statusReader.read()
         refresh.value++
         settlePendingFeature()
+        viewModelScope.launch { resync.resync() }
         installed.value = availableMessagingApps(packages::isInstalled)
         refreshSpeech()
     }

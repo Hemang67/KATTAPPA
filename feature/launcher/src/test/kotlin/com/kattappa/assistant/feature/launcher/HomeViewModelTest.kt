@@ -43,6 +43,7 @@ class HomeViewModelTest {
     private var engine: AssistantEngine = EchoAssistantEngine()
     private val executor = FakeActionExecutor()
     private var updateChecks = 0
+    private var resyncs = 0
     private val features = com.kattappa.assistant.core.testing.fakeFeatures()
     private val guard = com.kattappa.assistant.core.testing.FakeSpeakGuard()
     private val launchRequests = HomeLaunchRequests()
@@ -53,7 +54,7 @@ class HomeViewModelTest {
     @After fun tearDown() = Dispatchers.resetMain()
 
     private fun viewModel(startup: StartupInitializer = StartupInitializer(settings) { status }) =
-        HomeViewModel(settings, { status }, stt, tts, engine, executor, voice, { updateChecks++ }, features.services, guard, { now }, launchRequests, startup)
+        HomeViewModel(settings, { status }, stt, tts, engine, executor, voice, { updateChecks++ }, features.services, guard, { now }, launchRequests, { resyncs++ }, startup)
 
     @Test fun headlineAndHint_advertiseTapToSpeak() = runTest(dispatcher) {
         val vm = viewModel()
@@ -472,5 +473,14 @@ class HomeViewModelTest {
         advanceUntilIdle()
         assertThat(stt.listenCalls).isEmpty()
         assertThat(vm.state.value.coreState).isEqualTo(CoreState.Idle)
+    }
+
+    @Test fun everyResume_resyncsTheFeatures() = runTest(dispatcher) {
+        val vm = viewModel()
+        advanceUntilIdle()
+        val before = resyncs
+        vm.onResume()
+        advanceUntilIdle()
+        assertThat(resyncs).isEqualTo(before + 1)
     }
 }

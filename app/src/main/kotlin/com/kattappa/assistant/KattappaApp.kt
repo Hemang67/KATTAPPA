@@ -3,10 +3,9 @@ package com.kattappa.assistant
 import android.app.Application
 import androidx.hilt.work.HiltWorkerFactory
 import androidx.work.Configuration
-import com.kattappa.assistant.briefing.BriefingScheduler
+import com.kattappa.assistant.briefing.BriefingSync
 import com.kattappa.assistant.core.data.SettingsRepository
-import com.kattappa.assistant.domain.feature.AssistantFeature
-import com.kattappa.assistant.domain.feature.FeatureGate
+import com.kattappa.assistant.integration.notifications.NotificationListenerControl
 import com.kattappa.assistant.integration.notifications.NotificationRecorder
 import com.kattappa.assistant.updater.UpdateConfig
 import com.kattappa.assistant.updater.cancelDailyUpdateCheck
@@ -17,6 +16,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.withIndex
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -27,8 +27,7 @@ class KattappaApp : Application(), Configuration.Provider {
     @Inject lateinit var settings: SettingsRepository
     @Inject lateinit var updateConfig: UpdateConfig
     @Inject lateinit var notificationRecorder: NotificationRecorder
-    @Inject lateinit var briefingScheduler: BriefingScheduler
-    @Inject lateinit var featureGate: FeatureGate
+    @Inject lateinit var briefingSync: BriefingSync
 
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
@@ -39,13 +38,17 @@ class KattappaApp : Application(), Configuration.Provider {
         super.onCreate()
         // The morning briefing job exists only while its switch is on and its permission is still granted.
         appScope.launch {
-            settings.settings.map { it.briefingOn to it.briefingMinutes }.distinctUntilChanged().collect { (on, minutes) ->
-                if (on && featureGate.isEnabled(AssistantFeature.Briefing)) briefingScheduler.schedule(minutes) else briefingScheduler.cancel()
+            settings.settings.map { it.briefingOn to it.briefingMinutes }.distinctUntilChanged().withIndex().collect { (index, _) ->
+                // The first emission is just app start-up: keep any job that is already pending.
+                briefingSync.sync(replace = index > 0)
             }
         }
         // Notification text is forgotten the moment the owner switches notification reading off.
         appScope.launch {
-            settings.settings.map { it.notificationsOn }.distinctUntilChanged().collect { notificationRecorder.syncWithGate() }
+            settings.settings.map { it.notificationsOn }.distinctUntilChanged().collect {
+                // Switched on with access already granted: ask Android to connect the listener so it reads the shade.
+                if (notificationRecorder.syncWithGate()) NotificationListenerControl.rebind(this@KattappaApp)
+            }
         }
         // The daily update check follows the "Check every day" setting; no source configured → nothing scheduled.
         appScope.launch {

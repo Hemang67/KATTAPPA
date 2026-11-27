@@ -13,6 +13,11 @@ fun nextBriefingTime(now: ZonedDateTime, minutesOfDay: Int): ZonedDateTime {
     return if (today.isAfter(now)) today else on(now.toLocalDate().plusDays(1))
 }
 
+/** Reconciles background work (the briefing job) with what is really enabled right now. */
+fun interface FeatureResync {
+    suspend fun resync()
+}
+
 /** The current moment in the phone's own time zone; injected so time-dependent code can be tested. */
 fun interface TimeSource {
     fun now(): ZonedDateTime

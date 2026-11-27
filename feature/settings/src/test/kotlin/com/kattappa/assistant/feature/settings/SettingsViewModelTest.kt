@@ -54,7 +54,7 @@ class SettingsViewModelTest {
     private fun viewModel() =
         SettingsViewModel(
             settings, { status }, { it in installed }, updates, config, stt, tts, developer,
-            settings.featureGate { true }, { emptyList() }, { null },
+            settings.featureGate { true }, { emptyList() }, { null }, { },
         )
 
     @Test fun initialState_reflectsRepositoryAndSystem() = runTest(dispatcher) {

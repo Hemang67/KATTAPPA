@@ -5,6 +5,8 @@ import android.app.NotificationManager
 import com.kattappa.assistant.domain.feature.AssistantFeature
 import com.kattappa.assistant.domain.feature.FeatureGate
 import com.kattappa.assistant.domain.feature.NotificationItem
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 /** What the recorder needs to know about one notification, as plain values. */
 data class NotificationSnapshot(
@@ -30,26 +32,54 @@ class NotificationRecorder(
     private val gate: FeatureGate,
     private val ownPackage: String,
 ) {
-    suspend fun onPosted(s: NotificationSnapshot) {
+    /**
+     * Every change to the store happens under this lock together with the gate check it depends on, so a switch-off
+     * (which clears) can never interleave with an add that already passed the gate and leave something behind.
+     */
+    private val lock = Mutex()
+
+    suspend fun onPosted(s: NotificationSnapshot) = onPostedLazy { s }
+
+    /** The snapshot is built only after the gate says yes, so while the feature is off no text is even read. */
+    suspend fun onPostedLazy(build: () -> NotificationSnapshot) = lock.withLock {
         if (!gate.isEnabled(AssistantFeature.Notifications)) {
             store.clear()
-            return
+            return@withLock
         }
+        remember(build())
+    }
+
+    /**
+     * Reads what is already in the notification shade (when the listener connects), so "no new notifications" is
+     * never said while messages are waiting. Returns whether the feature is enabled; if not, nothing is read.
+     */
+    suspend fun seed(active: () -> List<NotificationSnapshot>): Boolean = lock.withLock {
+        if (!gate.isEnabled(AssistantFeature.Notifications)) {
+            store.clear()
+            return@withLock false
+        }
+        active().forEach(::remember)
+        true
+    }
+
+    suspend fun onRemoved(key: String) = lock.withLock { store.remove(key) }
+
+    /** Forgets everything when the feature is no longer enabled (switched off, or access taken away). Returns whether it is enabled. */
+    suspend fun syncWithGate(): Boolean = lock.withLock {
+        val enabled = gate.isEnabled(AssistantFeature.Notifications)
+        if (!enabled) store.clear()
+        enabled
+    }
+
+    suspend fun clear() = lock.withLock { store.clear() }
+
+    private fun remember(s: NotificationSnapshot) {
         if (!worthRemembering(s)) return
         store.add(
             s.key,
             NotificationItem(appLabel = s.appLabel, sender = s.sender ?: s.title, text = s.text!!.trim(), postedAtMillis = s.postedAtMillis),
         )
     }
-
-    fun onRemoved(key: String) = store.remove(key)
-
-    /** Forgets everything when the feature is no longer enabled (switched off, or access taken away). */
-    suspend fun syncWithGate() {
-        if (!gate.isEnabled(AssistantFeature.Notifications)) store.clear()
-    }
-
-    fun clear() = store.clear()
 
     private fun worthRemembering(s: NotificationSnapshot): Boolean =
         s.packageName != ownPackage && !s.packageName.startsWith("$ownPackage.") &&

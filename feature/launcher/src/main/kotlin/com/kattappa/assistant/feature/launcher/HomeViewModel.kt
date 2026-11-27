@@ -14,6 +14,7 @@ import com.kattappa.assistant.domain.conversation.ConversationState
 import com.kattappa.assistant.domain.conversation.VoicePrefs
 import com.kattappa.assistant.domain.feature.AssistantFeature
 import com.kattappa.assistant.domain.feature.BriefingBuilder
+import com.kattappa.assistant.domain.feature.FeatureResync
 import com.kattappa.assistant.domain.feature.FeatureServices
 import com.kattappa.assistant.domain.feature.SpeakGuard
 import com.kattappa.assistant.domain.feature.TimeSource
@@ -53,6 +54,7 @@ class HomeViewModel @Inject constructor(
     private val speakGuard: SpeakGuard,
     private val time: TimeSource,
     private val launchRequests: HomeLaunchRequests,
+    private val resync: FeatureResync,
     private val startup: StartupInitializer,
 ) : ViewModel() {
 
@@ -113,7 +115,10 @@ class HomeViewModel @Inject constructor(
     fun onResume() {
         conversation.onEnteredScreen()
         status.value = statusReader.read()
-        viewModelScope.launch { autoPresentBriefing() }
+        viewModelScope.launch {
+            resync.resync()
+            autoPresentBriefing()
+        }
     }
 
     /**

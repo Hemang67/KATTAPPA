@@ -5,6 +5,9 @@ import android.app.NotificationManager
 import com.google.common.truth.Truth.assertThat
 import com.kattappa.assistant.domain.feature.AssistantFeature
 import com.kattappa.assistant.domain.feature.FeatureGate
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
 
@@ -103,6 +106,77 @@ class NotificationRecorderTest {
         recorder.onPosted(snap())
         on = emptySet()
         recorder.onPosted(snap(key = "k2"))
+        assertThat(store.recent()).isEmpty()
+    }
+
+    // ---- nothing is even looked at while the feature is off
+
+    @Test fun postedWhileOff_neverBuildsTheSnapshot() = runTest {
+        on = emptySet()
+        var built = 0
+        recorder.onPostedLazy { built++; snap() }
+        assertThat(built).isEqualTo(0)
+        assertThat(store.recent()).isEmpty()
+    }
+
+    @Test fun postedWhileOn_buildsAndStores() = runTest {
+        recorder.onPostedLazy { snap() }
+        assertThat(store.recent()).hasSize(1)
+    }
+
+    // ---- the shade is read when the listener connects, so "no notifications" is never a guess
+
+    @Test fun seed_storesWhatIsAlreadyInTheShade_applyingTheSameFilters() = runTest {
+        val enabled = recorder.seed {
+            listOf(
+                snap(key = "a", text = "one"),
+                snap(key = "b", text = "two", flags = Notification.FLAG_ONGOING_EVENT),
+                snap(key = "c", text = "three", importance = NotificationManager.IMPORTANCE_LOW),
+                snap(key = "d", text = "four", groupSummary = true),
+            )
+        }
+        assertThat(enabled).isTrue()
+        assertThat(store.recent().map { it.text }).containsExactly("one")
+    }
+
+    @Test fun seed_whileOff_readsNothing_andSaysSo() = runTest {
+        on = emptySet()
+        var read = 0
+        val enabled = recorder.seed { read++; listOf(snap()) }
+        assertThat(enabled).isFalse()
+        assertThat(read).isEqualTo(0)
+        assertThat(store.recent()).isEmpty()
+    }
+
+    @Test fun syncWithGate_reportsWhetherTheFeatureIsEnabled() = runTest {
+        assertThat(recorder.syncWithGate()).isTrue()
+        on = emptySet()
+        assertThat(recorder.syncWithGate()).isFalse()
+    }
+
+    // ---- a switch-off racing an add in flight must not leave anything behind
+
+    @Test fun anAddInFlight_cannotSurviveASwitchOff() = runTest {
+        val gateRead = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        val slowGate = FeatureGate(
+            switchedOn = {
+                val value = on // read "on", then wait: the owner switches off in the meantime
+                gateRead.complete(Unit)
+                release.await()
+                value
+            },
+            requirementMet = { it in met },
+        )
+        val racing = NotificationRecorder(store, slowGate, ownPackage = "com.kattappa.assistant")
+        val add = launch { racing.onPosted(snap()) }
+        gateRead.await()
+        on = emptySet()
+        val sync = launch { racing.syncWithGate() }
+        release.complete(Unit)
+        advanceUntilIdle()
+        add.join()
+        sync.join()
         assertThat(store.recent()).isEmpty()
     }
 }

@@ -30,7 +30,7 @@ class BriefingWorker @AssistedInject constructor(
         if (!gate.isEnabled(AssistantFeature.Briefing)) return Result.success()
         val s = settings.settings.first()
         notice.postReady(s.language)
-        scheduler.schedule(s.briefingMinutes)
+        scheduler.schedule(s.briefingMinutes, SchedulePolicy.Append)
         return Result.success()
     }
 }

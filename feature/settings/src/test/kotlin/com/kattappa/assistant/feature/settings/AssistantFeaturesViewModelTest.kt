@@ -40,6 +40,7 @@ class AssistantFeaturesViewModelTest {
     private val status = SystemStatus(isDefaultHome = true, microphoneGranted = true, notificationsGranted = true, canInstallPackages = true)
     private val places = FakePlaces()
     private val location = FakeLocation()
+    private var resyncs = 0
 
     @Before fun setUp() = Dispatchers.setMain(dispatcher)
     @After fun tearDown() = Dispatchers.resetMain()
@@ -68,7 +69,7 @@ class AssistantFeaturesViewModelTest {
     private fun viewModel() = SettingsViewModel(
         settings, { status }, { false }, NoUpdates(), UpdateConfig("", "https://api.github.com", "0.4.0", 400, null),
         FakeSpeechToTextEngine(), FakeTextToSpeechEngine(), DeveloperTools(enabled = false),
-        settings.featureGate { it in met }, places, location,
+        settings.featureGate { it in met }, places, location, { resyncs++ },
     )
 
     private fun SettingsViewModel.row(f: AssistantFeature) = state.value.features.single { it.feature == f }
@@ -346,6 +347,14 @@ class AssistantFeaturesViewModelTest {
         val vm = viewModel()
         assertThat(vm.row(AssistantFeature.PowerButton).state.enabled).isTrue()
         assertThat(settings.settings.first().powerButtonOn).isTrue()
+    }
+
+    @Test fun everyResume_resyncsTheBackgroundWork() = runTest(dispatcher) {
+        val vm = viewModel()
+        val before = resyncs
+        vm.onResume()
+        advanceUntilIdle()
+        assertThat(resyncs).isEqualTo(before + 1)
     }
 
     @Test fun anUnrelatedSettingChange_doesNotTurnAnythingOn() = runTest(dispatcher) {

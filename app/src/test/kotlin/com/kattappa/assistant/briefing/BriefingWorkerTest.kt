@@ -28,8 +28,10 @@ import java.time.ZonedDateTime
 
 private class FakeWork : BriefingWork {
     val delays = mutableListOf<Long>()
-    override fun enqueue(delayMillis: Long) {
+    val policies = mutableListOf<SchedulePolicy>()
+    override fun enqueue(delayMillis: Long, policy: SchedulePolicy) {
         delays += delayMillis
+        policies += policy
     }
     override fun cancel() = Unit
 }
@@ -81,6 +83,7 @@ class BriefingWorkerTest {
         worker().doWork()
         assertThat(notice.posted).containsExactly(AppLanguage.HINDI)
         assertThat(work.delays).containsExactly(24 * 60 * 60_000L)
+        assertThat(work.policies).containsExactly(SchedulePolicy.Append) // replacing would cancel the very job that is running
     }
 }
 
