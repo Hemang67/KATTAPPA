@@ -1,7 +1,10 @@
 package com.kattappa.assistant.feature.settings
 
+import android.Manifest
 import android.content.Intent
 import android.speech.tts.TextToSpeech
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -58,6 +61,7 @@ fun SettingsRoute(
     onBack: () -> Unit,
     onOpenLicenses: () -> Unit,
     onOpenPhraseTest: () -> Unit = {},
+    onOpenNames: () -> Unit = {},
     viewModel: SettingsViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -67,6 +71,17 @@ fun SettingsRoute(
         viewModel.onResume()
         onPauseOrDispose { }
     }
+    val contactsPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+        viewModel.onContactsPermissionResult()
+    }
+    val callPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission(), viewModel::onCallPermissionResult)
+    val contactActions = ContactActions(
+        onAllowContacts = { contactsPermission.launch(Manifest.permission.READ_CONTACTS) },
+        onDirectCall = { on ->
+            if (on && !state.callPhoneGranted) callPermission.launch(Manifest.permission.CALL_PHONE) else viewModel.setDirectCall(on)
+        },
+        onOpenNames = onOpenNames,
+    )
     val voiceActions = VoiceActions(
         onSelectVoice = viewModel::selectVoice,
         onDepth = viewModel::setDepth,
@@ -82,6 +97,7 @@ fun SettingsRoute(
     )
     SettingsScreen(
         voiceActions = voiceActions,
+        contactActions = contactActions,
         state = state,
         onBack = onBack,
         onLanguage = viewModel::setLanguage,
@@ -108,6 +124,7 @@ fun SettingsScreen(
     onAllowInstalls: () -> Unit,
     onOpenLicenses: () -> Unit,
     voiceActions: VoiceActions = VoiceActions(),
+    contactActions: ContactActions = ContactActions(),
 ) {
     HudBackground(showFloorRing = false) {
         Column(Modifier.fillMaxSize().safeDrawingPadding()) {
@@ -119,6 +136,7 @@ fun SettingsScreen(
             ) {
                 item { LanguagePanel(state.language, onLanguage) }
                 item { MessagingPanel(state, onMessagingApp) }
+                item { ContactsPanel(state, contactActions) }
                 item { VoiceResponsePanel(state, voiceActions) }
                 item { SpeechPrivacyPanel(state, voiceActions) }
                 item { HomePanel(state.isDefaultHome, onSetHome) }

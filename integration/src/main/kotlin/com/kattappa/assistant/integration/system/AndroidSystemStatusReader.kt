@@ -17,6 +17,8 @@ class AndroidSystemStatusReader(private val context: Context) : SystemStatusRead
         // Covers both the Android 13+ runtime permission and the user switching notifications off.
         notificationsGranted = NotificationManagerCompat.from(context).areNotificationsEnabled(),
         canInstallPackages = context.packageManager.canRequestPackageInstalls(),
+        contactsGranted = granted(Manifest.permission.READ_CONTACTS),
+        callPhoneGranted = granted(Manifest.permission.CALL_PHONE),
     )
 
     private fun granted(permission: String) =

@@ -104,6 +104,55 @@ class SettingsViewModelTest {
         assertThat(updates.installs).isEqualTo(1)
     }
 
+    @Test fun contactsAccess_isReflected_andRereadOnResume() = runTest(dispatcher) {
+        val vm = viewModel()
+        assertThat(vm.state.value.contactsGranted).isFalse()
+        status = status.copy(contactsGranted = true)
+        vm.onResume()
+        assertThat(vm.state.value.contactsGranted).isTrue()
+    }
+
+    @Test fun directCall_cannotBeTurnedOn_withoutCallPermission() = runTest(dispatcher) {
+        val vm = viewModel()
+        vm.setDirectCall(true)
+        advanceUntilIdle()
+        assertThat(settings.current.directCall).isFalse()
+        assertThat(vm.state.value.directCall).isFalse()
+    }
+
+    @Test fun directCall_canBeTurnedOn_onceCallPermissionIsGranted() = runTest(dispatcher) {
+        status = status.copy(callPhoneGranted = true)
+        val vm = viewModel()
+        vm.setDirectCall(true)
+        advanceUntilIdle()
+        assertThat(settings.current.directCall).isTrue()
+        assertThat(vm.state.value.directCall).isTrue()
+    }
+
+    @Test fun directCall_canAlwaysBeTurnedOff() = runTest(dispatcher) {
+        settings = InMemorySettingsRepository(AssistantSettings(directCall = true))
+        val vm = viewModel()
+        vm.setDirectCall(false)
+        advanceUntilIdle()
+        assertThat(settings.current.directCall).isFalse()
+    }
+
+    @Test fun callPermissionGranted_turnsDirectCallOn() = runTest(dispatcher) {
+        val vm = viewModel()
+        status = status.copy(callPhoneGranted = true)
+        vm.onCallPermissionResult(granted = true)
+        advanceUntilIdle()
+        assertThat(settings.current.directCall).isTrue()
+        assertThat(vm.state.value.callPhoneGranted).isTrue()
+    }
+
+    @Test fun callPermissionDenied_leavesDirectCallOff() = runTest(dispatcher) {
+        val vm = viewModel()
+        vm.onCallPermissionResult(granted = false)
+        advanceUntilIdle()
+        assertThat(settings.current.directCall).isFalse()
+    }
+
     @Test fun updateStatusText_everyState() {
         val t: (Long) -> String = { "T$it" }
         val info = UpdateInfo(SemVer(0, 2, 0), "a", "b", "n", 1)

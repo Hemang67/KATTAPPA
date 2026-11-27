@@ -70,6 +70,11 @@ private fun copyFor(step: OnboardingStep) = when (step) {
         "This is how KATTAPPA will sound. You can choose another voice and its depth in Settings › Voice Response.",
         null,
     )
+    OnboardingStep.Contacts -> StepCopy(
+        "Contacts",
+        "So you can say “call Papa” or “message Meera”. KATTAPPA reads your contacts only to find the name you said; it never copies or uploads them. You can skip this and use numbers instead.",
+        "Allow contacts",
+    )
     OnboardingStep.Notifications -> StepCopy(
         "Notifications",
         "Used to tell you when a KATTAPPA update is ready, and later for your morning briefing.",
@@ -109,6 +114,7 @@ fun OnboardingRoute(onFinished: () -> Unit, viewModel: OnboardingViewModel = hil
         onGrant = {
             when (state.step) {
                 OnboardingStep.Microphone -> permission.launch(Manifest.permission.RECORD_AUDIO)
+                OnboardingStep.Contacts -> permission.launch(Manifest.permission.READ_CONTACTS)
                 OnboardingStep.Notifications ->
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                         permission.launch(Manifest.permission.POST_NOTIFICATIONS)

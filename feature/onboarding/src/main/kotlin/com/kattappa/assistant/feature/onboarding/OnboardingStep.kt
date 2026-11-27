@@ -5,7 +5,7 @@ import com.kattappa.assistant.domain.speech.SpeechAvailability
 import com.kattappa.assistant.integration.system.SystemStatus
 
 /** First-run steps, in order. Later phases add steps (assistant role, wake word…). */
-enum class OnboardingStep { Language, Microphone, Speech, Voice, Notifications, HomeApp, Updates, Summary }
+enum class OnboardingStep { Language, Microphone, Speech, Voice, Contacts, Notifications, HomeApp, Updates, Summary }
 
 /**
  * Whether the phone already has what [step] asks for. Speech is ready when the language works
@@ -16,6 +16,7 @@ fun isSatisfied(step: OnboardingStep, status: SystemStatus, speech: SpeechAvaila
     when (step) {
         OnboardingStep.Microphone -> status.microphoneGranted
         OnboardingStep.Speech -> speech == SpeechAvailability.InstalledOffline || speech == SpeechAvailability.Unknown || onlineConsent
+        OnboardingStep.Contacts -> status.contactsGranted
         OnboardingStep.Notifications -> status.notificationsGranted
         OnboardingStep.HomeApp -> status.isDefaultHome
         OnboardingStep.Updates -> status.canInstallPackages
@@ -35,6 +36,7 @@ data class OnboardingUiState(
 internal fun summaryOf(status: SystemStatus, language: AppLanguage, speech: SpeechAvailability): List<Pair<String, Boolean>> = listOf(
     "Microphone" to status.microphoneGranted,
     "Offline speech (${englishName(language)})" to (speech == SpeechAvailability.InstalledOffline),
+    "Contacts" to status.contactsGranted,
     "Notifications" to status.notificationsGranted,
     "Home app" to status.isDefaultHome,
     "Install updates" to status.canInstallPackages,

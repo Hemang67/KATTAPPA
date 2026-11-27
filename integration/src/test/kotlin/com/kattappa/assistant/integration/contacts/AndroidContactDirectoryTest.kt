@@ -31,9 +31,10 @@ class FakeContactsProvider : ContentProvider() {
 
     override fun query(uri: Uri, projection: Array<out String>?, selection: String?, args: Array<out String>?, sort: String?): Cursor? {
         queries++
-        val rows = when (uri) {
-            Phone.CONTENT_URI -> phoneRows
-            ContactsContract.Data.CONTENT_URI -> nicknameRows
+        // A picked row (".../data/phones/42") is answered like the phone list; check it before plain Data.
+        val rows = when {
+            uri.toString().startsWith(Phone.CONTENT_URI.toString()) -> phoneRows
+            uri == ContactsContract.Data.CONTENT_URI -> nicknameRows
             else -> return null
         }
         val columns = projection ?: return null

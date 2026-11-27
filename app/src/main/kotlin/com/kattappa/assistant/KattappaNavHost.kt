@@ -11,6 +11,7 @@ import androidx.navigation.navDeepLink
 import com.kattappa.assistant.feature.launcher.HomeRoute
 import com.kattappa.assistant.feature.onboarding.OnboardingRoute
 import com.kattappa.assistant.feature.settings.LicensesRoute
+import com.kattappa.assistant.feature.settings.NamesRoute
 import com.kattappa.assistant.feature.settings.SettingsRoute
 import com.kattappa.assistant.feature.settings.phrasetest.PhraseTestRoute
 
@@ -33,8 +34,12 @@ fun KattappaNavHost(navController: NavHostController, startDestination: Any) {
             SettingsRoute(
                 onBack = { navController.popBackStack() },
                 onOpenLicenses = { navController.navigate(Licenses) { launchSingleTop = true } },
+                onOpenNames = { navController.navigate(Names) { launchSingleTop = true } },
                 onOpenPhraseTest = { navController.navigate(PhraseTest) { launchSingleTop = true } },
             )
+        }
+        composable<Names> {
+            NamesRoute(onBack = { navController.popBackStack() })
         }
         composable<Licenses> {
             LicensesRoute(onBack = { navController.popBackStack() })
@@ -52,6 +57,7 @@ fun routeOf(destination: NavDestination?): Any? = when {
     destination.hasRoute<Home>() -> Home
     destination.hasRoute<Settings>() -> Settings
     destination.hasRoute<Licenses>() -> Licenses
+    destination.hasRoute<Names>() -> Names
     destination.hasRoute<PhraseTest>() -> PhraseTest
     else -> null
 }

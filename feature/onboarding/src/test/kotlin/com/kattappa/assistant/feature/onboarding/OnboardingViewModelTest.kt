@@ -39,7 +39,7 @@ class OnboardingViewModelTest {
 
     @Test fun stepOrder() = assertThat(OnboardingStep.entries).containsExactly(
         OnboardingStep.Language, OnboardingStep.Microphone, OnboardingStep.Speech, OnboardingStep.Voice,
-        OnboardingStep.Notifications, OnboardingStep.HomeApp, OnboardingStep.Updates, OnboardingStep.Summary,
+        OnboardingStep.Contacts, OnboardingStep.Notifications, OnboardingStep.HomeApp, OnboardingStep.Updates, OnboardingStep.Summary,
     ).inOrder()
 
     @Test fun stepsRunInEnumOrder_andStopAtSummary() = runTest(dispatcher) {
@@ -146,6 +146,7 @@ class OnboardingViewModelTest {
         assertThat(vm.state.value.summary).containsExactly(
             "Microphone" to false,
             "Offline speech (English)" to false,
+            "Contacts" to false,
             "Notifications" to true,
             "Home app" to false,
             "Install updates" to false,
@@ -160,6 +161,8 @@ class OnboardingViewModelTest {
         assertThat(sat(OnboardingStep.Notifications)).isFalse()
         assertThat(sat(OnboardingStep.HomeApp)).isTrue()
         assertThat(sat(OnboardingStep.Updates)).isTrue()
+        assertThat(sat(OnboardingStep.Contacts)).isFalse()
+        assertThat(isSatisfied(OnboardingStep.Contacts, s.copy(contactsGranted = true), SpeechAvailability.NotSupported, false)).isTrue()
         assertThat(sat(OnboardingStep.Language)).isFalse()
         assertThat(sat(OnboardingStep.Voice)).isFalse()
         assertThat(sat(OnboardingStep.Summary)).isFalse()

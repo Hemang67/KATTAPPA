@@ -13,6 +13,7 @@ import com.kattappa.assistant.domain.speech.SpeechToTextEngine
 import com.kattappa.assistant.domain.speech.TextToSpeechEngine
 import com.kattappa.assistant.domain.speech.VoiceOption
 import com.kattappa.assistant.integration.system.PackageChecker
+import com.kattappa.assistant.integration.system.SystemStatus
 import com.kattappa.assistant.integration.system.SystemStatusReader
 import com.kattappa.assistant.integration.system.availableMessagingApps
 import com.kattappa.assistant.updater.UpdateConfig
@@ -42,7 +43,7 @@ class SettingsViewModel @Inject constructor(
     private val developerTools: DeveloperTools,
 ) : ViewModel() {
 
-    private val isDefaultHome = MutableStateFlow(statusReader.read().isDefaultHome)
+    private val system = MutableStateFlow(statusReader.read())
     private val installed = MutableStateFlow(availableMessagingApps(packages::isInstalled))
     private val voices = MutableStateFlow<List<VoiceOption>>(emptyList())
     private val availability = MutableStateFlow<Map<AppLanguage, SpeechAvailability>>(emptyMap())
@@ -50,12 +51,12 @@ class SettingsViewModel @Inject constructor(
     private val speechParts = combine(voices, availability) { v, a -> v to a }
 
     val state: StateFlow<SettingsUiState> =
-        combine(settings.settings, isDefaultHome, installed, updates.state, speechParts) { s, home, apps, update, (v, a) ->
+        combine(settings.settings, system, installed, updates.state, speechParts) { s, home, apps, update, (v, a) ->
             toUiState(s, home, apps, update, v, a)
         }.stateIn(
             viewModelScope,
             SharingStarted.Eagerly,
-            toUiState(AssistantSettings(), isDefaultHome.value, installed.value, updates.state.value, emptyList(), emptyMap()),
+            toUiState(AssistantSettings(), system.value, installed.value, updates.state.value, emptyList(), emptyMap()),
         )
 
     init {
@@ -69,7 +70,7 @@ class SettingsViewModel @Inject constructor(
 
     /** System state can change while KATTAPPA is in the background; read it again. */
     fun onResume() {
-        isDefaultHome.value = statusReader.read().isDefaultHome
+        system.value = statusReader.read()
         installed.value = availableMessagingApps(packages::isInstalled)
         refreshSpeech()
     }
@@ -80,6 +81,25 @@ class SettingsViewModel @Inject constructor(
 
     fun setMessagingApp(a: MessagingApp) {
         viewModelScope.launch { settings.setMessagingApp(a) }
+    }
+
+    /** Turning it on needs the calling permission (the screen asks for it first); turning it off is always allowed. */
+    fun setDirectCall(on: Boolean) {
+        viewModelScope.launch {
+            if (on && !statusReader.read().callPhoneGranted) return@launch
+            settings.setDirectCall(on)
+        }
+    }
+
+    /** After the calling-permission dialog: granting it is the owner asking for direct calls. */
+    fun onCallPermissionResult(granted: Boolean) {
+        system.value = statusReader.read()
+        if (granted) setDirectCall(true)
+    }
+
+    /** After the contacts dialog. */
+    fun onContactsPermissionResult() {
+        system.value = statusReader.read()
     }
 
     fun setAutoCheck(on: Boolean) {
@@ -128,7 +148,7 @@ class SettingsViewModel @Inject constructor(
 
     private fun toUiState(
         s: AssistantSettings,
-        home: Boolean,
+        sys: SystemStatus,
         apps: List<MessagingApp>,
         update: UpdateUiState,
         voiceOptions: List<VoiceOption>,
@@ -138,7 +158,7 @@ class SettingsViewModel @Inject constructor(
         messagingApp = s.messagingApp,
         messagingOptions = MessagingApp.entries.filter { it in apps || it == s.messagingApp },
         installedMessagingApps = apps,
-        isDefaultHome = home,
+        isDefaultHome = sys.isDefaultHome,
         versionName = config.currentVersionName,
         update = update,
         autoCheck = s.updateAutoCheck,
@@ -151,5 +171,8 @@ class SettingsViewModel @Inject constructor(
             AppLanguage.entries.map { LanguageSpeech(it, speech[it] ?: SpeechAvailability.Unknown, it in s.onlineSpeechConsent) }
         },
         developerTools = developerTools.enabled,
+        contactsGranted = sys.contactsGranted,
+        callPhoneGranted = sys.callPhoneGranted,
+        directCall = s.directCall,
     )
 }

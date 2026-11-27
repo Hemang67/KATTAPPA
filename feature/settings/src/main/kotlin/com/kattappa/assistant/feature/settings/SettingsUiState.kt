@@ -26,6 +26,10 @@ data class SettingsUiState(
     val voiceDepth: Float = AssistantSettings.DEFAULT_DEPTH,
     val speech: List<LanguageSpeech> = emptyList(),
     val developerTools: Boolean = false,
+    val contactsGranted: Boolean = false,
+    val callPhoneGranted: Boolean = false,
+    /** Place calls straight after a spoken yes. */
+    val directCall: Boolean = false,
 )
 
 /** One line describing the updater's real state. */

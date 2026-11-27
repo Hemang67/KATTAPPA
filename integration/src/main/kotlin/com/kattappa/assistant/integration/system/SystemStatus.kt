@@ -6,6 +6,10 @@ data class SystemStatus(
     val microphoneGranted: Boolean,
     val notificationsGranted: Boolean,
     val canInstallPackages: Boolean,
+    /** READ_CONTACTS: needed to find people by name. */
+    val contactsGranted: Boolean = false,
+    /** CALL_PHONE: needed only for "call directly after I confirm". */
+    val callPhoneGranted: Boolean = false,
 )
 
 fun interface SystemStatusReader {
