@@ -722,4 +722,94 @@ class RuleAssistantEngineTest {
         assertThat(describe(AssistantAction.Dial("+91", "Harsh"), ActionResult.HandedOff, GUJARATI).text)
             .isEqualTo(Phrases.dialerOpen("Harsh", GUJARATI))
     }
+
+    // ======================================================================== locked phone (phase 5a)
+
+    private fun locked() { features.lock.locked = true }
+
+    @Test fun locked_callPapa_asksToUnlock_andDoesNothing_andAYesAfterwardsDoesNotCall() = runTest {
+        aliases.saveContact(papaAlias)
+        locked()
+        val reply = say("call papa")
+        assertThat(reply.text).isEqualTo(Phrases.needUnlock(ENGLISH))
+        assertThat(reply.action).isEqualTo(AssistantAction.None)
+        assertThat(reply.listenAgain).isFalse()
+        assertThat(say("yes").action).isEqualTo(AssistantAction.None)
+    }
+
+    @Test fun locked_openApp_message_settings_askToUnlock() = runTest {
+        locked()
+        for (said in listOf("open whatsapp", "message harsh that I am late", "open settings", "open wifi settings", "call 9876543210", "call again")) {
+            val reply = say(said)
+            assertThat(reply.text).isEqualTo(Phrases.needUnlock(ENGLISH))
+            assertThat(reply.action).isEqualTo(AssistantAction.None)
+        }
+    }
+
+    @Test fun locked_calendar_notifications_briefing_askToUnlock() = runTest {
+        features.on += setOf(AssistantFeature.Calendar, AssistantFeature.Notifications, AssistantFeature.Briefing)
+        locked()
+        for (said in listOf("what is on my calendar", "what messages arrived", "give me today's briefing")) {
+            assertThat(say(said).text).isEqualTo(Phrases.needUnlock(ENGLISH))
+        }
+    }
+
+    @Test fun locked_time_date_weather_work() = runTest {
+        features.on += AssistantFeature.Weather
+        locked()
+        assertThat(say("what time is it").text).isEqualTo(Phrases.timeNow(ClockTime(18, 30), ENGLISH))
+        assertThat(say("what's the date today").text).isEqualTo(Phrases.dateToday(java.time.LocalDate.of(2026, 11, 27), ENGLISH))
+        assertThat(say("what's the weather").text).isEqualTo(Phrases.weatherNoLocation(ENGLISH))
+    }
+
+    @Test fun locked_flashlight_volume_alarm_timer_work() = runTest {
+        locked()
+        assertThat(say("turn on the flashlight").action).isEqualTo(AssistantAction.Flashlight(true))
+        assertThat(say("volume up").action).isInstanceOf(AssistantAction.Volume::class.java)
+        assertThat(say("set an alarm for 6:30 am").action).isInstanceOf(AssistantAction.SetAlarm::class.java)
+        assertThat(say("set a timer for 5 minutes").action).isInstanceOf(AssistantAction.SetTimer::class.java)
+    }
+
+    @Test fun locked_changeLanguage_and_cancel_work() = runTest {
+        locked()
+        assertThat(say("speak hindi").action).isEqualTo(AssistantAction.SetLanguage(HINDI))
+        assertThat(say("cancel").text).isEqualTo(Phrases.cancelled(ENGLISH))
+    }
+
+    @Test fun locked_unknownCommand_saysNotUnderstood_notUnlock() = runTest {
+        locked()
+        assertThat(say("banana").text).isEqualTo(Phrases.notUnderstood(ENGLISH))
+    }
+
+    @Test fun locked_question_asksToUnlock_insteadOfOfferingASearch() = runTest {
+        locked()
+        val reply = say("who is the prime minister of india")
+        assertThat(reply.text).isEqualTo(Phrases.needUnlock(ENGLISH))
+        assertThat(reply.listenAgain).isFalse()
+    }
+
+    @Test fun aQuestionAskedWhileUnlocked_answeredAfterTheLock_doesNothing() = runTest {
+        settings = settings.copy(directCall = true)
+        aliases.saveContact(papaAlias)
+        val ask = say("call papa") // "Call Rajesh Patel?" while unlocked
+        assertThat(ask.listenAgain).isTrue()
+        locked() // the phone locked before the owner answered
+        val yes = say("yes")
+        assertThat(yes.action).isEqualTo(AssistantAction.None)
+        assertThat(yes.text).isEqualTo(Phrases.needUnlock(ENGLISH))
+    }
+
+    @Test fun unlocked_everythingWorksAsBefore() = runTest {
+        aliases.saveContact(papaAlias)
+        assertThat(say("call papa").action).isEqualTo(AssistantAction.Dial("+919123456789", "Rajesh Patel"))
+        assertThat(say("open whatsapp").action).isInstanceOf(AssistantAction.OpenApp::class.java)
+    }
+
+    @Test fun locked_hindiAndGujarati_askToUnlockInTheirLanguage() = runTest {
+        aliases.saveContact(ContactAlias("पापा", "k-rajesh", "Rajesh Patel", null))
+        locked()
+        assertThat(say("पापा को कॉल करो", language = HINDI).text).isEqualTo(Phrases.needUnlock(HINDI))
+        assertThat(say("વોટ્સએપ ખોલો", language = com.kattappa.assistant.core.common.AppLanguage.GUJARATI).text)
+            .isEqualTo(Phrases.needUnlock(com.kattappa.assistant.core.common.AppLanguage.GUJARATI))
+    }
 }

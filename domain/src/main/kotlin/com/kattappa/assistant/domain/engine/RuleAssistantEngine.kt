@@ -86,6 +86,12 @@ class RuleAssistantEngine(
         val command = CommandParser.parseBest(u.alternatives).first
         val answer = answerOf(u.alternatives)
         if (command is Command.Cancel) return cancel(l)
+        // Every pending question leads to a call, a message, an app or a search. If the phone locked before the
+        // answer came, nothing runs: the question is dropped and the owner is asked to unlock.
+        if (features.lock.isLocked()) {
+            pending = null
+            return EngineReply(Phrases.needUnlock(l))
+        }
 
         val kind = p.kind
         if (kind is Kind.AskBody) { // free text: anything but a refusal is the message
@@ -181,6 +187,7 @@ class RuleAssistantEngine(
     private suspend fun fresh(u: Utterance): EngineReply {
         val l = u.language
         val command = CommandParser.parseBest(u.alternatives).first
+        if (features.lock.isLocked() && !LockPolicy.allowedWhileLocked(command)) return EngineReply(Phrases.needUnlock(l))
         val now = today()
         return when (command) {
             is Command.OpenApp -> resolveApp(command.name, l)
