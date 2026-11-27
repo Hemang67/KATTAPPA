@@ -112,7 +112,8 @@ object Lexicon {
     val messageSkip: Set<String> = messageVerbs + messagingAppWords + businessWords + doVerbs + fillers + particles + separators
 
     /** Never part of a person's name in "read Harsh's message from …". */
-    val notificationSkip: Set<String> = words("read", "from", "of", "s", "tell", "me", "what", "which", "any", "new", "latest", "show", "get") +
+    val notificationSkip: Set<String> = words("read", "from", "of", "s", "tell", "me", "what", "which", "any", "new", "latest", "show", "get", "have", "has", "is", "are", "i", "my",
+        "कौन", "से", "कोई", "क्या", "नए", "नया", "नई", "हैं", "है", "मेरे", "मेरा", "મારા", "કયા", "કોઈ", "શું", "નવા", "નવો", "છે", "છો") +
         messageNouns + fillers + particles
 
     /** Words to skip when looking for the person in a call. */

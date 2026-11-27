@@ -105,7 +105,9 @@ object CommandParser {
     /** The person whose messages to read ("harsh" in "read Harsh's message"), or null for "what messages arrived". */
     private fun notificationSender(words: List<String>): String? {
         gujaratiPossessive(words)?.let { return it }
-        return nameSpan(words, L.notificationSkip + L.readOrArrive).joinToString(" ").ifEmpty { null }
+        val name = nameSpan(words, L.notificationSkip + L.readOrArrive)
+        // A name is at most three words; anything longer is a sentence the rules did not understand, so read everything.
+        return if (name.size in 1..3) name.joinToString(" ") else null
     }
 
     /** Gujarati "હર્ષનો મેસેજ" ("Harsh's message"): the person carries the suffix ના/નો/ની/નું. */
