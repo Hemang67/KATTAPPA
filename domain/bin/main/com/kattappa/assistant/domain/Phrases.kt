@@ -5,10 +5,7 @@ import com.kattappa.assistant.core.common.AppLanguage.ENGLISH
 import com.kattappa.assistant.core.common.AppLanguage.GUJARATI
 import com.kattappa.assistant.core.common.AppLanguage.HINDI
 import com.kattappa.assistant.domain.command.ClockTime
-import com.kattappa.assistant.domain.feature.AssistantFeature
-import com.kattappa.assistant.domain.feature.CalendarEvent
-import java.time.ZoneId
-import com.kattappa.assistant.domain.feature.WeatherReport
+import com.kattappa.assistant.domain.command.Upcoming
 import com.kattappa.assistant.domain.command.VolumeChange
 import java.time.LocalDate
 import java.time.format.TextStyle
@@ -320,131 +317,24 @@ object Phrases {
         "હું સમજી શક્યો નહીં. તમે કહી શકો છો \"વોટ્સએપ ખોલો\" અથવા \"પપ્પાને ફોન કરો\".",
     )
 
-    // ---- weather
-
-    fun weatherNow(r: WeatherReport, l: AppLanguage): String {
-        val condition = weatherCondition(r.code, l)
-        return pick(
+    fun comingLater(feature: Upcoming, l: AppLanguage) = when (feature) {
+        Upcoming.Weather -> pick(
             l,
-            "In ${r.placeName} it is ${r.temperatureC} degrees and $condition. Feels like ${r.feelsLikeC}. " +
-                "Today's high is ${r.highC}, low ${r.lowC}, with a ${r.rainChancePercent} percent chance of rain.",
-            "${r.placeName} में अभी ${r.temperatureC} डिग्री है और मौसम $condition है। महसूस ${r.feelsLikeC} डिग्री जैसा हो रहा है। " +
-                "आज का अधिकतम ${r.highC}, न्यूनतम ${r.lowC} डिग्री है, और बारिश की संभावना ${r.rainChancePercent} प्रतिशत है।",
-            "${r.placeName} માં અત્યારે ${r.temperatureC} ડિગ્રી છે અને હવામાન $condition છે. ${r.feelsLikeC} ડિગ્રી જેવું લાગે છે. " +
-                "આજનું મહત્તમ ${r.highC}, લઘુત્તમ ${r.lowC} ડિગ્રી છે, અને વરસાદની શક્યતા ${r.rainChancePercent} ટકા છે.",
+            "Weather arrives in a later update.",
+            "मौसम की जानकारी बाद के अपडेट में आएगी।",
+            "હવામાનની માહિતી પછીના અપડેટમાં આવશે.",
         )
-    }
-
-    /** A WMO weather code as an adjective that fits "it is 31 degrees and …". Unknown codes read as "mixed". */
-    fun weatherCondition(code: Int, l: AppLanguage): String = when (code) {
-        0 -> pick(l, "clear", "साफ़", "સ્વચ્છ")
-        1 -> pick(l, "mostly clear", "ज़्यादातर साफ़", "મોટે ભાગે સ્વચ્છ")
-        2 -> pick(l, "partly cloudy", "आंशिक रूप से बादल वाला", "આંશિક વાદળછાયું")
-        3 -> pick(l, "cloudy", "बादलों से घिरा", "વાદળછાયું")
-        45, 48 -> pick(l, "foggy", "कोहरे वाला", "ધુમ્મસવાળું")
-        51, 53, 55 -> pick(l, "drizzly", "बूँदाबाँदी वाला", "ઝરમર વરસાદવાળું")
-        56, 57, 66, 67 -> pick(l, "icy with freezing rain", "जमने वाली बारिश वाला", "થીજવી દેતા વરસાદવાળું")
-        61, 63, 65 -> pick(l, "rainy", "बारिश वाला", "વરસાદી")
-        71, 73, 75, 77, 85, 86 -> pick(l, "snowy", "बर्फ़ीला", "બરફવાળું")
-        80, 81, 82 -> pick(l, "showery", "बौछारों वाला", "ઝાપટાંવાળું")
-        95, 96, 99 -> pick(l, "stormy", "आंधी-तूफ़ान वाला", "વાવાઝોડાવાળું")
-        else -> pick(l, "mixed", "मिला-जुला", "મિશ્ર")
-    }
-
-    fun weatherNoLocation(l: AppLanguage) = pick(
-        l,
-        "I don't know where you are. Choose a place for the weather in Settings.",
-        "मुझे नहीं पता आप कहाँ हैं। सेटिंग्स में मौसम के लिए जगह चुनिए।",
-        "મને ખબર નથી તમે ક્યાં છો. સેટિંગ્સમાં હવામાન માટે જગ્યા પસંદ કરો.",
-    )
-
-    fun weatherUnreachable(l: AppLanguage) = pick(
-        l,
-        "I couldn't reach the weather service just now. Please try again later.",
-        "मैं अभी मौसम सेवा तक नहीं पहुँच पाया। कृपया बाद में फिर कोशिश कीजिए।",
-        "હું હમણાં હવામાન સેવા સુધી પહોંચી શક્યો નહીં. કૃપા કરીને પછી ફરી પ્રયાસ કરો.",
-    )
-
-    // ---- calendar
-
-    fun calendarEmpty(l: AppLanguage) = pick(
-        l,
-        "You have nothing scheduled today.",
-        "आज आपका कुछ भी तय नहीं है।",
-        "આજે તમારું કંઈ નક્કી નથી.",
-    )
-
-    /** Reads up to five events, then counts the rest. [zone] is where the times are said. */
-    fun calendarToday(events: List<CalendarEvent>, l: AppLanguage, zone: ZoneId): String {
-        val n = events.size
-        val spoken = events.take(MAX_SPOKEN_EVENTS)
-        val rest = n - spoken.size
-        val parts = spoken.map { eventPart(it, l, zone) }
-        return when (l) {
-            ENGLISH -> {
-                val list = if (n == 1) ": ${parts.single()}." else ". " + parts.joinToString(", then ") + (if (rest > 0) ", and $rest more" else "") + "."
-                (if (n == 1) "You have 1 event today" else "You have $n events today") + list
-            }
-            HINDI -> {
-                val list = if (n == 1) ": ${parts.single()}।" else "। " + parts.joinToString(", फिर ") + (if (rest > 0) ", और $rest और" else "") + "।"
-                (if (n == 1) "आज आपका 1 कार्यक्रम है" else "आज आपके $n कार्यक्रम हैं") + list
-            }
-            GUJARATI -> {
-                val list = if (n == 1) ": ${parts.single()}." else ". " + parts.joinToString(", પછી ") + (if (rest > 0) ", અને $rest વધુ" else "") + "."
-                (if (n == 1) "આજે તમારો 1 કાર્યક્રમ છે" else "આજે તમારા $n કાર્યક્રમો છે") + list
-            }
-        }
-    }
-
-    private fun eventPart(e: CalendarEvent, l: AppLanguage, zone: ZoneId): String {
-        if (e.allDay) return pick(l, "${e.title} all day", "${e.title} पूरे दिन", "${e.title} આખો દિવસ")
-        val start = java.time.Instant.ofEpochMilli(e.startMillis).atZone(zone)
-        val time = eventTime(ClockTime(start.hour, start.minute), l)
-        return pick(l, "${e.title} at $time", "${e.title} $time बजे", "${e.title} $time વાગ્યે")
-    }
-
-    /** "9:30 AM", "4 PM" (a whole hour drops ":00"); Hindi and Gujarati name the part of the day. */
-    private fun eventTime(time: ClockTime, l: AppLanguage): String = timeBase(time, l).replace(":00", "")
-
-    /** Said instead of reading private information while the phone is locked. */
-    fun needUnlock(l: AppLanguage) = pick(
-        l,
-        "Please unlock your phone first, then ask again.",
-        "कृपया पहले अपना फ़ोन अनलॉक कीजिए, फिर दोबारा पूछिए।",
-        "કૃપા કરીને પહેલા તમારો ફોન અનલૉક કરો, પછી ફરી પૂછો.",
-    )
-
-    /** What KATTAPPA says when a feature is asked for but is not switched on (or its permission is gone). */
-    fun featureOff(feature: AssistantFeature, l: AppLanguage) = when (feature) {
-        AssistantFeature.Weather -> pick(
+        Upcoming.Briefing -> pick(
             l,
-            "Weather is off. You can turn it on in Settings.",
-            "मौसम बंद है। आप इसे सेटिंग्स में चालू कर सकते हैं।",
-            "હવામાન બંધ છે. તમે તેને સેટિંગ્સમાં ચાલુ કરી શકો છો.",
+            "The morning briefing arrives in a later update.",
+            "सुबह की ब्रीफिंग बाद के अपडेट में आएगी।",
+            "સવારની બ્રીફિંગ પછીના અપડેટમાં આવશે.",
         )
-        AssistantFeature.Calendar -> pick(
+        Upcoming.Notifications -> pick(
             l,
-            "Calendar is off. You can turn it on in Settings.",
-            "कैलेंडर बंद है। आप इसे सेटिंग्स में चालू कर सकते हैं।",
-            "કેલેન્ડર બંધ છે. તમે તેને સેટિંગ્સમાં ચાલુ કરી શકો છો.",
-        )
-        AssistantFeature.Briefing -> pick(
-            l,
-            "The morning briefing is off. You can turn it on in Settings.",
-            "सुबह की ब्रीफिंग बंद है। आप इसे सेटिंग्स में चालू कर सकते हैं।",
-            "સવારની બ્રીફિંગ બંધ છે. તમે તેને સેટિંગ્સમાં ચાલુ કરી શકો છો.",
-        )
-        AssistantFeature.Notifications -> pick(
-            l,
-            "Notification reading is off. You can turn it on in Settings.",
-            "नोटिफिकेशन पढ़ना बंद है। आप इसे सेटिंग्स में चालू कर सकते हैं।",
-            "નોટિફિકેશન વાંચવાનું બંધ છે. તમે તેને સેટિંગ્સમાં ચાલુ કરી શકો છો.",
-        )
-        AssistantFeature.PowerButton -> pick(
-            l,
-            "The power-button assistant is off. You can turn it on in Settings.",
-            "पावर-बटन असिस्टेंट बंद है। आप इसे सेटिंग्स में चालू कर सकते हैं।",
-            "પાવર-બટન આસિસ્ટન્ટ બંધ છે. તમે તેને સેટિંગ્સમાં ચાલુ કરી શકો છો.",
+            "Reading your notifications arrives in a later update.",
+            "आपके नोटिफिकेशन पढ़ना बाद के अपडेट में आएगा।",
+            "તમારા નોટિફિકેશન વાંચવાનું પછીના અપડેટમાં આવશે.",
         )
     }
 
@@ -509,6 +399,4 @@ object Phrases {
         HINDI -> hindi
         GUJARATI -> gujarati
     }
-
-    private const val MAX_SPOKEN_EVENTS = 5
 }

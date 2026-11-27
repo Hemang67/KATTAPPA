@@ -17,13 +17,12 @@ object CommandParser {
             ?: messageWithBody(u) // first, so a body like "turn on the flashlight" can never trigger the flashlight
             ?: checkUpdates(u)
             ?: changeLanguage(u)
-            ?: information(u)
+            ?: comingLater(u)
             ?: flashlight(u)
             ?: volume(u)
             ?: alarm(u)
             ?: timer(u)
             ?: clock(u)
-            ?: calendar(u)
             ?: callAgain(u)
             ?: callNumber(u)
             ?: message(u)
@@ -92,29 +91,16 @@ object CommandParser {
         return null
     }
 
-    private fun information(u: Utterance): Command? {
+    private fun comingLater(u: Utterance): Command? {
         val w = u.words
         return when {
-            w.hasAny(L.weatherWords) -> Command.Weather
-            w.hasAny(L.briefingWords) -> Command.Briefing
+            w.hasAny(L.weatherWords) -> Command.ComingLater(Upcoming.Weather)
+            w.hasAny(L.briefingWords) -> Command.ComingLater(Upcoming.Briefing)
             w.hasAny(L.messageNouns) && w.hasAny(L.readOrArrive) && !w.hasAny(L.strictSendVerbs) && !w.hasAny(L.separators) ->
-                Command.ReadNotifications(notificationSender(w))
+                Command.ComingLater(Upcoming.Notifications)
             else -> null
         }
     }
-
-    /** The person whose messages to read ("harsh" in "read Harsh's message"), or null for "what messages arrived". */
-    private fun notificationSender(words: List<String>): String? {
-        gujaratiPossessive(words)?.let { return it }
-        val name = nameSpan(words, L.notificationSkip + L.readOrArrive)
-        // A name is at most three words; anything longer is a sentence the rules did not understand, so read everything.
-        return if (name.size in 1..3) name.joinToString(" ") else null
-    }
-
-    /** Gujarati "હર્ષનો મેસેજ" ("Harsh's message"): the person carries the suffix ના/નો/ની/નું. */
-    private fun gujaratiPossessive(words: List<String>): String? =
-        words.firstOrNull { w -> w.length > 2 && w !in L.notificationSkip && listOf("નો", "ની", "નું", "ના").any { w.endsWith(it) } }
-            ?.dropLast(2)
 
     private fun flashlight(u: Utterance): Command? {
         if (!u.words.hasAny(L.torchWords)) return null
@@ -152,13 +138,6 @@ object CommandParser {
         if (asksTime) return Command.TimeNow
         if (w.hasAny(L.dateWords) || ("day" in w && w.hasAny(L.whatWords))) return Command.DateToday
         return null
-    }
-
-    /** "what's on my calendar": only when no more specific rule (alarm, message, open) claimed it first. */
-    private fun calendar(u: Utterance): Command? {
-        val w = u.words
-        if (!w.hasAny(L.calendarWords) || w.hasAny(L.calendarWriteVerbs) || w.hasAny(L.openVerbs)) return null
-        return Command.CalendarToday
     }
 
     private fun callAgain(u: Utterance): Command? {

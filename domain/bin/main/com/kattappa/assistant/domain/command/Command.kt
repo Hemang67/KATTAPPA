@@ -7,6 +7,9 @@ enum class SystemPanel { Main, WiFi, Bluetooth }
 
 enum class VolumeChange { Up, Down, Mute }
 
+/** Things KATTAPPA will do in later phases; for now it says so honestly. */
+enum class Upcoming { Weather, Briefing, Notifications }
+
 /**
  * What the owner asked for, before anything is looked up. Names are the spoken (normalised)
  * words: matching them to real apps and contacts is the resolvers' job. Message bodies keep the
@@ -29,12 +32,7 @@ sealed interface Command {
     data class ChangeLanguage(val language: AppLanguage) : Command
     data object CheckUpdates : Command
     data object Cancel : Command
-    data object Weather : Command
-    data object Briefing : Command
-    data object CalendarToday : Command
-
-    /** [from] is the spoken name of the person whose messages to read, or null for a summary of everything. */
-    data class ReadNotifications(val from: String?) : Command
+    data class ComingLater(val feature: Upcoming) : Command
     data class Question(val text: String) : Command
     data object Unknown : Command
 }

@@ -8,7 +8,7 @@ import com.kattappa.assistant.core.common.MessagingApp.WHATSAPP
 import com.kattappa.assistant.core.common.MessagingApp.WHATSAPP_BUSINESS
 import com.kattappa.assistant.domain.command.Command.Call
 import com.kattappa.assistant.domain.command.Command.CallNumber
-import com.kattappa.assistant.domain.command.Command.ReadNotifications
+import com.kattappa.assistant.domain.command.Command.ComingLater
 import com.kattappa.assistant.domain.command.Command.Flashlight
 import com.kattappa.assistant.domain.command.Command.Message
 import com.kattappa.assistant.domain.command.Command.OpenApp
@@ -36,10 +36,10 @@ class CommandParserTest {
         "call 98765 43210" to CallNumber("9876543210"),
         "message Harsh on WhatsApp that I will be late" to Message("harsh", "I will be late", WHATSAPP),
         "send SMS to Papa I am on my way" to Message("papa", "I am on my way", SMS),
-        "what messages arrived" to ReadNotifications(null),
-        "read Harsh's message" to ReadNotifications("harsh"),
-        "give me today's briefing" to Command.Briefing,
-        "what's the weather" to Command.Weather,
+        "what messages arrived" to ComingLater(Upcoming.Notifications),
+        "read Harsh's message" to ComingLater(Upcoming.Notifications),
+        "give me today's briefing" to ComingLater(Upcoming.Briefing),
+        "what's the weather" to ComingLater(Upcoming.Weather),
         "what time is it" to Command.TimeNow,
         "turn on the flashlight" to Flashlight(true),
         "turn off the flashlight" to Flashlight(false),
@@ -67,10 +67,10 @@ class CommandParserTest {
         "हर्ष को कॉल करो" to Call("हर्ष"),
         "हर्ष को व्हाट्सएप पर मैसेज भेजो कि मैं लेट हो जाऊंगा" to Message("हर्ष", "मैं लेट हो जाऊंगा", WHATSAPP),
         "पापा को एसएमएस भेजो कि मैं रास्ते में हूं" to Message("पापा", "मैं रास्ते में हूं", SMS),
-        "कौन से मैसेज आए हैं" to ReadNotifications(null),
-        "हर्ष का मैसेज पढ़ो" to ReadNotifications("हर्ष"),
-        "आज की ब्रीफिंग सुनाओ" to Command.Briefing,
-        "मौसम कैसा है" to Command.Weather,
+        "कौन से मैसेज आए हैं" to ComingLater(Upcoming.Notifications),
+        "हर्ष का मैसेज पढ़ो" to ComingLater(Upcoming.Notifications),
+        "आज की ब्रीफिंग सुनाओ" to ComingLater(Upcoming.Briefing),
+        "मौसम कैसा है" to ComingLater(Upcoming.Weather),
         "कितने बजे हैं" to Command.TimeNow,
         "टॉर्च चालू करो" to Flashlight(true),
         "टॉर्च बंद करो" to Flashlight(false),
@@ -100,10 +100,10 @@ class CommandParserTest {
         "હર્ષને ફોન કરો" to Call("હર્ષ"),
         "હર્ષને વોટ્સએપ પર મેસેજ કરો કે હું મોડો આવીશ" to Message("હર્ષ", "હું મોડો આવીશ", WHATSAPP),
         "પપ્પાને એસએમએસ મોકલો કે હું રસ્તામાં છું" to Message("પપ્પા", "હું રસ્તામાં છું", SMS),
-        "કયા મેસેજ આવ્યા છે" to ReadNotifications(null),
-        "હર્ષનો મેસેજ વાંચો" to ReadNotifications("હર્ષ"),
-        "આજની બ્રીફિંગ સંભળાવો" to Command.Briefing,
-        "હવામાન કેવું છે" to Command.Weather,
+        "કયા મેસેજ આવ્યા છે" to ComingLater(Upcoming.Notifications),
+        "હર્ષનો મેસેજ વાંચો" to ComingLater(Upcoming.Notifications),
+        "આજની બ્રીફિંગ સંભળાવો" to ComingLater(Upcoming.Briefing),
+        "હવામાન કેવું છે" to ComingLater(Upcoming.Weather),
         "કેટલા વાગ્યા છે" to Command.TimeNow,
         "ટોર્ચ ચાલુ કરો" to Flashlight(true),
         "ટોર્ચ બંધ કરો" to Flashlight(false),
@@ -217,23 +217,5 @@ class CommandParserTest {
         assertThat(Lexicon.appSynonyms["call"]).isEqualTo("Phone")
         assertThat(Lexicon.appSynonyms["sms"]).isEqualTo("Messages")
         assertThat(Lexicon.appSynonyms["photos"]).isEqualTo("Gallery")
-    }
-
-    @Test fun weatherAndNotificationVariants() {
-        assertThat(CommandParser.parse("temperature")).isEqualTo(Command.Weather)
-        assertThat(CommandParser.parse("read messages from harsh")).isEqualTo(ReadNotifications("harsh"))
-        assertThat(CommandParser.parse("send a message to harsh")).isInstanceOf(Message::class.java)
-    }
-
-    @Test fun calendarToday_inAllThreeLanguages() {
-        for (phrase in listOf("what's on my calendar", "do I have any meetings today", "आज का कैलेंडर", "आज की मीटिंग क्या हैं", "મારું કેલેન્ડર", "આજના કાર્યક્રમો શું છે")) {
-            assertThat(CommandParser.parse(phrase)).isEqualTo(Command.CalendarToday)
-        }
-    }
-
-    @Test fun calendarWords_doNotStealOtherCommands() {
-        assertThat(CommandParser.parse("set an alarm for the meeting at 6:30 am")).isInstanceOf(Command.SetAlarm::class.java)
-        assertThat(CommandParser.parse("message Harsh that the meeting is at 5")).isInstanceOf(Message::class.java)
-        assertThat(CommandParser.parse("open calendar")).isEqualTo(OpenApp("calendar"))
     }
 }

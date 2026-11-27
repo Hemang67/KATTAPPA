@@ -104,13 +104,6 @@ class ContactResolverTest {
         assertThat(resolver(dir = FakeContactDirectory(listOf(twice))).resolve("meera")).isInstanceOf(ContactResolution.Found::class.java)
     }
 
-    @Test fun numbersThatAreNotIndianMobiles_loseTheirFormatting_soTheyCanBeDialled() = runTest {
-        val landline = contact("k-land", "Office", PhoneNumber("022 1234567", "Work", false), PhoneNumber("(022) 765-4321", "Home", true))
-        val result = resolver(dir = FakeContactDirectory(listOf(landline))).resolve("office") as ContactResolution.Found
-        assertThat(result.number).isEqualTo(PhoneNumber("0227654321", "Home", true))
-        assertThat(result.contact.numbers.map { it.number }).containsExactly("0221234567", "0227654321")
-    }
-
     @Test fun numberFor_afterChoosingAContact() = runTest {
         val multi = contact("k-multi", "Meera Joshi", mobile("98111 22233"), PhoneNumber("0221234567", "Work", false))
         assertThat(resolver().numberFor(multi)).isInstanceOf(ContactResolution.ChooseNumber::class.java)

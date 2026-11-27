@@ -1,12 +1,9 @@
 package com.kattappa.assistant.domain.conversation
 
 import com.kattappa.assistant.core.common.AppLanguage
-import com.kattappa.assistant.domain.ActionExecutor
-import com.kattappa.assistant.domain.ActionResult
 import com.kattappa.assistant.domain.AssistantAction
 import com.kattappa.assistant.domain.AssistantEngine
 import com.kattappa.assistant.domain.Phrases
-import com.kattappa.assistant.domain.Utterance
 import com.kattappa.assistant.domain.speech.SpeakResult
 import com.kattappa.assistant.domain.speech.SpeechRoute
 import com.kattappa.assistant.domain.speech.SpeechToTextEngine
@@ -34,8 +31,6 @@ sealed interface ConversationPrompt {
     data class OnlineConsent(val language: AppLanguage) : ConversationPrompt
     data object RecognizerMissing : ConversationPrompt
     data class VoiceMissing(val language: AppLanguage) : ConversationPrompt
-    data object ContactsPermission : ConversationPrompt
-    data object CallPermission : ConversationPrompt
 }
 
 data class ConversationState(
@@ -63,7 +58,6 @@ class ConversationController(
     private val stt: SpeechToTextEngine,
     private val tts: TextToSpeechEngine,
     private val engine: AssistantEngine,
-    private val executor: ActionExecutor,
     private val prefs: suspend () -> VoicePrefs,
     private val micGranted: () -> Boolean,
     private val scope: CoroutineScope,
@@ -76,15 +70,9 @@ class ConversationController(
 
     private var turn: Job? = null
 
-    /** False while another app (perhaps one KATTAPPA just opened) has the screen: the microphone must stay closed. */
-    @Volatile private var onScreen = true
-
-    /** True while the outcome of an executed action is being said; that sentence is allowed to finish in the background. */
-    @Volatile private var finishingAction = false
-
     fun onCoreTap() {
         when (mutable.value.phase) {
-            ConversationPhase.Idle -> startTurn { chained { listen() } }
+            ConversationPhase.Idle -> startTurn { listen() }
             ConversationPhase.Listening -> {
                 turn?.cancel()
                 toIdle()
@@ -92,7 +80,7 @@ class ConversationController(
             ConversationPhase.Understanding -> Unit
             ConversationPhase.Speaking -> {
                 tts.stop()
-                startTurn { chained { listen() } }
+                startTurn { listen() }
             }
         }
     }
@@ -103,7 +91,7 @@ class ConversationController(
         startTurn {
             mutable.update { it.copy(phase = ConversationPhase.Understanding, level = 0f, userLine = cap(input), replyLine = null, prompt = null) }
             val p = prefs()
-            if (respond(listOf(input), p.language, p)) chained { listen() }
+            respond(input, p.language, p)
         }
     }
 
@@ -117,21 +105,6 @@ class ConversationController(
 
     fun dismissPrompt() = mutable.update { it.copy(prompt = null) }
 
-    /**
-     * KATTAPPA lost the screen. Listening stops at once and so does an ordinary reply, but the outcome of
-     * an action ("Opening WhatsApp") is finished, because the action itself is what moved us to the
-     * background. Nothing is listened for until [onEnteredScreen].
-     */
-    fun onLeftScreen() {
-        onScreen = false
-        val phase = mutable.value.phase
-        if (phase == ConversationPhase.Listening || (phase == ConversationPhase.Speaking && !finishingAction)) cancel()
-    }
-
-    fun onEnteredScreen() {
-        onScreen = true
-    }
-
     private fun startTurn(block: suspend () -> Unit) {
         val previous = turn
         turn = scope.launch {
@@ -141,22 +114,7 @@ class ConversationController(
         }
     }
 
-    /**
-     * Runs [first] and, while KATTAPPA has just asked a question and finished speaking it, listens for
-     * the answer. A cap stops any chain of questions, so the microphone never opens forever.
-     */
-    private suspend fun chained(first: suspend () -> Boolean) {
-        var again = first()
-        var chain = 1
-        while (again && onScreen && chain < MAX_CHAIN) {
-            chain++
-            again = listen()
-        }
-        if (again) toIdle()
-    }
-
-    /** Listens once; true when KATTAPPA asked a question and the answer should be listened for. */
-    private suspend fun listen(): Boolean {
+    private suspend fun listen() {
         val p = prefs()
         val language = p.language
         mutable.update { it.copy(prompt = null) }
@@ -189,80 +147,32 @@ class ConversationController(
         val heard = result?.alternatives?.firstOrNull()
         if (result != null && heard != null) {
             mutable.update { it.copy(phase = ConversationPhase.Understanding, userLine = cap(heard)) }
-            return respond(result.alternatives, result.detectedLanguage ?: language, p)
-        }
-        handleError(error ?: SttError.NoMatch, language, p)
-        return false
-    }
-
-    private suspend fun handleError(error: SttError, language: AppLanguage, p: VoicePrefs) {
-        when (error) {
-            SttError.NoSpeech -> say(Phrases.didNotHear(language), language, p)
-            SttError.NoMatch, SttError.Other -> say(Phrases.didNotCatch(language), language, p)
-            SttError.Network -> say(Phrases.network(language), language, p)
-            SttError.Busy -> say(Phrases.busy(language), language, p)
-            SttError.MicPermission -> show(ConversationPrompt.MicPermission, Phrases.micNeeded(language))
-            SttError.LanguageUnavailable -> show(ConversationPrompt.Download(language), Phrases.downloadNeeded(language))
-            SttError.LanguageNotSupported -> show(ConversationPrompt.OnlineConsent(language), Phrases.onlineConsentNeeded(language))
-            SttError.ServiceMissing -> show(ConversationPrompt.RecognizerMissing, Phrases.recognizerMissing(language))
+            respond(heard, result.detectedLanguage ?: language, p)
+        } else {
+            handleError(error ?: SttError.NoMatch, language, p)
         }
     }
 
-    /**
-     * Understands what was said, does what the engine decided (through the [executor], or by telling the
-     * app for things only the app can do), then says what really happened. Returns true when a question
-     * was asked and its answer should be listened for.
-     */
-    private suspend fun respond(alternatives: List<String>, language: AppLanguage, p: VoicePrefs): Boolean {
-        finishingAction = false
-        val reply = engine.handle(Utterance(alternatives, language))
-        if (reply == null) {
-            toIdle()
-            return false
-        }
-        var text = reply.text
-        var listenAgain = reply.listenAgain
-        var prompt = reply.prompt
-        var spokenIn = language
-        val action = reply.action
-        if (action != AssistantAction.None) {
-            finishingAction = true
-            val result = if (action.handledByApp()) {
-                actionChannel.send(action)
-                ActionResult.Done
-            } else {
-                executor.execute(action)
-            }
-            val outcome = engine.describe(action, result, language)
-            text = listOf(text, outcome.text).filter { it.isNotBlank() }.joinToString(" ")
-            listenAgain = listenAgain || outcome.listenAgain
-            prompt = outcome.prompt ?: prompt
-            if (action is AssistantAction.SetLanguage) spokenIn = action.language
-        }
-        return say(text, spokenIn, p, prompt, listenAgain)
+    private suspend fun handleError(error: SttError, language: AppLanguage, p: VoicePrefs) = when (error) {
+        SttError.NoSpeech -> say(Phrases.didNotHear(language), language, p)
+        SttError.NoMatch, SttError.Other -> say(Phrases.didNotCatch(language), language, p)
+        SttError.Network -> say(Phrases.network(language), language, p)
+        SttError.Busy -> say(Phrases.busy(language), language, p)
+        SttError.MicPermission -> show(ConversationPrompt.MicPermission, Phrases.micNeeded(language))
+        SttError.LanguageUnavailable -> show(ConversationPrompt.Download(language), Phrases.downloadNeeded(language))
+        SttError.LanguageNotSupported -> show(ConversationPrompt.OnlineConsent(language), Phrases.onlineConsentNeeded(language))
+        SttError.ServiceMissing -> show(ConversationPrompt.RecognizerMissing, Phrases.recognizerMissing(language))
     }
 
-    /** Things only the app itself can do: it opens its own screens and owns the language and updater. */
-    private fun AssistantAction.handledByApp() =
-        this == AssistantAction.OpenSettings || this == AssistantAction.CheckUpdates || this is AssistantAction.SetLanguage
+    private suspend fun respond(text: String, language: AppLanguage, p: VoicePrefs) {
+        val reply = engine.handle(text, language) ?: return toIdle()
+        if (reply.action != AssistantAction.None) actionChannel.send(reply.action)
+        say(reply.text, language, p)
+    }
 
-    /**
-     * Shows [text] and speaks it; a missing voice becomes a prompt, the text stays on screen.
-     * Returns true only if [listenAgain] was asked for and the speech finished (an interrupted one means
-     * the owner tapped, which already starts a new turn).
-     */
-    private suspend fun say(
-        text: String,
-        language: AppLanguage,
-        p: VoicePrefs,
-        prompt: ConversationPrompt? = null,
-        listenAgain: Boolean = false,
-    ): Boolean {
-        if (text.isBlank() || (!onScreen && !finishingAction)) {
-            mutable.update { it.copy(phase = ConversationPhase.Idle, level = 0f, prompt = prompt ?: it.prompt) }
-            return false
-        }
-        mutable.update { it.copy(phase = ConversationPhase.Speaking, replyLine = text, prompt = prompt ?: it.prompt) }
+    /** Shows [text] and speaks it; a missing voice becomes a prompt, the text stays on screen. */
+    private suspend fun say(text: String, language: AppLanguage, p: VoicePrefs) {
+        mutable.update { it.copy(phase = ConversationPhase.Speaking, replyLine = text) }
         val result = tts.speak(text, language, p.voiceIds[language], p.pitch)
         mutable.update {
             it.copy(
@@ -271,14 +181,11 @@ class ConversationController(
                 prompt = if (result == SpeakResult.NoVoice) ConversationPrompt.VoiceMissing(language) else it.prompt,
             )
         }
-        finishingAction = false
-        return listenAgain && prompt == null && onScreen && result == SpeakResult.Done
     }
 
     /** Shows [text] without speaking (the problem may be the microphone or the voice itself). */
-    private fun show(prompt: ConversationPrompt?, text: String): Boolean {
+    private fun show(prompt: ConversationPrompt?, text: String) {
         mutable.update { it.copy(phase = ConversationPhase.Idle, level = 0f, prompt = prompt, replyLine = text) }
-        return false
     }
 
     private fun toIdle() = mutable.update { it.copy(phase = ConversationPhase.Idle, level = 0f) }
@@ -287,6 +194,5 @@ class ConversationController(
 
     private companion object {
         const val MAX_LINE = 120
-        const val MAX_CHAIN = 4
     }
 }

@@ -4,15 +4,9 @@ import com.google.common.truth.Truth.assertThat
 import com.kattappa.assistant.core.common.AppLanguage
 import com.kattappa.assistant.core.common.AppLanguage.ENGLISH
 import com.kattappa.assistant.core.common.AppLanguage.HINDI
-import com.kattappa.assistant.core.testing.FakeActionExecutor
-import com.kattappa.assistant.core.testing.FakeAssistantEngine
 import com.kattappa.assistant.core.testing.FakeSpeechToTextEngine
 import com.kattappa.assistant.core.testing.FakeTextToSpeechEngine
-import com.kattappa.assistant.domain.ActionResult
 import com.kattappa.assistant.domain.AssistantAction
-import com.kattappa.assistant.domain.AssistantEngine
-import com.kattappa.assistant.domain.EngineReply
-import com.kattappa.assistant.domain.Utterance
 import com.kattappa.assistant.domain.EchoAssistantEngine
 import com.kattappa.assistant.domain.Phrases
 import com.kattappa.assistant.domain.speech.SpeakResult
@@ -38,13 +32,10 @@ class ConversationControllerTest {
 
     // The controller runs in backgroundScope; runCurrent() executes it (advanceUntilIdle() ignores
     // background-only work). The fakes never delay, so everything happens at virtual time 0.
-    private val executor = FakeActionExecutor()
-
-    private fun TestScope.controller(engine: AssistantEngine = EchoAssistantEngine()) = ConversationController(
+    private fun TestScope.controller() = ConversationController(
         stt = stt,
         tts = tts,
-        engine = engine,
-        executor = executor,
+        engine = EchoAssistantEngine(),
         prefs = { VoicePrefs(language, voiceIds, pitch, consent) },
         micGranted = { mic },
         scope = backgroundScope,
@@ -273,201 +264,5 @@ class ConversationControllerTest {
         c.onCoreTap()
         runCurrent()
         assertThat(c.state.value.userLine!!.length).isAtMost(121)
-    }
-
-    // ---- actions, outcomes and questions
-
-    private fun scripted(
-        vararg replies: EngineReply?,
-        describer: (AssistantAction, ActionResult, AppLanguage) -> EngineReply = { _, _, _ -> EngineReply("") },
-    ) = FakeAssistantEngine(describer).also { it.replies.addAll(replies) }
-
-    private val open = AssistantAction.OpenApp("com.whatsapp", "Main", "WhatsApp")
-
-    @Test fun executedAction_isRunThroughTheExecutor_andItsOutcomeIsSpoken() = runTest {
-        val engine = scripted(EngineReply("", open)) { a, r, _ ->
-            EngineReply(if (r == ActionResult.Done) "Opening ${(a as AssistantAction.OpenApp).label}." else "no")
-        }
-        controller(engine).onTyped("open whatsapp")
-        runCurrent()
-        assertThat(executor.executed).containsExactly(open)
-        assertThat(tts.spoken.single().text).isEqualTo("Opening WhatsApp.")
-    }
-
-    @Test fun failedAction_isNeverReportedAsSuccess() = runTest {
-        executor.result = { ActionResult.NotInstalled("WhatsApp") }
-        val engine = scripted(EngineReply("", open)) { _, r, _ ->
-            EngineReply(if (r is ActionResult.NotInstalled) "WhatsApp isn't installed." else "Opening WhatsApp.")
-        }
-        controller(engine).onTyped("open whatsapp")
-        runCurrent()
-        assertThat(tts.spoken.single().text).isEqualTo("WhatsApp isn't installed.")
-    }
-
-    @Test fun replyText_isSpokenBeforeTheOutcome() = runTest {
-        val engine = scripted(EngineReply("Okay.", open)) { _, _, _ -> EngineReply("Opening WhatsApp.") }
-        controller(engine).onTyped("x")
-        runCurrent()
-        assertThat(tts.spoken.single().text).isEqualTo("Okay. Opening WhatsApp.")
-    }
-
-    @Test fun appHandledActions_goToTheApp_notTheExecutor() = runTest {
-        val engine = scripted(
-            EngineReply("", AssistantAction.OpenSettings),
-            EngineReply("", AssistantAction.CheckUpdates),
-        ) { _, _, _ -> EngineReply("Done.") }
-        val c = controller(engine)
-        val actions = mutableListOf<AssistantAction>()
-        backgroundScope.launch { c.actions.collect { actions += it } }
-        c.onTyped("settings")
-        runCurrent()
-        c.onTyped("update")
-        runCurrent()
-        assertThat(actions).containsExactly(AssistantAction.OpenSettings, AssistantAction.CheckUpdates).inOrder()
-        assertThat(executor.executed).isEmpty()
-    }
-
-    @Test fun changeLanguage_isConfirmedInTheNewLanguage() = runTest {
-        val engine = scripted(EngineReply("", AssistantAction.SetLanguage(HINDI))) { _, _, _ -> EngineReply(Phrases.languageChanged(HINDI)) }
-        val c = controller(engine)
-        backgroundScope.launch { c.actions.collect { } }
-        voiceIds = mapOf(HINDI to "hi-voice")
-        c.onTyped("speak hindi")
-        runCurrent()
-        assertThat(tts.spoken.single().language).isEqualTo(HINDI)
-        assertThat(tts.spoken.single().voiceId).isEqualTo("hi-voice")
-    }
-
-    @Test fun question_listensForTheAnswerOnce_thenActsOnIt() = runTest {
-        val engine = scripted(EngineReply("Which one?", listenAgain = true), EngineReply("", open)) { _, _, _ -> EngineReply("Opening WhatsApp.") }
-        stt.script += listOf(final("whatsapp"))
-        stt.script += listOf(final("the first one"))
-        val c = controller(engine)
-        c.onCoreTap()
-        runCurrent()
-        assertThat(stt.listenCalls).hasSize(2)
-        assertThat(engine.heard.map { it.alternatives.first() }).containsExactly("whatsapp", "the first one").inOrder()
-        assertThat(tts.spoken.map { it.text }).containsExactly("Which one?", "Opening WhatsApp.").inOrder()
-        assertThat(executor.executed).containsExactly(open)
-    }
-
-    @Test fun questionsNeverChainForever() = runTest {
-        val engine = FakeAssistantEngine()
-        repeat(20) { engine.replies += EngineReply("Again?", listenAgain = true) }
-        repeat(20) { stt.script += listOf(final("hmm")) }
-        val c = controller(engine)
-        c.onCoreTap()
-        runCurrent()
-        assertThat(stt.listenCalls.size).isAtMost(4)
-        assertThat(c.state.value.phase).isEqualTo(ConversationPhase.Idle)
-    }
-
-    @Test fun typedQuestion_isAnsweredByVoice() = runTest {
-        val engine = scripted(EngineReply("Sure?", listenAgain = true), EngineReply("OK."))
-        stt.script += listOf(final("yes"))
-        controller(engine).onTyped("call papa")
-        runCurrent()
-        assertThat(stt.listenCalls).hasSize(1)
-        assertThat(tts.spoken.map { it.text }).containsExactly("Sure?", "OK.").inOrder()
-    }
-
-    @Test fun interruptedQuestion_doesNotListenOnItsOwn() = runTest {
-        tts.result = SpeakResult.Interrupted
-        val engine = scripted(EngineReply("Which one?", listenAgain = true))
-        controller(engine).onTyped("x")
-        runCurrent()
-        assertThat(stt.listenCalls).isEmpty()
-    }
-
-    @Test fun promptFromTheEngine_isShown_andNoListening() = runTest {
-        val engine = scripted(EngineReply("I need contacts access.", prompt = ConversationPrompt.ContactsPermission, listenAgain = true))
-        val c = controller(engine)
-        c.onTyped("call papa")
-        runCurrent()
-        assertThat(c.state.value.prompt).isEqualTo(ConversationPrompt.ContactsPermission)
-        assertThat(stt.listenCalls).isEmpty()
-    }
-
-    @Test fun promptFromTheOutcome_isShown() = runTest {
-        executor.result = { ActionResult.NeedsPermission("android.permission.CALL_PHONE") }
-        val call = AssistantAction.CallNow("+919876543210", "Papa")
-        val engine = scripted(EngineReply("", call)) { _, _, _ ->
-            EngineReply("I need calling permission.", prompt = ConversationPrompt.CallPermission)
-        }
-        val c = controller(engine)
-        c.onTyped("yes")
-        runCurrent()
-        assertThat(c.state.value.prompt).isEqualTo(ConversationPrompt.CallPermission)
-    }
-
-    @Test fun alternatives_reachTheEngine_andNullReplyIsIgnored() = runTest {
-        val engine = scripted(null)
-        stt.script += listOf(final("call papa", "call bapa"))
-        val c = controller(engine)
-        c.onCoreTap()
-        runCurrent()
-        assertThat(engine.heard.single()).isEqualTo(Utterance(listOf("call papa", "call bapa"), ENGLISH))
-        assertThat(tts.spoken).isEmpty()
-        assertThat(c.state.value.phase).isEqualTo(ConversationPhase.Idle)
-    }
-
-    // ---- leaving the screen (opening another app puts KATTAPPA in the background)
-
-    @Test fun leavingWhileListening_releasesTheMicrophone() = runTest {
-        val c = controller()
-        c.onCoreTap()
-        runCurrent()
-        c.onLeftScreen()
-        runCurrent()
-        assertThat(stt.activeCollectors).isEqualTo(0)
-        assertThat(c.state.value.phase).isEqualTo(ConversationPhase.Idle)
-    }
-
-    @Test fun leavingWhileSpeakingAnOrdinaryReply_stopsIt() = runTest {
-        tts.hang = true
-        val c = controller()
-        c.onTyped("hello")
-        runCurrent()
-        assertThat(c.state.value.phase).isEqualTo(ConversationPhase.Speaking)
-        c.onLeftScreen()
-        runCurrent()
-        assertThat(tts.stopCalls).isAtLeast(1)
-        assertThat(c.state.value.phase).isEqualTo(ConversationPhase.Idle)
-    }
-
-    @Test fun leavingWhileSpeakingAnActionsOutcome_letsItFinish() = runTest {
-        tts.hang = true
-        val engine = scripted(EngineReply("", open)) { _, _, _ -> EngineReply("Opening WhatsApp.") }
-        val c = controller(engine)
-        c.onTyped("open whatsapp")
-        runCurrent()
-        assertThat(c.state.value.phase).isEqualTo(ConversationPhase.Speaking)
-        c.onLeftScreen() // the opened app just took the screen
-        runCurrent()
-        assertThat(tts.stopCalls).isEqualTo(0)
-        assertThat(c.state.value.phase).isEqualTo(ConversationPhase.Speaking)
-    }
-
-    @Test fun anActionsOutcome_isStillSpokenWhenTheScreenWasLeftDuringIt_butNeverListensAgain() = runTest {
-        lateinit var c: ConversationController
-        val engine = scripted(EngineReply("", open)) { _, _, _ ->
-            c.onLeftScreen() // the executor's launch backgrounded KATTAPPA before the outcome was built
-            EngineReply("Opening WhatsApp. Anything else?", listenAgain = true)
-        }
-        c = controller(engine)
-        c.onTyped("open whatsapp")
-        runCurrent()
-        assertThat(tts.spoken.single().text).isEqualTo("Opening WhatsApp. Anything else?")
-        assertThat(stt.listenCalls).isEmpty()
-    }
-
-    @Test fun backOnScreen_questionsListenAgain() = runTest {
-        val c = controller(scripted(EngineReply("Which one?", listenAgain = true), EngineReply("OK.")))
-        c.onLeftScreen()
-        c.onEnteredScreen()
-        stt.script += listOf(final("first"))
-        c.onTyped("x")
-        runCurrent()
-        assertThat(stt.listenCalls).hasSize(1)
     }
 }
