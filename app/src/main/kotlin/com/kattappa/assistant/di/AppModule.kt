@@ -16,8 +16,9 @@ import com.kattappa.assistant.domain.feature.DeviceLock
 import com.kattappa.assistant.domain.feature.FeatureGate
 import com.kattappa.assistant.domain.feature.FeatureServices
 import com.kattappa.assistant.domain.feature.NotificationSource
-import com.kattappa.assistant.domain.feature.WeatherResult
-import com.kattappa.assistant.domain.feature.WeatherSource
+import com.kattappa.assistant.integration.weather.OpenMeteoClient
+import com.kattappa.assistant.integration.weather.OpenMeteoWeatherSource
+import okhttp3.OkHttpClient
 import com.kattappa.assistant.domain.engine.RuleAssistantEngine
 import com.kattappa.assistant.domain.text.NameMatcher
 import com.kattappa.assistant.domain.text.Transliterator
@@ -80,7 +81,7 @@ object AppModule {
      */
     @Provides
     @Singleton
-    fun featureServices(settings: SettingsRepository): FeatureServices = FeatureServices(
+    fun featureServices(settings: SettingsRepository, http: OkHttpClient): FeatureServices = FeatureServices(
         gate = FeatureGate(
             switchedOn = {
                 val s = settings.settings.first()
@@ -94,7 +95,7 @@ object AppModule {
             },
             requirementMet = { false },
         ),
-        weather = WeatherSource { WeatherResult.NoLocation },
+        weather = OpenMeteoWeatherSource(OpenMeteoClient(http), place = { settings.settings.first().weatherPlace }, clock = System::currentTimeMillis),
         calendar = CalendarSource { emptyList() },
         notifications = NotificationSource { emptyList() },
         lock = DeviceLock { true },

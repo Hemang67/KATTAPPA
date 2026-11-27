@@ -13,6 +13,12 @@
     -->
     <uses-permission android:name="android.permission.CALL_PHONE" />
 
+    <!--
+        One coarse location reading, requested only when the owner taps "Use my location" for the weather
+        (they can also just type a city). Never read in the background.
+    -->
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+
     <!-- Targeted package visibility only; KATTAPPA never declares QUERY_ALL_PACKAGES. -->
     <queries>
         <package android:name="com.whatsapp" />

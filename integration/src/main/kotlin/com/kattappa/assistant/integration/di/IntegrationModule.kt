@@ -9,6 +9,10 @@ import com.kattappa.assistant.integration.actions.AndroidActionExecutor
 import com.kattappa.assistant.integration.apps.LauncherAppCatalog
 import com.kattappa.assistant.integration.contacts.AndroidContactDirectory
 import com.kattappa.assistant.integration.system.AndroidPackageChecker
+import com.kattappa.assistant.integration.weather.AndroidDeviceLocation
+import com.kattappa.assistant.integration.weather.CityGeocoder
+import com.kattappa.assistant.integration.weather.DeviceLocation
+import okhttp3.OkHttpClient
 import com.kattappa.assistant.integration.system.AndroidSystemStatusReader
 import com.kattappa.assistant.integration.system.PackageChecker
 import com.kattappa.assistant.integration.system.SystemStatusReader
@@ -42,6 +46,14 @@ object IntegrationModule {
     @Provides
     @Singleton
     fun contactDirectory(@ApplicationContext context: Context): ContactDirectory = AndroidContactDirectory(context)
+
+    @Provides
+    @Singleton
+    fun deviceLocation(@ApplicationContext context: Context): DeviceLocation = AndroidDeviceLocation(context)
+
+    @Provides
+    @Singleton
+    fun cityGeocoder(http: OkHttpClient): CityGeocoder = CityGeocoder(http)
 
     @Provides
     @Singleton
