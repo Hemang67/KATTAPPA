@@ -37,6 +37,9 @@ class DataStoreSettingsRepository(private val dataStore: DataStore<Preferences>)
                 briefingOn = p[featureKey("Briefing")] ?: false,
                 notificationsOn = p[featureKey("Notifications")] ?: false,
                 powerButtonOn = p[featureKey("PowerButton")] ?: false,
+                wakeWordOn = p[featureKey("WakeWord")] ?: false,
+                wakeWordPhrases = p[WAKE_WORD_PHRASES]?.split('\n')?.filter { it.isNotBlank() } ?: AssistantSettings.DEFAULT_WAKE_WORD_PHRASES,
+                wakeWordSensitivity = p[WAKE_WORD_SENSITIVITY]?.takeIf { it in AssistantSettings.WAKE_WORD_SENSITIVITIES } ?: "Medium",
                 weatherPlace = p[WEATHER_PLACE]?.let(::parsePlace),
                 briefingMinutes = clampMinutes(p[BRIEFING_MINUTES] ?: AssistantSettings.DEFAULT_BRIEFING_MINUTES),
                 briefingSources = p[BRIEFING_SOURCES] ?: AssistantSettings.DEFAULT_BRIEFING_SOURCES,
@@ -95,6 +98,15 @@ class DataStoreSettingsRepository(private val dataStore: DataStore<Preferences>)
         dataStore.edit { if (day == null) it.remove(LAST_BRIEFING_DAY) else it[LAST_BRIEFING_DAY] = day }
     }
 
+    override suspend fun setWakeWordPhrases(phrases: List<String>) {
+        dataStore.edit { it[WAKE_WORD_PHRASES] = cleanPhrases(phrases).joinToString("\n") }
+    }
+
+    override suspend fun setWakeWordSensitivity(name: String) {
+        requireSensitivity(name)
+        dataStore.edit { it[WAKE_WORD_SENSITIVITY] = name }
+    }
+
     override suspend fun setVoice(language: AppLanguage, voiceId: String?) {
         dataStore.edit { if (voiceId == null) it.remove(voiceKey(language)) else it[voiceKey(language)] = voiceId }
     }
@@ -117,6 +129,8 @@ class DataStoreSettingsRepository(private val dataStore: DataStore<Preferences>)
         val BRIEFING_SOURCES = stringSetPreferencesKey("briefing_sources")
         val BRIEFING_SPEAK = booleanPreferencesKey("briefing_speak")
         val LAST_BRIEFING_DAY = stringPreferencesKey("last_briefing_day")
+        val WAKE_WORD_PHRASES = stringPreferencesKey("wake_word_phrases")
+        val WAKE_WORD_SENSITIVITY = stringPreferencesKey("wake_word_sensitivity")
 
         /** "name|lat|lon"; anything malformed reads as no place. */
         fun parsePlace(raw: String): WeatherPlace? {

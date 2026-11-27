@@ -525,4 +525,24 @@ class HomeViewModelTest {
         advanceUntilIdle()
         assertThat(resyncs).isEqualTo(before + 1)
     }
+
+    // ---- the hint line follows what is really on
+
+    @Test fun hintFollowsTheGate_liveWhenASwitchIsTurnedOn() = runTest(dispatcher) {
+        val vm = viewModel()
+        advanceUntilIdle()
+        assertThat(vm.state.value.hint).isEqualTo("Tap the core to speak")
+        features.on += com.kattappa.assistant.domain.feature.AssistantFeature.PowerButton
+        vm.onResume()
+        advanceUntilIdle()
+        assertThat(vm.state.value.hint).isEqualTo("Tap the core or hold the power button")
+        features.on += com.kattappa.assistant.domain.feature.AssistantFeature.WakeWord
+        vm.onResume()
+        advanceUntilIdle()
+        assertThat(vm.state.value.hint).isEqualTo("Say \"Hey Kattappa\" or tap the core")
+        features.requirementMet = { it != com.kattappa.assistant.domain.feature.AssistantFeature.WakeWord } // e.g. the role was taken away
+        vm.onResume()
+        advanceUntilIdle()
+        assertThat(vm.state.value.hint).isEqualTo("Tap the core or hold the power button")
+    }
 }

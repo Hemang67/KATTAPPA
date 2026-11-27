@@ -30,9 +30,9 @@ class FeatureGateTest {
         assertThat(gate.state(AssistantFeature.Weather).enabled).isTrue()
     }
 
-    @Test fun states_coversAllFiveFeatures() = runTest {
+    @Test fun states_coversEveryFeature() = runTest {
         assertThat(gate.states().keys).containsExactlyElementsIn(AssistantFeature.entries)
-        assertThat(AssistantFeature.entries).hasSize(5)
+        assertThat(AssistantFeature.entries).hasSize(6) // weather, calendar, briefing, notifications, power button, wake word
     }
 
     @Test fun switchesAreReadEveryTime_soAChangeAppliesAtOnce() = runTest {

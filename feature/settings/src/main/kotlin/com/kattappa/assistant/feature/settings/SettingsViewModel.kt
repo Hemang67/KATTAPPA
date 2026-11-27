@@ -140,6 +140,7 @@ class SettingsViewModel @Inject constructor(
             }
             AssistantFeature.Notifications -> if (missing) "Notification access needed" else null
             AssistantFeature.PowerButton -> if (missing) "Set KATTAPPA as your digital assistant" else null
+            AssistantFeature.WakeWord -> if (missing) "Setup needed" else null
         }
     }
 
@@ -168,6 +169,8 @@ class SettingsViewModel @Inject constructor(
                 AssistantFeature.Briefing -> featureEventChannel.send(FeatureSetupEvent.RequestPermission(Manifest.permission.POST_NOTIFICATIONS))
                 AssistantFeature.Notifications -> featureEventChannel.send(FeatureSetupEvent.OpenNotificationAccess)
                 AssistantFeature.PowerButton -> featureEventChannel.send(FeatureSetupEvent.OpenDefaultAssistant)
+                // The guided wake-word setup is the next task; until then it cannot be turned on.
+                AssistantFeature.WakeWord -> pendingFeature = null
             }
         }
     }

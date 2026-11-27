@@ -24,6 +24,11 @@ data class AssistantSettings(
     val briefingOn: Boolean = false,
     val notificationsOn: Boolean = false,
     val powerButtonOn: Boolean = false,
+    val wakeWordOn: Boolean = false,
+    /** Upper-case phrases the wake word listens for. */
+    val wakeWordPhrases: List<String> = DEFAULT_WAKE_WORD_PHRASES,
+    /** A WakeWordSensitivity name: Low, Medium or High. */
+    val wakeWordSensitivity: String = "Medium",
     val weatherPlace: WeatherPlace? = null,
     /** Minutes after midnight; 480 is 08:00. */
     val briefingMinutes: Int = DEFAULT_BRIEFING_MINUTES,
@@ -40,6 +45,10 @@ data class AssistantSettings(
         const val MAX_DEPTH = 1.0f
         const val DEFAULT_BRIEFING_MINUTES = 480
         val DEFAULT_BRIEFING_SOURCES = setOf("Weather", "Calendar", "Notifications")
-        val FEATURE_NAMES = setOf("Weather", "Calendar", "Briefing", "Notifications", "PowerButton")
+        val FEATURE_NAMES = setOf("Weather", "Calendar", "Briefing", "Notifications", "PowerButton", "WakeWord")
+        val DEFAULT_WAKE_WORD_PHRASES = listOf("HEY KATTAPPA", "KATTAPPA")
+        val WAKE_WORD_SENSITIVITIES = setOf("Low", "Medium", "High")
+        const val MAX_WAKE_WORD_PHRASES = 5
+        const val MAX_WAKE_WORD_PHRASE_LENGTH = 40
     }
 }

@@ -19,7 +19,8 @@ import org.robolectric.annotation.Config
 @Config(sdk = [35])
 class FeatureRequirementsReaderTest {
     private val context = ApplicationProvider.getApplicationContext<Application>()
-    private val reader = FeatureRequirementsReader(context)
+    private var modelInstalled = false
+    private val reader = FeatureRequirementsReader(context) { modelInstalled }
 
     @Test fun calendar_followsThePermission() {
         assertThat(reader.isMet(AssistantFeature.Calendar)).isFalse()
@@ -63,5 +64,29 @@ class FeatureRequirementsReaderTest {
 
     @Test fun weather_needsNothingHere_theSavedPlaceIsCheckedWhereTheGateIsWired() {
         assertThat(reader.isMet(AssistantFeature.Weather)).isTrue()
+    }
+
+    @Test fun wakeWord_needsTheRole_theMicrophone_notifications_andTheModel_eachOneMatters() {
+        val roles = shadowOf(context.getSystemService(RoleManager::class.java))
+        fun grantAll() {
+            roles.addAvailableRole(RoleManager.ROLE_ASSISTANT)
+            roles.addHeldRole(RoleManager.ROLE_ASSISTANT)
+            shadowOf(context).grantPermissions(Manifest.permission.RECORD_AUDIO, Manifest.permission.POST_NOTIFICATIONS)
+            modelInstalled = true
+        }
+        assertThat(reader.isMet(AssistantFeature.WakeWord)).isFalse()
+        grantAll()
+        assertThat(reader.isMet(AssistantFeature.WakeWord)).isTrue()
+        roles.removeHeldRole(RoleManager.ROLE_ASSISTANT)
+        assertThat(reader.isMet(AssistantFeature.WakeWord)).isFalse()
+        grantAll()
+        shadowOf(context).denyPermissions(Manifest.permission.RECORD_AUDIO)
+        assertThat(reader.isMet(AssistantFeature.WakeWord)).isFalse()
+        grantAll()
+        shadowOf(context).denyPermissions(Manifest.permission.POST_NOTIFICATIONS)
+        assertThat(reader.isMet(AssistantFeature.WakeWord)).isFalse()
+        grantAll()
+        modelInstalled = false
+        assertThat(reader.isMet(AssistantFeature.WakeWord)).isFalse()
     }
 }

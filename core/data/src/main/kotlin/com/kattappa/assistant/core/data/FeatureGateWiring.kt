@@ -11,6 +11,7 @@ fun AssistantSettings.switchedOnFeatures(): Set<AssistantFeature> = buildSet {
     if (briefingOn) add(AssistantFeature.Briefing)
     if (notificationsOn) add(AssistantFeature.Notifications)
     if (powerButtonOn) add(AssistantFeature.PowerButton)
+    if (wakeWordOn) add(AssistantFeature.WakeWord)
 }
 
 /**

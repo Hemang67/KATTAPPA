@@ -509,6 +509,12 @@ object Phrases {
             "नोटिफिकेशन पढ़ना बंद है। आप इसे सेटिंग्स में चालू कर सकते हैं।",
             "નોટિફિકેશન વાંચવાનું બંધ છે. તમે તેને સેટિંગ્સમાં ચાલુ કરી શકો છો.",
         )
+        AssistantFeature.WakeWord -> pick(
+            l,
+            "The wake word is off. You can turn it on in Settings.",
+            "वेक वर्ड बंद है। आप इसे सेटिंग्स में चालू कर सकते हैं।",
+            "વેક વર્ડ બંધ છે. તમે તેને સેટિંગ્સમાં ચાલુ કરી શકો છો.",
+        )
         AssistantFeature.PowerButton -> pick(
             l,
             "The power-button assistant is off. You can turn it on in Settings.",

@@ -74,8 +74,11 @@ class HomeViewModel @Inject constructor(
     private val status = MutableStateFlow(statusReader.read())
     private val typing = MutableStateFlow(false)
 
-    val state: StateFlow<HomeUiState> = combine(conversation.state, status, typing, ::toUiState)
-        .stateIn(viewModelScope, SharingStarted.Eagerly, toUiState(ConversationState(), status.value, false))
+    /** What can wake KATTAPPA right now: the wake word and the power button follow their real gate state. */
+    private val liveCapabilities = MutableStateFlow(capabilities)
+
+    val state: StateFlow<HomeUiState> = combine(conversation.state, status, typing, liveCapabilities, ::toUiState)
+        .stateIn(viewModelScope, SharingStarted.Eagerly, toUiState(ConversationState(), status.value, false, capabilities))
 
     private val eventChannel = Channel<HomeEvent>(Channel.BUFFERED)
     val events: Flow<HomeEvent> = eventChannel.receiveAsFlow()
@@ -92,6 +95,7 @@ class HomeViewModel @Inject constructor(
                 splash.value = null
             }
         }
+        viewModelScope.launch { settings.settings.collect { refreshCapabilities() } }
         viewModelScope.launch {
             launchRequests.requests.collect { request ->
                 when (request) {
@@ -116,9 +120,17 @@ class HomeViewModel @Inject constructor(
         conversation.onEnteredScreen()
         status.value = statusReader.read()
         viewModelScope.launch {
+            refreshCapabilities()
             resync.resync()
             autoPresentBriefing()
         }
+    }
+
+    private suspend fun refreshCapabilities() {
+        liveCapabilities.value = capabilities.copy(
+            wakeWord = features.gate.isEnabled(AssistantFeature.WakeWord),
+            powerButton = features.gate.isEnabled(AssistantFeature.PowerButton),
+        )
     }
 
     /**
@@ -238,7 +250,7 @@ class HomeViewModel @Inject constructor(
         if (granted) conversation.onCoreTap()
     }
 
-    private fun toUiState(c: ConversationState, s: SystemStatus, isTyping: Boolean): HomeUiState {
+    private fun toUiState(c: ConversationState, s: SystemStatus, isTyping: Boolean, capabilities: Capabilities): HomeUiState {
         val line = statusLine(s)
         return HomeUiState(
             coreState = when {

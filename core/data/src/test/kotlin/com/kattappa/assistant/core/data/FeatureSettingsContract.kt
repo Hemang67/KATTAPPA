@@ -80,4 +80,41 @@ abstract class FeatureSettingsContract {
             assertThat(repo.now().lastBriefingDay).isNull()
         }
     }
+
+    // ---- wake word
+
+    @Test fun wakeWordDefaultsOff_withTheTwoPhrases_andMediumSensitivity() = runTest {
+        withRepo { repo ->
+            val s = repo.now()
+            assertThat(s.wakeWordOn).isFalse()
+            assertThat(s.wakeWordPhrases).containsExactly("HEY KATTAPPA", "KATTAPPA").inOrder()
+            assertThat(s.wakeWordSensitivity).isEqualTo("Medium")
+        }
+    }
+
+    @Test fun setWakeWordPhrases_trimsUppercasesDropsBlanksAndDuplicates_capsAtFive_andFortyChars() = runTest {
+        withRepo { repo ->
+            repo.setWakeWordPhrases(listOf(" hey kattappa ", "", "KATTAPPA", "kattappa", "a", "b", "c", "d", "x".repeat(41)))
+            assertThat(repo.now().wakeWordPhrases).containsExactly("HEY KATTAPPA", "KATTAPPA", "A", "B", "C").inOrder()
+            repo.setWakeWordPhrases(listOf("x".repeat(41), "ok kattappa"))
+            assertThat(repo.now().wakeWordPhrases).containsExactly("OK KATTAPPA")
+        }
+    }
+
+    @Test fun setWakeWordSensitivity_isSaved_andUnknownThrows() = runTest {
+        withRepo { repo ->
+            repo.setWakeWordSensitivity("High")
+            assertThat(repo.now().wakeWordSensitivity).isEqualTo("High")
+            assertThrows(IllegalArgumentException::class.java) { kotlinx.coroutines.runBlocking { repo.setWakeWordSensitivity("Loud") } }
+        }
+    }
+
+    @Test fun setFeatureOn_wakeWord_isIndependent() = runTest {
+        withRepo { repo ->
+            repo.setFeatureOn("WakeWord", true)
+            val s = repo.now()
+            assertThat(s.wakeWordOn).isTrue()
+            assertThat(listOf(s.weatherOn, s.calendarOn, s.briefingOn, s.notificationsOn, s.powerButtonOn)).containsExactly(false, false, false, false, false)
+        }
+    }
 }

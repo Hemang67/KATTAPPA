@@ -20,17 +20,28 @@ class AndroidDeviceLock(private val context: Context) : DeviceLock {
  * The real state of what each opt-in feature needs, read every time. A permission taken away in Android's
  * settings is noticed on the next question, not remembered as "on".
  */
-class FeatureRequirementsReader(private val context: Context) {
+class FeatureRequirementsReader(
+    private val context: Context,
+    /** Whether the wake-word model is downloaded and verified. */
+    private val modelInstalled: () -> Boolean = { false },
+) {
 
     fun isMet(feature: AssistantFeature): Boolean = when (feature) {
         AssistantFeature.Calendar -> granted(Manifest.permission.READ_CALENDAR)
         AssistantFeature.Notifications -> NotificationManagerCompat.getEnabledListenerPackages(context).contains(context.packageName)
-        AssistantFeature.PowerButton -> context.getSystemService(RoleManager::class.java)?.isRoleHeld(RoleManager.ROLE_ASSISTANT) == true
+        AssistantFeature.PowerButton -> assistantRoleHeld()
+        // The wake word opens KATTAPPA through the assistant session, listens with the microphone, shows a
+        // persistent notification, and needs its downloaded model.
+        AssistantFeature.WakeWord -> assistantRoleHeld() && granted(Manifest.permission.RECORD_AUDIO) &&
+            (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU || granted(Manifest.permission.POST_NOTIFICATIONS)) &&
+            modelInstalled()
         // Android 13 introduced the runtime permission; before that, posting a notification needs nothing.
         AssistantFeature.Briefing -> Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU || granted(Manifest.permission.POST_NOTIFICATIONS)
         // The weather needs a saved place, which lives in settings; the gate wiring checks it there.
         AssistantFeature.Weather -> true
     }
+
+    private fun assistantRoleHeld() = context.getSystemService(RoleManager::class.java)?.isRoleHeld(RoleManager.ROLE_ASSISTANT) == true
 
     private fun granted(permission: String) =
         ContextCompat.checkSelfPermission(context, permission) == PackageManager.PERMISSION_GRANTED

@@ -15,6 +15,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.RecordVoiceOver
 import androidx.compose.material.icons.filled.WbSunny
 import androidx.compose.material.icons.filled.WbTwilight
 import androidx.compose.material3.Checkbox
@@ -61,6 +62,7 @@ private fun iconOf(f: AssistantFeature): ImageVector = when (f) {
     AssistantFeature.Briefing -> Icons.Filled.WbTwilight
     AssistantFeature.Notifications -> Icons.Filled.Notifications
     AssistantFeature.PowerButton -> Icons.Filled.Mic
+    AssistantFeature.WakeWord -> Icons.Filled.RecordVoiceOver
 }
 
 private fun titleOf(f: AssistantFeature) = when (f) {
@@ -69,6 +71,7 @@ private fun titleOf(f: AssistantFeature) = when (f) {
     AssistantFeature.Briefing -> "Morning briefing"
     AssistantFeature.Notifications -> "Notification reading"
     AssistantFeature.PowerButton -> "Power-button assistant"
+    AssistantFeature.WakeWord -> "Wake word"
 }
 
 /** What the feature does, shown while it is off. */
@@ -78,6 +81,7 @@ private fun blurbOf(f: AssistantFeature) = when (f) {
     AssistantFeature.Briefing -> "A good-morning summary at a time you choose"
     AssistantFeature.Notifications -> "Hear your latest messages when you ask"
     AssistantFeature.PowerButton -> "Hold the power button to talk to KATTAPPA"
+    AssistantFeature.WakeWord -> "Say “Hey Kattappa” to start listening"
 }
 
 /** Off until you turn it on; each switch shows what is really allowed right now. */
@@ -99,6 +103,7 @@ internal fun AssistantFeaturePanel(state: SettingsUiState, row: FeatureRow, acti
                     "If it is greyed out, open KATTAPPA's App info, tap ⋮ and choose Allow restricted settings first. " +
                     "Notification text is kept only in memory and is never saved or sent.",
             )
+            AssistantFeature.WakeWord -> Note("Setup arrives in this update's next step.")
             AssistantFeature.PowerButton -> Note(
                 "Turning this on opens Android's default assistant setting: choose KATTAPPA. On Nothing OS, also check " +
                     "Settings › Special features › Press and hold power button › Digital assistant.",

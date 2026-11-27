@@ -35,7 +35,8 @@ class InMemorySettingsRepository(initial: AssistantSettings = AssistantSettings(
                 "Calendar" -> it.copy(calendarOn = on)
                 "Briefing" -> it.copy(briefingOn = on)
                 "Notifications" -> it.copy(notificationsOn = on)
-                else -> it.copy(powerButtonOn = on)
+                "PowerButton" -> it.copy(powerButtonOn = on)
+                else -> it.copy(wakeWordOn = on)
             }
         }
     }
@@ -45,6 +46,11 @@ class InMemorySettingsRepository(initial: AssistantSettings = AssistantSettings(
     override suspend fun setBriefingSources(sources: Set<String>) = state.update { it.copy(briefingSources = sources) }
     override suspend fun setBriefingSpeak(on: Boolean) = state.update { it.copy(briefingSpeak = on) }
     override suspend fun setLastBriefingDay(day: String?) = state.update { it.copy(lastBriefingDay = day) }
+    override suspend fun setWakeWordPhrases(phrases: List<String>) = state.update { it.copy(wakeWordPhrases = cleanPhrases(phrases)) }
+    override suspend fun setWakeWordSensitivity(name: String) {
+        requireSensitivity(name)
+        state.update { it.copy(wakeWordSensitivity = name) }
+    }
 
     override suspend fun setOnlineSpeechConsent(language: AppLanguage, allowed: Boolean) = state.update {
         it.copy(onlineSpeechConsent = if (allowed) it.onlineSpeechConsent + language else it.onlineSpeechConsent - language)

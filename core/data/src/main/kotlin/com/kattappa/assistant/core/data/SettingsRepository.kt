@@ -35,7 +35,22 @@ interface SettingsRepository {
     suspend fun setBriefingSpeak(on: Boolean)
 
     suspend fun setLastBriefingDay(day: String?)
+
+    /** Trimmed, upper-cased, blanks and duplicates dropped, longer than 40 characters dropped, at most 5 kept. */
+    suspend fun setWakeWordPhrases(phrases: List<String>)
+
+    /** Low, Medium or High; anything else is an error. */
+    suspend fun setWakeWordSensitivity(name: String)
 }
+
+internal fun cleanPhrases(phrases: List<String>): List<String> =
+    phrases.map { it.trim().replace(Regex("\\s+"), " ").uppercase() }
+        .filter { it.isNotEmpty() && it.length <= AssistantSettings.MAX_WAKE_WORD_PHRASE_LENGTH }
+        .distinct()
+        .take(AssistantSettings.MAX_WAKE_WORD_PHRASES)
+
+internal fun requireSensitivity(name: String) =
+    require(name in AssistantSettings.WAKE_WORD_SENSITIVITIES) { "Unknown wake-word sensitivity: $name" }
 
 internal fun clampMinutes(minutes: Int) = minutes.coerceIn(0, 1439)
 

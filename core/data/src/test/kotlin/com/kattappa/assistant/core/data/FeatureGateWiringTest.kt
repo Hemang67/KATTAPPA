@@ -45,4 +45,10 @@ class FeatureGateWiringTest {
         repo.setFeatureOn("Briefing", false)
         assertThat(gate.isEnabled(AssistantFeature.Briefing)).isFalse()
     }
+
+    @Test fun wakeWordSwitchMapsToItsFeature() = runTest {
+        repo.setFeatureOn("WakeWord", true)
+        assertThat(gate.states().filterValues { it.switchOn }.keys).containsExactly(AssistantFeature.WakeWord)
+        assertThat(gate.isEnabled(AssistantFeature.WakeWord)).isTrue()
+    }
 }
