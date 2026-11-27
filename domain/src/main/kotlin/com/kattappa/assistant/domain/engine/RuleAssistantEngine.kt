@@ -204,9 +204,9 @@ class RuleAssistantEngine(
             Command.Cancel -> cancel(l)
             Command.Weather -> weather(l)
             Command.CalendarToday -> calendarToday(l)
-            // Briefing and notification reading are completed in their own tasks; until then they are honest about being off.
+            // The briefing is completed in its own task; until then it is honest about being off.
             Command.Briefing -> EngineReply(Phrases.featureOff(AssistantFeature.Briefing, l))
-            is Command.ReadNotifications -> EngineReply(Phrases.featureOff(AssistantFeature.Notifications, l))
+            is Command.ReadNotifications -> readNotifications(command.from, l)
             is Command.Question -> ask(Kind.OfferSearch(command.text), Phrases.questionOffline(l), Phrases.sayYesOrNo(l))
             Command.Unknown -> EngineReply(Phrases.notUnderstood(l))
         }
@@ -222,6 +222,26 @@ class RuleAssistantEngine(
             },
         )
     }
+
+    private suspend fun readNotifications(from: String?, l: AppLanguage): EngineReply {
+        if (!features.gate.isEnabled(AssistantFeature.Notifications)) return EngineReply(Phrases.featureOff(AssistantFeature.Notifications, l))
+        // Message text is private: never read aloud from a locked phone.
+        if (features.lock.isLocked()) return EngineReply(Phrases.needUnlock(l))
+        val items = features.notifications.recent() // newest first
+        if (from == null) {
+            return EngineReply(if (items.isEmpty()) Phrases.noNotifications(l) else Phrases.notificationsSummary(items, l))
+        }
+        val theirs = items.filter { item -> item.sender?.let { sameSender(from, it) } == true }
+        if (theirs.isEmpty()) return EngineReply(Phrases.noNotificationsFrom(from, l))
+        val latest = theirs.take(MAX_NOTIFICATIONS_READ).reversed() // oldest first reads naturally
+        return EngineReply(Phrases.notificationsFrom(theirs.first().sender!!, latest.map { it.text }, l))
+    }
+
+    /** "harsh", "हर्ष" or "harsj" all find "Harsh Patel": the whole name or any single word of it, same rule as contacts. */
+    private fun sameSender(spoken: String, sender: String): Boolean =
+        (listOf(sender) + sender.split(' ').filter { it.isNotBlank() }).any { candidate ->
+            matcher.exact(spoken, candidate) || matcher.score(spoken, candidate) >= NAME_THRESHOLD
+        }
 
     private suspend fun calendarToday(l: AppLanguage): EngineReply {
         if (!features.gate.isEnabled(AssistantFeature.Calendar)) return EngineReply(Phrases.featureOff(AssistantFeature.Calendar, l))
@@ -403,5 +423,9 @@ class RuleAssistantEngine(
 
     private companion object {
         const val PENDING_TTL_MILLIS = 30_000L
+        const val MAX_NOTIFICATIONS_READ = 3
+
+        /** The same slightly-under-0.85 threshold the contact resolver uses. */
+        const val NAME_THRESHOLD = 0.85 - 1e-9
     }
 }

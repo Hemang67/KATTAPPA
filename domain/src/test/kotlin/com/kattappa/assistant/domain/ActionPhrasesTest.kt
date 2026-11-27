@@ -7,6 +7,7 @@ import com.kattappa.assistant.core.common.AppLanguage.GUJARATI
 import com.kattappa.assistant.core.common.AppLanguage.HINDI
 import com.kattappa.assistant.domain.command.ClockTime
 import com.kattappa.assistant.domain.feature.CalendarEvent
+import com.kattappa.assistant.domain.feature.NotificationItem
 import com.kattappa.assistant.domain.feature.WeatherReport
 import com.kattappa.assistant.domain.command.VolumeChange
 import org.junit.Test
@@ -57,6 +58,8 @@ class ActionPhrasesTest {
         "weatherNow" to { l -> Phrases.weatherNow(report, l) },
         "weatherNoLocation" to { l -> Phrases.weatherNoLocation(l) },
         "weatherUnreachable" to { l -> Phrases.weatherUnreachable(l) },
+        "noNotifications" to { l -> Phrases.noNotifications(l) },
+        "noNotificationsFrom" to { l -> Phrases.noNotificationsFrom("Harsh", l) },
         "calendarEmpty" to { l -> Phrases.calendarEmpty(l) },
         "needUnlock" to { l -> Phrases.needUnlock(l) },
         "cancelled" to { l -> Phrases.cancelled(l) },
@@ -293,5 +296,48 @@ class ActionPhrasesTest {
         }
         assertThat(Phrases.calendarToday(events, AppLanguage.HINDI, utc).any { it in '\u0900'..'\u097F' }).isTrue()
         assertThat(Phrases.calendarToday(events, AppLanguage.GUJARATI, utc).any { it in '\u0A80'..'\u0AFF' }).isTrue()
+    }
+
+    private fun note(app: String, sender: String?, text: String, at: Long = 0) = NotificationItem(app, sender, text, at)
+
+    @Test fun notificationsSummary_english_countsPerApp_mostRecentAppFirst() {
+        val items = listOf(note("WhatsApp", "Harsh", "hi"), note("Gmail", null, "Invoice"), note("WhatsApp", "Meera", "ok"))
+        assertThat(Phrases.notificationsSummary(items, AppLanguage.ENGLISH)).isEqualTo("You have 3 notifications: 2 from WhatsApp, 1 from Gmail.")
+    }
+
+    @Test fun notificationsSummary_oneNotification() {
+        assertThat(Phrases.notificationsSummary(listOf(note("Gmail", null, "x")), AppLanguage.ENGLISH))
+            .isEqualTo("You have 1 notification, from Gmail.")
+    }
+
+    @Test fun notificationsSummary_everyLanguage_nameTheAppsAndCount() {
+        val items = listOf(note("WhatsApp", "Harsh", "hi"), note("Gmail", null, "x"), note("WhatsApp", "Meera", "ok"))
+        for (l in AppLanguage.entries) {
+            val text = Phrases.notificationsSummary(items, l)
+            assertThat(text).contains("WhatsApp")
+            assertThat(text).contains("Gmail")
+            assertThat(text).contains("3")
+        }
+    }
+
+    @Test fun notificationsSummary_manyApps_namesFiveThenCountsTheOthers() {
+        val items = (1..8).map { note("App$it", null, "x") }
+        val text = Phrases.notificationsSummary(items, AppLanguage.ENGLISH)
+        assertThat(text).contains("App5")
+        assertThat(text).doesNotContain("App6")
+        assertThat(text).contains("3 more apps")
+    }
+
+    @Test fun notificationsFrom_english_readsTheLatestTexts() {
+        assertThat(Phrases.notificationsFrom("Harsh", listOf("Are you coming?", "I am outside."), AppLanguage.ENGLISH))
+            .isEqualTo("From Harsh: Are you coming? I am outside.")
+    }
+
+    @Test fun notificationsFrom_everyLanguage_containsNameAndText() {
+        for (l in AppLanguage.entries) {
+            val text = Phrases.notificationsFrom("Harsh", listOf("Are you coming?"), l)
+            assertThat(text).contains("Harsh")
+            assertThat(text).contains("Are you coming?")
+        }
     }
 }

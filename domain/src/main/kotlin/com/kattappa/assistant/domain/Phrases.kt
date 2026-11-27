@@ -7,6 +7,7 @@ import com.kattappa.assistant.core.common.AppLanguage.HINDI
 import com.kattappa.assistant.domain.command.ClockTime
 import com.kattappa.assistant.domain.feature.AssistantFeature
 import com.kattappa.assistant.domain.feature.CalendarEvent
+import com.kattappa.assistant.domain.feature.NotificationItem
 import java.time.ZoneId
 import com.kattappa.assistant.domain.feature.WeatherReport
 import com.kattappa.assistant.domain.command.VolumeChange
@@ -406,6 +407,44 @@ object Phrases {
     /** "9:30 AM", "4 PM" (a whole hour drops ":00"); Hindi and Gujarati name the part of the day. */
     private fun eventTime(time: ClockTime, l: AppLanguage): String = timeBase(time, l).replace(":00", "")
 
+    // ---- notifications
+
+    fun noNotifications(l: AppLanguage) = pick(l, "You have no new notifications.", "आपके कोई नए नोटिफिकेशन नहीं हैं।", "તમારા કોઈ નવા નોટિફિકેશન નથી.")
+
+    fun noNotificationsFrom(sender: String, l: AppLanguage) = pick(
+        l,
+        "I don't see any notifications from $sender.",
+        "मुझे $sender का कोई नोटिफिकेशन नहीं दिख रहा।",
+        "મને $sender તરફથી કોઈ નોટિફિકેશન દેખાતું નથી.",
+    )
+
+    /** "You have 3 notifications: 2 from WhatsApp, 1 from Gmail." Apps are ordered by their newest notification. */
+    fun notificationsSummary(items: List<NotificationItem>, l: AppLanguage): String {
+        val n = items.size
+        val perApp = items.groupingBy { it.appLabel }.eachCount().entries.toList() // keeps first-seen (newest) order
+        val shown = perApp.take(MAX_SPOKEN_APPS)
+        val moreApps = perApp.size - shown.size
+        if (n == 1) {
+            val app = shown.single().key
+            return pick(l, "You have 1 notification, from $app.", "आपके पास 1 नोटिफिकेशन है, $app से।", "તમારી પાસે 1 નોટિફિકેશન છે, $app તરફથી.")
+        }
+        val en = shown.joinToString(", ") { "${it.value} from ${it.key}" } + (if (moreApps > 0) ", and $moreApps more apps" else "")
+        val hi = shown.joinToString(", ") { "${it.key} से ${it.value}" } + (if (moreApps > 0) ", और $moreApps और ऐप" else "")
+        val gu = shown.joinToString(", ") { "${it.key} તરફથી ${it.value}" } + (if (moreApps > 0) ", અને $moreApps વધુ એપ" else "")
+        return pick(
+            l,
+            "You have $n notifications: $en.",
+            "आपके $n नोटिफिकेशन हैं: $hi।",
+            "તમારી પાસે $n નોટિફિકેશન છે: $gu.",
+        )
+    }
+
+    /** [texts] are in the order to be read (oldest first). */
+    fun notificationsFrom(sender: String, texts: List<String>, l: AppLanguage): String {
+        val body = texts.joinToString(" ") { if (it.trimEnd().last() in ".!?।") it.trim() else it.trim() + "." }
+        return pick(l, "From $sender: $body", "$sender की ओर से: $body", "$sender તરફથી: $body")
+    }
+
     /** Said instead of reading private information while the phone is locked. */
     fun needUnlock(l: AppLanguage) = pick(
         l,
@@ -511,4 +550,5 @@ object Phrases {
     }
 
     private const val MAX_SPOKEN_EVENTS = 5
+    private const val MAX_SPOKEN_APPS = 5
 }

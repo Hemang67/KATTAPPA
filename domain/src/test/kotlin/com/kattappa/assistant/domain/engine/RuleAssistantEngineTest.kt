@@ -512,9 +512,72 @@ class RuleAssistantEngineTest {
         assertThat(say("आज का कैलेंडर", language = HINDI).text).isEqualTo(Phrases.calendarEmpty(HINDI))
     }
 
-    @Test fun briefingAndNotifications_whenOff_sayTheyAreOff() = runTest {
-        assertThat(say("give me today's briefing").text).isEqualTo(Phrases.featureOff(AssistantFeature.Briefing, ENGLISH))
+    // ======================================================================== notifications (opt-in)
+
+    private fun note(app: String, sender: String?, text: String, at: Long) =
+        com.kattappa.assistant.domain.feature.NotificationItem(app, sender, text, at)
+
+    private val inbox = listOf( // newest first
+        note("WhatsApp", "Harsh Patel", "I am outside.", 30),
+        note("Gmail", null, "Invoice 1042", 20),
+        note("WhatsApp", "Harsh Patel", "Are you coming?", 10),
+        note("WhatsApp", "Meera Joshi", "Thanks!", 5),
+    )
+
+    @Test fun notifications_whenOff_saysOff_andReadsNothing() = runTest {
+        features.notifications.items = inbox
         assertThat(say("what messages arrived").text).isEqualTo(Phrases.featureOff(AssistantFeature.Notifications, ENGLISH))
+        assertThat(features.notifications.calls).isEqualTo(0)
+    }
+
+    @Test fun notifications_accessRevoked_saysOff() = runTest {
+        features.on += AssistantFeature.Notifications
+        features.requirementMet = { it != AssistantFeature.Notifications }
+        features.notifications.items = inbox
+        assertThat(say("what messages arrived").text).isEqualTo(Phrases.featureOff(AssistantFeature.Notifications, ENGLISH))
+        assertThat(features.notifications.calls).isEqualTo(0)
+    }
+
+    @Test fun notifications_whileLocked_asksToUnlock_andReadsNothing() = runTest {
+        features.on += AssistantFeature.Notifications
+        features.lock.locked = true
+        features.notifications.items = inbox
+        assertThat(say("what messages arrived").text).isEqualTo(Phrases.needUnlock(ENGLISH))
+        assertThat(features.notifications.calls).isEqualTo(0)
+    }
+
+    @Test fun notifications_summary_countsPerApp() = runTest {
+        features.on += AssistantFeature.Notifications
+        features.notifications.items = inbox
+        assertThat(say("what messages arrived").text).isEqualTo("You have 4 notifications: 3 from WhatsApp, 1 from Gmail.")
+    }
+
+    @Test fun notifications_fromSender_readsTheirLatestTexts_oldestFirst() = runTest {
+        features.on += AssistantFeature.Notifications
+        features.notifications.items = inbox
+        assertThat(say("read Harsh's message").text).isEqualTo("From Harsh Patel: Are you coming? I am outside.")
+    }
+
+    @Test fun notifications_fromSender_matchesByFirstName_andByHindiSpelling() = runTest {
+        features.on += AssistantFeature.Notifications
+        features.notifications.items = inbox
+        assertThat(say("read messages from meera").text).isEqualTo("From Meera Joshi: Thanks!")
+        assertThat(say("हर्ष का मैसेज पढ़ो", language = HINDI).text).contains("Harsh Patel")
+    }
+
+    @Test fun notifications_none_saysNone() = runTest {
+        features.on += AssistantFeature.Notifications
+        assertThat(say("what messages arrived").text).isEqualTo(Phrases.noNotifications(ENGLISH))
+    }
+
+    @Test fun notifications_fromSenderWithNone_saysNoneFromThem() = runTest {
+        features.on += AssistantFeature.Notifications
+        features.notifications.items = inbox
+        assertThat(say("read Suresh's message").text).isEqualTo(Phrases.noNotificationsFrom("suresh", ENGLISH))
+    }
+
+    @Test fun briefing_whenOff_saysOff() = runTest {
+        assertThat(say("give me today's briefing").text).isEqualTo(Phrases.featureOff(AssistantFeature.Briefing, ENGLISH))
     }
 
     // ======================================================================== Hindi and Gujarati

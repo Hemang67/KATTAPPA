@@ -16,7 +16,7 @@ import com.kattappa.assistant.domain.feature.DeviceLock
 import com.kattappa.assistant.integration.system.FeatureRequirementsReader
 import com.kattappa.assistant.domain.feature.FeatureGate
 import com.kattappa.assistant.domain.feature.FeatureServices
-import com.kattappa.assistant.domain.feature.NotificationSource
+import com.kattappa.assistant.integration.notifications.NotificationStore
 import com.kattappa.assistant.integration.weather.OpenMeteoClient
 import com.kattappa.assistant.integration.weather.OpenMeteoWeatherSource
 import okhttp3.OkHttpClient
@@ -77,9 +77,12 @@ object AppModule {
     }
 
     /**
-     * The five opt-in features. Notifications and the briefing are still unbound (later tasks), so they read as
-     * inert; the rest follow the real state of their requirement.
+     * The five opt-in features, each following the real state of its requirement. The briefing source list is
+     * still unbound (a later task).
      */
+    @Provides
+    fun featureGate(services: FeatureServices): FeatureGate = services.gate
+
     @Provides
     @Singleton
     fun featureServices(
@@ -87,6 +90,7 @@ object AppModule {
         http: OkHttpClient,
         requirements: FeatureRequirementsReader,
         calendar: CalendarSource,
+        notifications: NotificationStore,
         lock: DeviceLock,
     ): FeatureServices = FeatureServices(
         gate = FeatureGate(
@@ -106,7 +110,7 @@ object AppModule {
         ),
         weather = OpenMeteoWeatherSource(OpenMeteoClient(http), place = { settings.settings.first().weatherPlace }, clock = System::currentTimeMillis),
         calendar = calendar,
-        notifications = NotificationSource { emptyList() },
+        notifications = notifications,
         lock = lock,
         briefingSources = { emptySet() },
     )

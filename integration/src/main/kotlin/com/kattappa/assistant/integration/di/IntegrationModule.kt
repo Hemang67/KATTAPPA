@@ -13,6 +13,9 @@ import com.kattappa.assistant.domain.feature.DeviceLock
 import com.kattappa.assistant.integration.calendar.AndroidCalendarSource
 import com.kattappa.assistant.integration.system.AndroidDeviceLock
 import com.kattappa.assistant.integration.system.FeatureRequirementsReader
+import com.kattappa.assistant.domain.feature.FeatureGate
+import com.kattappa.assistant.integration.notifications.NotificationRecorder
+import com.kattappa.assistant.integration.notifications.NotificationStore
 import com.kattappa.assistant.integration.system.AndroidPackageChecker
 import com.kattappa.assistant.integration.weather.AndroidDeviceLocation
 import com.kattappa.assistant.integration.weather.CityGeocoder
@@ -64,6 +67,11 @@ object IntegrationModule {
     @Provides
     @Singleton
     fun featureRequirements(@ApplicationContext context: Context): FeatureRequirementsReader = FeatureRequirementsReader(context)
+
+    @Provides
+    @Singleton
+    fun notificationRecorder(@ApplicationContext context: Context, store: NotificationStore, gate: FeatureGate): NotificationRecorder =
+        NotificationRecorder(store, gate, ownPackage = context.packageName)
 
     @Provides
     @Singleton

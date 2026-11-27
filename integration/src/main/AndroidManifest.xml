@@ -22,6 +22,22 @@
     <!-- "What's on my calendar": read only when the owner has switched Calendar on in Settings and allowed it. -->
     <uses-permission android:name="android.permission.READ_CALENDAR" />
 
+    <application>
+        <!--
+            Bound by Android only after the owner grants notification access (offered only when "Notification
+            reading" is switched on in Settings). It records nothing unless that feature is enabled.
+        -->
+        <service
+            android:name=".notifications.KattappaNotificationListener"
+            android:exported="true"
+            android:label="KATTAPPA"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
+    </application>
+
     <!-- Targeted package visibility only; KATTAPPA never declares QUERY_ALL_PACKAGES. -->
     <queries>
         <package android:name="com.whatsapp" />
