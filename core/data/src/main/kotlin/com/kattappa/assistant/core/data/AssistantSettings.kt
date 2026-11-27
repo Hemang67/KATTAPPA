@@ -15,6 +15,8 @@ data class AssistantSettings(
     val voiceDepth: Float = DEFAULT_DEPTH,
     /** Languages the owner allowed to use Google's online speech recognition. */
     val onlineSpeechConsent: Set<AppLanguage> = emptySet(),
+    /** Place calls straight away after a spoken yes, instead of opening the dialler (needs CALL_PHONE). */
+    val directCall: Boolean = false,
 ) {
     companion object {
         const val DEFAULT_DEPTH = 0.9f

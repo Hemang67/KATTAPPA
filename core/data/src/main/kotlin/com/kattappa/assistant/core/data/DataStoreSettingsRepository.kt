@@ -29,6 +29,7 @@ class DataStoreSettingsRepository(private val dataStore: DataStore<Preferences>)
                 messagingApp = MessagingApp.fromName(p[MESSAGING_APP]),
                 onboardingCompleted = p[ONBOARDING_COMPLETED] ?: false,
                 updateAutoCheck = p[UPDATE_AUTO_CHECK] ?: true,
+                directCall = p[DIRECT_CALL] ?: false,
                 voiceIds = AppLanguage.entries.mapNotNull { l -> p[voiceKey(l)]?.let { l to it } }.toMap(),
                 voiceDepth = clampDepth(p[VOICE_DEPTH] ?: AssistantSettings.DEFAULT_DEPTH),
                 onlineSpeechConsent = (p[ONLINE_SPEECH] ?: emptySet())
@@ -53,6 +54,10 @@ class DataStoreSettingsRepository(private val dataStore: DataStore<Preferences>)
         dataStore.edit { it[UPDATE_AUTO_CHECK] = on }
     }
 
+    override suspend fun setDirectCall(on: Boolean) {
+        dataStore.edit { it[DIRECT_CALL] = on }
+    }
+
     override suspend fun setVoice(language: AppLanguage, voiceId: String?) {
         dataStore.edit { if (voiceId == null) it.remove(voiceKey(language)) else it[voiceKey(language)] = voiceId }
     }
@@ -71,6 +76,7 @@ class DataStoreSettingsRepository(private val dataStore: DataStore<Preferences>)
     private companion object {
         fun voiceKey(language: AppLanguage) = stringPreferencesKey("voice_${language.tag}")
         val VOICE_DEPTH = floatPreferencesKey("voice_depth")
+        val DIRECT_CALL = booleanPreferencesKey("direct_call")
         val ONLINE_SPEECH = stringSetPreferencesKey("online_speech")
         val LANGUAGE = stringPreferencesKey("language")
         val MESSAGING_APP = stringPreferencesKey("messaging_app")

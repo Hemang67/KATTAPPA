@@ -24,6 +24,8 @@ class InMemorySettingsRepository(initial: AssistantSettings = AssistantSettings(
 
     override suspend fun setVoiceDepth(depth: Float) = state.update { it.copy(voiceDepth = clampDepth(depth)) }
 
+    override suspend fun setDirectCall(on: Boolean) = state.update { it.copy(directCall = on) }
+
     override suspend fun setOnlineSpeechConsent(language: AppLanguage, allowed: Boolean) = state.update {
         it.copy(onlineSpeechConsent = if (allowed) it.onlineSpeechConsent + language else it.onlineSpeechConsent - language)
     }

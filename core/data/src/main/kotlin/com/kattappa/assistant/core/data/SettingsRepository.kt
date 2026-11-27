@@ -18,6 +18,8 @@ interface SettingsRepository {
     suspend fun setVoiceDepth(depth: Float)
 
     suspend fun setOnlineSpeechConsent(language: AppLanguage, allowed: Boolean)
+
+    suspend fun setDirectCall(on: Boolean)
 }
 
 internal fun clampDepth(depth: Float) = depth.coerceIn(AssistantSettings.MIN_DEPTH, AssistantSettings.MAX_DEPTH)

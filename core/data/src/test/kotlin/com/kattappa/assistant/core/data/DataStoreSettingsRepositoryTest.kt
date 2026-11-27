@@ -132,13 +132,23 @@ class DataStoreSettingsRepositoryTest {
         }
     }
 
+    @Test fun directCall_defaultsOff_andRoundTrips() = runTest {
+        withRepository { repo, _ ->
+            assertThat(repo.settings.first().directCall).isFalse()
+            repo.setDirectCall(true)
+        }
+        withRepository { repo, _ -> assertThat(repo.settings.first().directCall).isTrue() }
+    }
+
     @Test fun inMemoryRepository_behavesTheSame() = runTest {
         val repo = InMemorySettingsRepository()
         repo.setVoice(AppLanguage.HINDI, "v1")
         repo.setVoiceDepth(2f)
         repo.setOnlineSpeechConsent(AppLanguage.GUJARATI, true)
         repo.setLanguage(AppLanguage.GUJARATI)
+        repo.setDirectCall(true)
         val s = repo.settings.first()
+        assertThat(s.directCall).isTrue()
         assertThat(s.voiceIds).containsExactly(AppLanguage.HINDI, "v1")
         assertThat(s.voiceDepth).isEqualTo(1.0f)
         assertThat(s.onlineSpeechConsent).containsExactly(AppLanguage.GUJARATI)

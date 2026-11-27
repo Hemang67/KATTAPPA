@@ -192,7 +192,7 @@ class CommandParserTest {
     }
 
     @Test fun parseBest_questionDoesNotBeatARealCommand() {
-        val (command, _) = CommandParser.parseBest(listOf("what open camera", "open camera"))
+        val (command, _) = CommandParser.parseBest(listOf("what is camera", "open camera"))
         assertThat(command).isEqualTo(OpenApp("camera"))
     }
 
