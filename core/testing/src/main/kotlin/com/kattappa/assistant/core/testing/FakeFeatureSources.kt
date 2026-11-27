@@ -73,6 +73,7 @@ class FakeFeatures(
         notifications = notifications,
         lock = lock,
         briefingSources = { briefingSources.toSet() },
+        zone = java.time.ZoneOffset.UTC,
     )
 }
 

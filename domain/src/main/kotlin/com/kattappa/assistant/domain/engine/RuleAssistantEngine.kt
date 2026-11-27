@@ -203,6 +203,7 @@ class RuleAssistantEngine(
             Command.CheckUpdates -> EngineReply("", AssistantAction.CheckUpdates)
             Command.Cancel -> cancel(l)
             Command.Weather -> weather(l)
+            Command.CalendarToday -> calendarToday(l)
             // Briefing and notification reading are completed in their own tasks; until then they are honest about being off.
             Command.Briefing -> EngineReply(Phrases.featureOff(AssistantFeature.Briefing, l))
             is Command.ReadNotifications -> EngineReply(Phrases.featureOff(AssistantFeature.Notifications, l))
@@ -220,6 +221,14 @@ class RuleAssistantEngine(
                 WeatherResult.Unreachable -> Phrases.weatherUnreachable(l)
             },
         )
+    }
+
+    private suspend fun calendarToday(l: AppLanguage): EngineReply {
+        if (!features.gate.isEnabled(AssistantFeature.Calendar)) return EngineReply(Phrases.featureOff(AssistantFeature.Calendar, l))
+        // Private information is never read aloud from a locked phone.
+        if (features.lock.isLocked()) return EngineReply(Phrases.needUnlock(l))
+        val events = features.calendar.today()
+        return EngineReply(if (events.isEmpty()) Phrases.calendarEmpty(l) else Phrases.calendarToday(events, l, features.zone))
     }
 
     private fun cancel(l: AppLanguage): EngineReply {

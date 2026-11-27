@@ -464,6 +464,54 @@ class RuleAssistantEngineTest {
             .isEqualTo(Phrases.weatherNoLocation(com.kattappa.assistant.core.common.AppLanguage.GUJARATI))
     }
 
+    // ======================================================================== calendar (opt-in)
+
+    private val standup = com.kattappa.assistant.domain.feature.CalendarEvent(
+        "Standup",
+        java.time.LocalDateTime.of(2026, 11, 27, 9, 30).toInstant(java.time.ZoneOffset.UTC).toEpochMilli(),
+        java.time.LocalDateTime.of(2026, 11, 27, 10, 0).toInstant(java.time.ZoneOffset.UTC).toEpochMilli(),
+        false,
+    )
+
+    @Test fun calendar_whenOff_saysOff_andNeverReadsEvents() = runTest {
+        features.calendar.events = listOf(standup)
+        assertThat(say("what's on my calendar").text).isEqualTo(Phrases.featureOff(AssistantFeature.Calendar, ENGLISH))
+        assertThat(features.calendar.calls).isEqualTo(0)
+    }
+
+    @Test fun calendar_switchOnButPermissionRevoked_saysOff() = runTest {
+        features.on += AssistantFeature.Calendar
+        features.requirementMet = { it != AssistantFeature.Calendar }
+        features.calendar.events = listOf(standup)
+        assertThat(say("what's on my calendar").text).isEqualTo(Phrases.featureOff(AssistantFeature.Calendar, ENGLISH))
+        assertThat(features.calendar.calls).isEqualTo(0)
+    }
+
+    @Test fun calendar_whileLocked_asksToUnlock_andReadsNothing() = runTest {
+        features.on += AssistantFeature.Calendar
+        features.lock.locked = true
+        features.calendar.events = listOf(standup)
+        assertThat(say("what's on my calendar").text).isEqualTo(Phrases.needUnlock(ENGLISH))
+        assertThat(features.calendar.calls).isEqualTo(0)
+    }
+
+    @Test fun calendar_unlocked_listsEventsWithTimes() = runTest {
+        features.on += AssistantFeature.Calendar
+        features.calendar.events = listOf(standup)
+        assertThat(say("what's on my calendar").text)
+            .isEqualTo(Phrases.calendarToday(listOf(standup), ENGLISH, features.services.zone))
+    }
+
+    @Test fun calendar_noEvents_saysNothingScheduled() = runTest {
+        features.on += AssistantFeature.Calendar
+        assertThat(say("what's on my calendar").text).isEqualTo(Phrases.calendarEmpty(ENGLISH))
+    }
+
+    @Test fun calendar_isAnsweredInHindi() = runTest {
+        features.on += AssistantFeature.Calendar
+        assertThat(say("आज का कैलेंडर", language = HINDI).text).isEqualTo(Phrases.calendarEmpty(HINDI))
+    }
+
     @Test fun briefingAndNotifications_whenOff_sayTheyAreOff() = runTest {
         assertThat(say("give me today's briefing").text).isEqualTo(Phrases.featureOff(AssistantFeature.Briefing, ENGLISH))
         assertThat(say("what messages arrived").text).isEqualTo(Phrases.featureOff(AssistantFeature.Notifications, ENGLISH))

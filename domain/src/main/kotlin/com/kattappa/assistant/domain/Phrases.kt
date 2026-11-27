@@ -6,6 +6,8 @@ import com.kattappa.assistant.core.common.AppLanguage.GUJARATI
 import com.kattappa.assistant.core.common.AppLanguage.HINDI
 import com.kattappa.assistant.domain.command.ClockTime
 import com.kattappa.assistant.domain.feature.AssistantFeature
+import com.kattappa.assistant.domain.feature.CalendarEvent
+import java.time.ZoneId
 import com.kattappa.assistant.domain.feature.WeatherReport
 import com.kattappa.assistant.domain.command.VolumeChange
 import java.time.LocalDate
@@ -363,6 +365,55 @@ object Phrases {
         "હું હમણાં હવામાન સેવા સુધી પહોંચી શક્યો નહીં. કૃપા કરીને પછી ફરી પ્રયાસ કરો.",
     )
 
+    // ---- calendar
+
+    fun calendarEmpty(l: AppLanguage) = pick(
+        l,
+        "You have nothing scheduled today.",
+        "आज आपका कुछ भी तय नहीं है।",
+        "આજે તમારું કંઈ નક્કી નથી.",
+    )
+
+    /** Reads up to five events, then counts the rest. [zone] is where the times are said. */
+    fun calendarToday(events: List<CalendarEvent>, l: AppLanguage, zone: ZoneId): String {
+        val n = events.size
+        val spoken = events.take(MAX_SPOKEN_EVENTS)
+        val rest = n - spoken.size
+        val parts = spoken.map { eventPart(it, l, zone) }
+        return when (l) {
+            ENGLISH -> {
+                val list = if (n == 1) ": ${parts.single()}." else ". " + parts.joinToString(", then ") + (if (rest > 0) ", and $rest more" else "") + "."
+                (if (n == 1) "You have 1 event today" else "You have $n events today") + list
+            }
+            HINDI -> {
+                val list = if (n == 1) ": ${parts.single()}।" else "। " + parts.joinToString(", फिर ") + (if (rest > 0) ", और $rest और" else "") + "।"
+                (if (n == 1) "आज आपका 1 कार्यक्रम है" else "आज आपके $n कार्यक्रम हैं") + list
+            }
+            GUJARATI -> {
+                val list = if (n == 1) ": ${parts.single()}." else ". " + parts.joinToString(", પછી ") + (if (rest > 0) ", અને $rest વધુ" else "") + "."
+                (if (n == 1) "આજે તમારો 1 કાર્યક્રમ છે" else "આજે તમારા $n કાર્યક્રમો છે") + list
+            }
+        }
+    }
+
+    private fun eventPart(e: CalendarEvent, l: AppLanguage, zone: ZoneId): String {
+        if (e.allDay) return pick(l, "${e.title} all day", "${e.title} पूरे दिन", "${e.title} આખો દિવસ")
+        val start = java.time.Instant.ofEpochMilli(e.startMillis).atZone(zone)
+        val time = eventTime(ClockTime(start.hour, start.minute), l)
+        return pick(l, "${e.title} at $time", "${e.title} $time बजे", "${e.title} $time વાગ્યે")
+    }
+
+    /** "9:30 AM", "4 PM" (a whole hour drops ":00"); Hindi and Gujarati name the part of the day. */
+    private fun eventTime(time: ClockTime, l: AppLanguage): String = timeBase(time, l).replace(":00", "")
+
+    /** Said instead of reading private information while the phone is locked. */
+    fun needUnlock(l: AppLanguage) = pick(
+        l,
+        "Please unlock your phone first, then ask again.",
+        "कृपया पहले अपना फ़ोन अनलॉक कीजिए, फिर दोबारा पूछिए।",
+        "કૃપા કરીને પહેલા તમારો ફોન અનલૉક કરો, પછી ફરી પૂછો.",
+    )
+
     /** What KATTAPPA says when a feature is asked for but is not switched on (or its permission is gone). */
     fun featureOff(feature: AssistantFeature, l: AppLanguage) = when (feature) {
         AssistantFeature.Weather -> pick(
@@ -458,4 +509,6 @@ object Phrases {
         HINDI -> hindi
         GUJARATI -> gujarati
     }
+
+    private const val MAX_SPOKEN_EVENTS = 5
 }

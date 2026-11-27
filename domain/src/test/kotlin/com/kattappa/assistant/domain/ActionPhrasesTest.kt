@@ -6,6 +6,7 @@ import com.kattappa.assistant.core.common.AppLanguage.ENGLISH
 import com.kattappa.assistant.core.common.AppLanguage.GUJARATI
 import com.kattappa.assistant.core.common.AppLanguage.HINDI
 import com.kattappa.assistant.domain.command.ClockTime
+import com.kattappa.assistant.domain.feature.CalendarEvent
 import com.kattappa.assistant.domain.feature.WeatherReport
 import com.kattappa.assistant.domain.command.VolumeChange
 import org.junit.Test
@@ -56,6 +57,8 @@ class ActionPhrasesTest {
         "weatherNow" to { l -> Phrases.weatherNow(report, l) },
         "weatherNoLocation" to { l -> Phrases.weatherNoLocation(l) },
         "weatherUnreachable" to { l -> Phrases.weatherUnreachable(l) },
+        "calendarEmpty" to { l -> Phrases.calendarEmpty(l) },
+        "needUnlock" to { l -> Phrases.needUnlock(l) },
         "cancelled" to { l -> Phrases.cancelled(l) },
         "sayYesOrNo" to { l -> Phrases.sayYesOrNo(l) },
         "failed" to { l -> Phrases.failed(l) },
@@ -248,5 +251,47 @@ class ActionPhrasesTest {
         for (code in listOf(0, 3, 63, 95)) {
             assertThat(AppLanguage.entries.map { Phrases.weatherCondition(code, it) }.toSet()).hasSize(3)
         }
+    }
+
+    private val utc = java.time.ZoneOffset.UTC
+    private fun at(hour: Int, minute: Int) = java.time.LocalDateTime.of(2026, 11, 28, hour, minute).toInstant(utc).toEpochMilli()
+    private fun event(title: String, hour: Int, minute: Int, allDay: Boolean = false) =
+        CalendarEvent(title, at(hour, minute), at(hour + 1, minute), allDay)
+
+    @Test fun calendarToday_english_twoEvents() {
+        val text = Phrases.calendarToday(listOf(event("Standup", 9, 30), event("Dentist", 16, 0)), AppLanguage.ENGLISH, utc)
+        assertThat(text).isEqualTo("You have 2 events today. Standup at 9:30 AM, then Dentist at 4 PM.")
+    }
+
+    @Test fun calendarToday_english_oneEvent() {
+        assertThat(Phrases.calendarToday(listOf(event("Standup", 9, 30)), AppLanguage.ENGLISH, utc))
+            .isEqualTo("You have 1 event today: Standup at 9:30 AM.")
+    }
+
+    @Test fun calendarToday_allDayEventsSayAllDay() {
+        val text = Phrases.calendarToday(listOf(event("Diwali", 0, 0, allDay = true)), AppLanguage.ENGLISH, utc)
+        assertThat(text).contains("Diwali all day")
+        assertThat(text).doesNotContain("AM")
+    }
+
+    @Test fun calendarToday_manyEvents_readsFiveThenCountsTheRest() {
+        val many = (1..8).map { event("E$it", 8 + it, 0) }
+        val text = Phrases.calendarToday(many, AppLanguage.ENGLISH, utc)
+        assertThat(text).contains("You have 8 events today.")
+        assertThat(text).contains("E5")
+        assertThat(text).doesNotContain("E6")
+        assertThat(text).contains("and 3 more")
+    }
+
+    @Test fun calendarToday_hindiAndGujarati_namesEveryEvent_inTheirScript() {
+        val events = listOf(event("Standup", 9, 30), event("Dentist", 16, 0))
+        for (l in listOf(AppLanguage.HINDI, AppLanguage.GUJARATI)) {
+            val text = Phrases.calendarToday(events, l, utc)
+            assertThat(text).contains("Standup")
+            assertThat(text).contains("Dentist")
+            assertThat(text).contains("2")
+        }
+        assertThat(Phrases.calendarToday(events, AppLanguage.HINDI, utc).any { it in '\u0900'..'\u097F' }).isTrue()
+        assertThat(Phrases.calendarToday(events, AppLanguage.GUJARATI, utc).any { it in '\u0A80'..'\u0AFF' }).isTrue()
     }
 }

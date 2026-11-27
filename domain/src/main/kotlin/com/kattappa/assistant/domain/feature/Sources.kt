@@ -54,4 +54,6 @@ class FeatureServices(
     val lock: DeviceLock,
     /** The sources the owner ticked for the briefing. */
     val briefingSources: suspend () -> Set<BriefingSource>,
+    /** The phone's time zone, for saying event times. */
+    val zone: java.time.ZoneId = java.time.ZoneId.systemDefault(),
 )

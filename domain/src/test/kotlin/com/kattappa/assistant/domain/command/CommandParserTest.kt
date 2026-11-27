@@ -224,4 +224,16 @@ class CommandParserTest {
         assertThat(CommandParser.parse("read messages from harsh")).isEqualTo(ReadNotifications("harsh"))
         assertThat(CommandParser.parse("send a message to harsh")).isInstanceOf(Message::class.java)
     }
+
+    @Test fun calendarToday_inAllThreeLanguages() {
+        for (phrase in listOf("what's on my calendar", "do I have any meetings today", "आज का कैलेंडर", "आज की मीटिंग क्या हैं", "મારું કેલેન્ડર", "આજના કાર્યક્રમો શું છે")) {
+            assertThat(CommandParser.parse(phrase)).isEqualTo(Command.CalendarToday)
+        }
+    }
+
+    @Test fun calendarWords_doNotStealOtherCommands() {
+        assertThat(CommandParser.parse("set an alarm for the meeting at 6:30 am")).isInstanceOf(Command.SetAlarm::class.java)
+        assertThat(CommandParser.parse("message Harsh that the meeting is at 5")).isInstanceOf(Message::class.java)
+        assertThat(CommandParser.parse("open calendar")).isEqualTo(OpenApp("calendar"))
+    }
 }

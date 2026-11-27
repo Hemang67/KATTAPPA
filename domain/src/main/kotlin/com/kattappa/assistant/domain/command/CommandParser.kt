@@ -23,6 +23,7 @@ object CommandParser {
             ?: alarm(u)
             ?: timer(u)
             ?: clock(u)
+            ?: calendar(u)
             ?: callAgain(u)
             ?: callNumber(u)
             ?: message(u)
@@ -151,6 +152,13 @@ object CommandParser {
         if (asksTime) return Command.TimeNow
         if (w.hasAny(L.dateWords) || ("day" in w && w.hasAny(L.whatWords))) return Command.DateToday
         return null
+    }
+
+    /** "what's on my calendar": only when no more specific rule (alarm, message, open) claimed it first. */
+    private fun calendar(u: Utterance): Command? {
+        val w = u.words
+        if (!w.hasAny(L.calendarWords) || w.hasAny(L.calendarWriteVerbs) || w.hasAny(L.openVerbs)) return null
+        return Command.CalendarToday
     }
 
     private fun callAgain(u: Utterance): Command? {

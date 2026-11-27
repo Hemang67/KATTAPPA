@@ -11,6 +11,14 @@ import com.kattappa.assistant.domain.text.TextNormalizer
 object Lexicon {
     private fun words(vararg w: String): Set<String> = w.map(TextNormalizer::normalize).toSet()
 
+    // ---- answers to a question
+    val yesWords = words(
+        "yes", "yeah", "yep", "yup", "ok", "okay", "sure", "haan", "han", "ha", "haa",
+        "हाँ", "हां", "हा", "ठीक", "ठीक है", "जी", "जी हाँ", "जी हां", "बिल्कुल",
+        "હા", "જી", "બરાબર", "ઠીક છે", "ચોક્કસ",
+    )
+    val noWords = words("no", "nope", "nah", "nahi", "na", "नहीं", "नही", "ना", "ના", "નહીં", "નહિ")
+
     // ---- whole-utterance and simple triggers
     val cancelPhrases = words(
         "cancel", "cancel that", "cancel it", "stop", "never mind", "nevermind", "forget it",
@@ -49,6 +57,16 @@ object Lexicon {
     val timerWords = words("timer", "countdown", "टाइमर", "टायमर", "ટાઈમર", "ટાઇમર")
     val whatWords = words("what", "whats", "which", "current", "tell")
     val dateWords = words("date", "तारीख", "તારીખ")
+
+    /** "what's on my calendar", "any meetings today". */
+    val calendarWords = words(
+        "calendar", "schedule", "agenda", "meeting", "meetings", "appointment", "appointments", "events",
+        "कैलेंडर", "कैलेण्डर", "शेड्यूल", "मीटिंग", "मीटिंग्स", "अपॉइंटमेंट", "कार्यक्रम",
+        "કેલેન્ડર", "કૅલેન્ડર", "શેડ્યૂલ", "મીટિંગ", "મીટિંગ્સ", "એપોઇન્ટમેન્ટ", "કાર્યક્રમ", "કાર્યક્રમો",
+    )
+
+    /** "add / set up a meeting" is not a question about the calendar. */
+    val calendarWriteVerbs = words("add", "create", "set", "book", "make", "सेट", "जोड़ो", "બનાવો", "ઉમેરો")
 
     // ---- calls and messages
     val callWords = words("call", "dial", "ring", "phone", "कॉल", "फोन", "डायल", "કૉલ", "કોલ", "ફોન", "ડાયલ")
@@ -102,6 +120,11 @@ object Lexicon {
 
     /** Words to skip when looking for the person in a message. */
     val messageSkip: Set<String> = messageVerbs + messagingAppWords + businessWords + doVerbs + fillers + particles + separators
+
+    /** Never part of a person's name in "read Harsh's message from …". */
+    val notificationSkip: Set<String> = words("read", "from", "of", "s", "tell", "me", "what", "which", "any", "new", "latest", "show", "get", "have", "has", "is", "are", "i", "my",
+        "कौन", "से", "कोई", "क्या", "नए", "नया", "नई", "हैं", "है", "मेरे", "मेरा", "મારા", "કયા", "કોઈ", "શું", "નવા", "નવો", "છે", "છો") +
+        messageNouns + fillers + particles
 
     /** Words to skip when looking for the person in a call. */
     val callSkip: Set<String> = callWords + doVerbs + fillers + openVerbs + particles

@@ -8,6 +8,11 @@ import com.kattappa.assistant.domain.text.Transliterator
 import com.kattappa.assistant.integration.actions.AndroidActionExecutor
 import com.kattappa.assistant.integration.apps.LauncherAppCatalog
 import com.kattappa.assistant.integration.contacts.AndroidContactDirectory
+import com.kattappa.assistant.domain.feature.CalendarSource
+import com.kattappa.assistant.domain.feature.DeviceLock
+import com.kattappa.assistant.integration.calendar.AndroidCalendarSource
+import com.kattappa.assistant.integration.system.AndroidDeviceLock
+import com.kattappa.assistant.integration.system.FeatureRequirementsReader
 import com.kattappa.assistant.integration.system.AndroidPackageChecker
 import com.kattappa.assistant.integration.weather.AndroidDeviceLocation
 import com.kattappa.assistant.integration.weather.CityGeocoder
@@ -46,6 +51,19 @@ object IntegrationModule {
     @Provides
     @Singleton
     fun contactDirectory(@ApplicationContext context: Context): ContactDirectory = AndroidContactDirectory(context)
+
+    @Provides
+    @Singleton
+    fun calendarSource(@ApplicationContext context: Context): CalendarSource =
+        AndroidCalendarSource(context, clock = System::currentTimeMillis, zone = { java.time.ZoneId.systemDefault() })
+
+    @Provides
+    @Singleton
+    fun deviceLock(@ApplicationContext context: Context): DeviceLock = AndroidDeviceLock(context)
+
+    @Provides
+    @Singleton
+    fun featureRequirements(@ApplicationContext context: Context): FeatureRequirementsReader = FeatureRequirementsReader(context)
 
     @Provides
     @Singleton

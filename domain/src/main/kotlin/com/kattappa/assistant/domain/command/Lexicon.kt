@@ -58,6 +58,16 @@ object Lexicon {
     val whatWords = words("what", "whats", "which", "current", "tell")
     val dateWords = words("date", "तारीख", "તારીખ")
 
+    /** "what's on my calendar", "any meetings today". */
+    val calendarWords = words(
+        "calendar", "schedule", "agenda", "meeting", "meetings", "appointment", "appointments", "events",
+        "कैलेंडर", "कैलेण्डर", "शेड्यूल", "मीटिंग", "मीटिंग्स", "अपॉइंटमेंट", "कार्यक्रम",
+        "કેલેન્ડર", "કૅલેન્ડર", "શેડ્યૂલ", "મીટિંગ", "મીટિંગ્સ", "એપોઇન્ટમેન્ટ", "કાર્યક્રમ", "કાર્યક્રમો",
+    )
+
+    /** "add / set up a meeting" is not a question about the calendar. */
+    val calendarWriteVerbs = words("add", "create", "set", "book", "make", "सेट", "जोड़ो", "બનાવો", "ઉમેરો")
+
     // ---- calls and messages
     val callWords = words("call", "dial", "ring", "phone", "कॉल", "फोन", "डायल", "કૉલ", "કોલ", "ફોન", "ડાયલ")
     val againWords = words("again", "redial", "फिर", "दोबारा", "ફરીથી", "ફરી")

@@ -19,6 +19,9 @@
     -->
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
 
+    <!-- "What's on my calendar": read only when the owner has switched Calendar on in Settings and allowed it. -->
+    <uses-permission android:name="android.permission.READ_CALENDAR" />
+
     <!-- Targeted package visibility only; KATTAPPA never declares QUERY_ALL_PACKAGES. -->
     <queries>
         <package android:name="com.whatsapp" />

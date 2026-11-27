@@ -31,6 +31,7 @@ sealed interface Command {
     data object Cancel : Command
     data object Weather : Command
     data object Briefing : Command
+    data object CalendarToday : Command
 
     /** [from] is the spoken name of the person whose messages to read, or null for a summary of everything. */
     data class ReadNotifications(val from: String?) : Command

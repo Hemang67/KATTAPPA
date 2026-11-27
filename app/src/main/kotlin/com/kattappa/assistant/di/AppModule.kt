@@ -13,6 +13,7 @@ import com.kattappa.assistant.domain.engine.AssistantSettingsView
 import com.kattappa.assistant.domain.feature.AssistantFeature
 import com.kattappa.assistant.domain.feature.CalendarSource
 import com.kattappa.assistant.domain.feature.DeviceLock
+import com.kattappa.assistant.integration.system.FeatureRequirementsReader
 import com.kattappa.assistant.domain.feature.FeatureGate
 import com.kattappa.assistant.domain.feature.FeatureServices
 import com.kattappa.assistant.domain.feature.NotificationSource
@@ -76,12 +77,18 @@ object AppModule {
     }
 
     /**
-     * The five opt-in features. Until their sources are bound (the next tasks) every requirement reads as unmet,
-     * so everything is inert: the safe default.
+     * The five opt-in features. Notifications and the briefing are still unbound (later tasks), so they read as
+     * inert; the rest follow the real state of their requirement.
      */
     @Provides
     @Singleton
-    fun featureServices(settings: SettingsRepository, http: OkHttpClient): FeatureServices = FeatureServices(
+    fun featureServices(
+        settings: SettingsRepository,
+        http: OkHttpClient,
+        requirements: FeatureRequirementsReader,
+        calendar: CalendarSource,
+        lock: DeviceLock,
+    ): FeatureServices = FeatureServices(
         gate = FeatureGate(
             switchedOn = {
                 val s = settings.settings.first()
@@ -93,12 +100,14 @@ object AppModule {
                     if (s.powerButtonOn) add(AssistantFeature.PowerButton)
                 }
             },
-            requirementMet = { false },
+            requirementMet = { feature ->
+                if (feature == AssistantFeature.Weather) settings.settings.first().weatherPlace != null else requirements.isMet(feature)
+            },
         ),
         weather = OpenMeteoWeatherSource(OpenMeteoClient(http), place = { settings.settings.first().weatherPlace }, clock = System::currentTimeMillis),
-        calendar = CalendarSource { emptyList() },
+        calendar = calendar,
         notifications = NotificationSource { emptyList() },
-        lock = DeviceLock { true },
+        lock = lock,
         briefingSources = { emptySet() },
     )
 
