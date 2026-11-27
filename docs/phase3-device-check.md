@@ -1,6 +1,6 @@
 # Phase 3 device check
 
-Status: **emulator check pending (see below); phone check pending.**
+Status: **emulator check done 2026-11-27 (Pixel 5 image, Android 15); phone check pending.**
 
 Phase 3 makes KATTAPPA understand commands in English, Hindi and Gujarati and act on them. Every action is reported from what the phone actually did: if WhatsApp isn't installed, KATTAPPA says so; it never says "done" for something that failed.
 
@@ -13,6 +13,26 @@ Typing works for every check below: long-press the core, type the command, send.
 - A number you say aloud (not from Contacts) is **always read back** and needs a yes.
 - A question lasts 30 seconds. After that "yes" means nothing.
 - It asks "Remember that X means Y?" **before** opening the app, because once another app is on screen KATTAPPA cannot listen.
+
+## Emulator results (typed commands)
+
+| Check | Result |
+|---|---|
+| Setup has 9 steps; the new Contacts step explains why and offers Allow / Skip | Pass: `docs/screenshots/phase3/03-setup-contacts.png` |
+| Setup summary lists Contacts with its real state | Pass: `04-setup-summary.png` |
+| `call 9876543210` reads the number back digit by digit and waits | Pass: `06-call-number-readback.png` |
+| `no` right after it | Pass: "Cancelled." (`07-answer-no.png`). Answered after the 30 s window it is, correctly, treated as a new command ("I didn't understand that…") |
+| `yes` | Pass: the dialler opened with `tel:+919876543210` (checked from the activity stack); no call was placed |
+| `flashlight on` | Pass: "Flashlight on." (this emulator image reports a flash unit) |
+| `set a timer for 1 minute` | Pass: the Clock app opened; the timer really ran and rang |
+| `open camera` | Pass: the camera app opened |
+| `open settings` | Pass: KATTAPPA's Settings, with the new Contacts & Calling panel (`10-settings-contacts-calling.png`) |
+| Settings › Names & aliases | Pass: People and Apps lists, "Add a person" (`11-names.png`) |
+| `call papa` with no contacts access | Pass: "I need permission to read your contacts." with an Allow contacts button (`12-contacts-prompt.png`) |
+
+Not checkable on the emulator (no contacts, no WhatsApp, no microphone audio): the real contact, duplicate and alias flows, message hand-offs, direct calling and spoken input. They are covered by unit tests and by the phone checks below.
+
+Tip for typing on the emulator: `adb shell input text` drops characters when fed long strings; send a few characters at a time.
 
 ## Emulator checks (typed)
 
