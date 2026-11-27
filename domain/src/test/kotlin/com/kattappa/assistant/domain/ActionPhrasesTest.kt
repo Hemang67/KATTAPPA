@@ -1,0 +1,221 @@
+package com.kattappa.assistant.domain
+
+import com.google.common.truth.Truth.assertThat
+import com.kattappa.assistant.core.common.AppLanguage
+import com.kattappa.assistant.core.common.AppLanguage.ENGLISH
+import com.kattappa.assistant.core.common.AppLanguage.GUJARATI
+import com.kattappa.assistant.core.common.AppLanguage.HINDI
+import com.kattappa.assistant.domain.command.ClockTime
+import com.kattappa.assistant.domain.command.Upcoming
+import com.kattappa.assistant.domain.command.VolumeChange
+import org.junit.Test
+import java.time.LocalDate
+
+class ActionPhrasesTest {
+    private val date = LocalDate.of(2026, 11, 27) // a Friday
+
+    /** Every phrase about actions, with sample arguments. */
+    private val all: Map<String, (AppLanguage) -> String> = mapOf(
+        "opening" to { l -> Phrases.opening("WhatsApp", l) },
+        "appNotFound" to { l -> Phrases.appNotFound("Zorg", l) },
+        "didYouMeanApp" to { l -> Phrases.didYouMeanApp("Call", "Phone", l) },
+        "whichOne" to { l -> Phrases.whichOne(listOf("Messages", "Messenger"), l) },
+        "rememberAlias" to { l -> Phrases.rememberAlias("Call", "Phone", l) },
+        "remembered" to { l -> Phrases.remembered(l) },
+        "contactNotFound" to { l -> Phrases.contactNotFound("Zorg", l) },
+        "didYouMeanContact" to { l -> Phrases.didYouMeanContact("Harsj", "Harsh Patel", l) },
+        "contactsPermission" to { l -> Phrases.contactsPermission(l) },
+        "whichNumber" to { l -> Phrases.whichNumber("Meera", listOf("Mobile", "Work"), l) },
+        "dialerOpen" to { l -> Phrases.dialerOpen("Harsh Patel", l) },
+        "confirmCall" to { l -> Phrases.confirmCall("Harsh Patel", l) },
+        "calling" to { l -> Phrases.calling("Harsh Patel", l) },
+        "confirmNumber" to { l -> Phrases.confirmNumber("9 8 7 6 5 4 3 2 1 0", l) },
+        "noCallToRepeat" to { l -> Phrases.noCallToRepeat(l) },
+        "callPermission" to { l -> Phrases.callPermission(l) },
+        "askBody" to { l -> Phrases.askBody("Harsh", l) },
+        "confirmMessage" to { l -> Phrases.confirmMessage("WhatsApp", "Harsh", "I will be late", l) },
+        "messageReady" to { l -> Phrases.messageReady("WhatsApp", "Harsh", l) },
+        "telegramChooseChat" to { l -> Phrases.telegramChooseChat("Harsh", l) },
+        "appNotInstalled" to { l -> Phrases.appNotInstalled("WhatsApp", l) },
+        "offerSms" to { l -> Phrases.offerSms("WhatsApp", l) },
+        "flashlightOn" to { l -> Phrases.flashlight(true, l) },
+        "flashlightOff" to { l -> Phrases.flashlight(false, l) },
+        "noFlashlight" to { l -> Phrases.noFlashlight(l) },
+        "volumeUp" to { l -> Phrases.volume(VolumeChange.Up, l) },
+        "volumeDown" to { l -> Phrases.volume(VolumeChange.Down, l) },
+        "volumeMute" to { l -> Phrases.volume(VolumeChange.Mute, l) },
+        "alarmSet" to { l -> Phrases.alarmSet(ClockTime(6, 30), l) },
+        "timerSet" to { l -> Phrases.timerSet(600, l) },
+        "timeNow" to { l -> Phrases.timeNow(ClockTime(18, 30), l) },
+        "dateToday" to { l -> Phrases.dateToday(date, l) },
+        "languageChanged" to { l -> Phrases.languageChanged(l) },
+        "checkingUpdates" to { l -> Phrases.checkingUpdates(l) },
+        "questionOffline" to { l -> Phrases.questionOffline(l) },
+        "searching" to { l -> Phrases.searching("quantum computing", l) },
+        "notUnderstood" to { l -> Phrases.notUnderstood(l) },
+        "comingLaterWeather" to { l -> Phrases.comingLater(Upcoming.Weather, l) },
+        "comingLaterBriefing" to { l -> Phrases.comingLater(Upcoming.Briefing, l) },
+        "comingLaterNotifications" to { l -> Phrases.comingLater(Upcoming.Notifications, l) },
+        "cancelled" to { l -> Phrases.cancelled(l) },
+        "sayYesOrNo" to { l -> Phrases.sayYesOrNo(l) },
+        "failed" to { l -> Phrases.failed(l) },
+    )
+
+    private fun hasDevanagari(s: String) = s.any { it in 'ऀ'..'ॿ' }
+    private fun hasGujarati(s: String) = s.any { it in '઀'..'૿' }
+
+    @Test fun everyPhrase_existsInEveryLanguage_inItsOwnScript() {
+        for ((name, phrase) in all) {
+            assertThat(phrase(ENGLISH)).isNotEmpty()
+            assertThat(hasDevanagari(phrase(HINDI))).isTrue()
+            assertThat(hasGujarati(phrase(GUJARATI))).isTrue()
+        }
+    }
+
+    @Test fun threeLanguages_threeDifferentTexts() {
+        for ((name, phrase) in all) {
+            assertThat(setOf(phrase(ENGLISH), phrase(HINDI), phrase(GUJARATI))).hasSize(3)
+        }
+    }
+
+    @Test fun variantsOfOnePhrase_differ() {
+        for (l in AppLanguage.entries) {
+            assertThat(setOf(Phrases.flashlight(true, l), Phrases.flashlight(false, l))).hasSize(2)
+            assertThat(setOf(Phrases.volume(VolumeChange.Up, l), Phrases.volume(VolumeChange.Down, l), Phrases.volume(VolumeChange.Mute, l))).hasSize(3)
+            assertThat(
+                setOf(Phrases.comingLater(Upcoming.Weather, l), Phrases.comingLater(Upcoming.Briefing, l), Phrases.comingLater(Upcoming.Notifications, l)),
+            ).hasSize(3)
+        }
+    }
+
+    @Test fun arguments_appearInTheSpokenText() {
+        for (l in AppLanguage.entries) {
+            assertThat(Phrases.opening("WhatsApp", l)).contains("WhatsApp")
+            assertThat(Phrases.appNotFound("Zorg", l)).contains("Zorg")
+            assertThat(Phrases.didYouMeanApp("Call", "Phone", l)).contains("Call")
+            assertThat(Phrases.didYouMeanApp("Call", "Phone", l)).contains("Phone")
+            assertThat(Phrases.didYouMeanContact("Harsj", "Harsh Patel", l)).contains("Harsj")
+            assertThat(Phrases.didYouMeanContact("Harsj", "Harsh Patel", l)).contains("Harsh Patel")
+            assertThat(Phrases.contactNotFound("Zorg", l)).contains("Zorg")
+            assertThat(Phrases.rememberAlias("Call", "Phone", l)).contains("Call")
+            assertThat(Phrases.rememberAlias("Call", "Phone", l)).contains("Phone")
+            assertThat(Phrases.dialerOpen("Harsh Patel", l)).contains("Harsh Patel")
+            assertThat(Phrases.confirmCall("Harsh Patel", l)).contains("Harsh Patel")
+            assertThat(Phrases.calling("Harsh Patel", l)).contains("Harsh Patel")
+            assertThat(Phrases.confirmNumber("9 8 7 6", l)).contains("9 8 7 6")
+            assertThat(Phrases.askBody("Harsh", l)).contains("Harsh")
+            assertThat(Phrases.messageReady("WhatsApp", "Harsh", l)).contains("WhatsApp")
+            assertThat(Phrases.messageReady("WhatsApp", "Harsh", l)).contains("Harsh")
+            assertThat(Phrases.telegramChooseChat("Harsh", l)).contains("Harsh")
+            assertThat(Phrases.appNotInstalled("WhatsApp", l)).contains("WhatsApp")
+            assertThat(Phrases.offerSms("WhatsApp", l)).contains("WhatsApp")
+            assertThat(Phrases.searching("quantum computing", l)).contains("quantum computing")
+        }
+    }
+
+    @Test fun confirmMessage_readsTheMessageBackExactly() {
+        val body = "I'll be home at 5, okay?"
+        for (l in AppLanguage.entries) {
+            val text = Phrases.confirmMessage("WhatsApp", "Harsh", body, l)
+            assertThat(text).contains(body)
+            assertThat(text).contains("WhatsApp")
+            assertThat(text).contains("Harsh")
+        }
+    }
+
+    @Test fun lists_areSpokenWithEveryItem() {
+        for (l in AppLanguage.entries) {
+            val which = Phrases.whichOne(listOf("Messages", "Messenger", "Chat"), l)
+            listOf("Messages", "Messenger", "Chat").forEach { assertThat(which).contains(it) }
+            val numbers = Phrases.whichNumber("Meera", listOf("Mobile", "Work"), l)
+            listOf("Meera", "Mobile", "Work").forEach { assertThat(numbers).contains(it) }
+        }
+    }
+
+    @Test fun orList_usesTheLanguagesWordForOr() {
+        assertThat(Phrases.whichOne(listOf("A", "B", "C"), ENGLISH)).contains("A, B or C")
+        assertThat(Phrases.whichOne(listOf("A", "B", "C"), HINDI)).contains("A, B या C")
+        assertThat(Phrases.whichOne(listOf("A", "B", "C"), GUJARATI)).contains("A, B અથવા C")
+        assertThat(Phrases.whichOne(listOf("A"), ENGLISH)).contains("A")
+    }
+
+    // ---- exact English wording where the design pins it
+    @Test fun english_exactWording() {
+        assertThat(Phrases.dialerOpen("Harsh Patel", ENGLISH)).isEqualTo("The dialler is open for Harsh Patel.")
+        assertThat(Phrases.opening("WhatsApp", ENGLISH)).isEqualTo("Opening WhatsApp.")
+        assertThat(Phrases.didYouMeanApp("Call", "Phone", ENGLISH)).isEqualTo("I couldn't find Call. Did you mean Phone?")
+        assertThat(Phrases.notUnderstood(ENGLISH)).isEqualTo("I didn't understand that. You can say \"open WhatsApp\" or \"call Papa\".")
+        assertThat(Phrases.questionOffline(ENGLISH)).isEqualTo("I can't answer that offline. Shall I search the web?")
+        assertThat(Phrases.cancelled(ENGLISH)).isEqualTo("Cancelled.")
+        assertThat(Phrases.sayYesOrNo(ENGLISH)).isEqualTo("Please say yes or no.")
+    }
+
+    @Test fun messageReady_neverClaimsTheMessageWasSent() {
+        for (l in AppLanguage.entries) {
+            val text = Phrases.messageReady("WhatsApp", "Harsh", l).lowercase()
+            assertThat(text).doesNotContain("sent")
+            assertThat(text).doesNotContain("delivered")
+        }
+        assertThat(Phrases.messageReady("WhatsApp", "Harsh", ENGLISH)).isEqualTo("WhatsApp is open with your message to Harsh. Tap send.")
+    }
+
+    // ---- durations, times and dates
+    @Test fun duration_english() {
+        assertThat(Phrases.durationText(600, ENGLISH)).isEqualTo("10 minutes")
+        assertThat(Phrases.durationText(5400, ENGLISH)).isEqualTo("1 hour 30 minutes")
+        assertThat(Phrases.durationText(30, ENGLISH)).isEqualTo("30 seconds")
+        assertThat(Phrases.durationText(1, ENGLISH)).isEqualTo("1 second")
+        assertThat(Phrases.durationText(3600, ENGLISH)).isEqualTo("1 hour")
+        assertThat(Phrases.durationText(3661, ENGLISH)).isEqualTo("1 hour 1 minute 1 second")
+    }
+
+    @Test fun duration_hindiAndGujarati() {
+        assertThat(Phrases.durationText(600, HINDI)).isEqualTo("10 मिनट")
+        assertThat(Phrases.durationText(5400, HINDI)).isEqualTo("1 घंटा 30 मिनट")
+        assertThat(Phrases.durationText(7200, HINDI)).isEqualTo("2 घंटे")
+        assertThat(Phrases.durationText(600, GUJARATI)).isEqualTo("10 મિનિટ")
+        assertThat(Phrases.durationText(5400, GUJARATI)).isEqualTo("1 કલાક 30 મિનિટ")
+        assertThat(Phrases.durationText(30, GUJARATI)).isEqualTo("30 સેકન્ડ")
+    }
+
+    @Test fun timer_andAlarm_sayWhatTheyAreDoing_notThatItIsDone() {
+        assertThat(Phrases.timerSet(600, ENGLISH)).isEqualTo("Setting a timer for 10 minutes.")
+        assertThat(Phrases.alarmSet(ClockTime(6, 0), ENGLISH)).isEqualTo("Setting an alarm for 6:00 AM.")
+        assertThat(Phrases.alarmSet(ClockTime(18, 30), ENGLISH)).isEqualTo("Setting an alarm for 6:30 PM.")
+        assertThat(Phrases.timerSet(600, HINDI)).contains("10 मिनट")
+        assertThat(Phrases.timerSet(600, GUJARATI)).contains("10 મિનિટ")
+    }
+
+    @Test fun clockTime_english_twelveHour() {
+        assertThat(Phrases.timeNow(ClockTime(18, 30), ENGLISH)).isEqualTo("It's 6:30 PM.")
+        assertThat(Phrases.timeNow(ClockTime(0, 5), ENGLISH)).isEqualTo("It's 12:05 AM.")
+        assertThat(Phrases.timeNow(ClockTime(12, 0), ENGLISH)).isEqualTo("It's 12:00 PM.")
+        assertThat(Phrases.timeNow(ClockTime(9, 7), ENGLISH)).isEqualTo("It's 9:07 AM.")
+    }
+
+    @Test fun clockTime_hindiAndGujarati_namePartOfDay() {
+        assertThat(Phrases.timeNow(ClockTime(18, 30), HINDI)).contains("शाम")
+        assertThat(Phrases.timeNow(ClockTime(18, 30), HINDI)).contains("6:30")
+        assertThat(Phrases.timeNow(ClockTime(7, 0), HINDI)).contains("सुबह")
+        assertThat(Phrases.timeNow(ClockTime(13, 0), HINDI)).contains("दोपहर")
+        assertThat(Phrases.timeNow(ClockTime(23, 0), HINDI)).contains("रात")
+        assertThat(Phrases.timeNow(ClockTime(18, 30), GUJARATI)).contains("સાંજે")
+        assertThat(Phrases.timeNow(ClockTime(7, 0), GUJARATI)).contains("સવારે")
+        assertThat(Phrases.timeNow(ClockTime(13, 0), GUJARATI)).contains("બપોરે")
+        assertThat(Phrases.timeNow(ClockTime(23, 0), GUJARATI)).contains("રાત્રે")
+    }
+
+    @Test fun date_inEachLanguage() {
+        assertThat(Phrases.dateToday(date, ENGLISH)).isEqualTo("Today is Friday, 27 November 2026.")
+        val hindi = Phrases.dateToday(date, HINDI)
+        listOf("शुक्रवार", "27", "नवंबर", "2026").forEach { assertThat(hindi).contains(it) }
+        val gujarati = Phrases.dateToday(date, GUJARATI)
+        listOf("શુક્રવાર", "27", "નવેમ્બર", "2026").forEach { assertThat(gujarati).contains(it) }
+    }
+
+    @Test fun languageChanged_isSpokenInTheNewLanguage() {
+        assertThat(Phrases.languageChanged(ENGLISH)).isEqualTo("I'll speak English now.")
+        assertThat(hasDevanagari(Phrases.languageChanged(HINDI))).isTrue()
+        assertThat(hasGujarati(Phrases.languageChanged(GUJARATI))).isTrue()
+    }
+}
