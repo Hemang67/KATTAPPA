@@ -12,12 +12,12 @@ It is a personal project, installed from this repository's GitHub Releases, and 
 |---|---|---|
 | 1 | Foundation: HUD design, launcher, settings, first-run setup, self-updater, release pipeline | Built; checked on the emulator |
 | 2 | Voice: speech recognition and spoken replies (EN/HI/GU) | Built and unit-tested; on-phone check pending |
-| 3 | Phone actions: apps, contacts, calls, SMS/WhatsApp/Telegram handoff | Next |
+| 3 | Phone actions: apps, contacts, calls, SMS/WhatsApp/Telegram handoff | Built and unit-tested; on-phone check pending |
 | 4 | Assistant: power-button activation, notifications, calendar, weather, morning briefing | Planned |
 | 5 | "Hey Kattappa" wake word, "Only my voice", lock-screen wallpaper | Planned |
 | 6 | First public release (v1.0.0) | Planned |
 
-KATTAPPA listens and talks back, but does **not** understand commands yet: it repeats what it heard (aloud, in your language) and says that understanding arrives in phase 3. "Settings" opens Settings. Long-press the core to type instead of speaking. It never pretends to act.
+KATTAPPA listens, understands and acts in English, Hindi and Gujarati: open apps, call, message (WhatsApp, WhatsApp Business, Telegram, SMS), search, flashlight, volume, alarms and timers, the time and date. It never sends a message for you (you tap send), opens the dialler for calls unless you turn on direct calling, reads back any number you say, and tells you plainly when something didn't work. Weather, notifications, calendar and the morning briefing arrive in phase 4. Long-press the core to type instead of speaking.
 
 ## Install
 

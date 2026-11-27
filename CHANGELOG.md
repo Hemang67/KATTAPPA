@@ -2,6 +2,20 @@
 
 All notable changes to KATTAPPA. Each version's section becomes its GitHub release notes, which the app shows before you install the update.
 
+## [0.3.0] - 2026-11-27
+
+Phase 3, phone actions.
+
+- KATTAPPA now understands commands in English, Hindi and Gujarati and acts on them: open any app, call, message, search, flashlight, volume, alarms and timers, Wi-Fi and Bluetooth settings, the time and the date.
+- Calls open the dialler with the number ready. A message is prepared in WhatsApp, WhatsApp Business, Telegram or SMS and you tap send; KATTAPPA never sends it for you.
+- It finds people in your contacts by name, including relations ("my father", "mummy", "પપ્પા"), asks which one when two people match, and which number when a person has several. An unsaved number is always read back first.
+- When a name sounds close but not exact, it asks "Did you mean…?" and then offers to remember it ("Remember that Papa means Rajesh Patel?"). Learned names are listed, and removable, in Settings › Contacts & Calling › Names & aliases, where you can also add a person yourself.
+- Optional "Call directly after I confirm": KATTAPPA places the call itself after a spoken yes. Off by default; needs the calling permission.
+- Honest results: if an app isn't installed, a permission is missing or the phone can't do something, KATTAPPA says so instead of claiming it worked. If WhatsApp is missing it offers to send an SMS instead.
+- Questions last 30 seconds; "cancel" stops anything.
+- Setup gains a Contacts step.
+- Voice commands "speak Hindi" and "check for updates" work.
+
 ## [0.2.0] - 2026-11-26
 
 Phase 2, voice.
