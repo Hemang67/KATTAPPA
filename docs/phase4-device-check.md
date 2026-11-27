@@ -1,6 +1,6 @@
 # Phase 4 device check
 
-Status: **emulator check pending (see the results section when filled in); phone check pending.**
+Status: **emulator check done 2026-11-28 (Pixel 5 image, Android 15); phone check pending.**
 
 Phase 4 adds five features. **Every one of them is off until you turn it on in Settings › Assistant features**, asks for its permission only at that moment, and does nothing while off. This guide checks both halves: they work when on, and they are really silent when off.
 
@@ -13,6 +13,20 @@ Typing works for every command below: long-press the core, type, send.
 | Asking for it | A plain answer: "Weather is off. You can turn it on in Settings." (in your language), with no network request, no permission dialog and no data read |
 | Background | No scheduled job (briefing), no notification recording, no assistant action on the power button |
 | Setup (first run) | The new **Extras** step only explains; it asks for nothing |
+
+## Emulator results (typed commands)
+
+| Check | Result |
+|---|---|
+| Fresh install: setup has 10 steps; the new Extras step explains the features and asks for nothing | Pass: `docs/screenshots/phase4/01-setup-extras.png` |
+| `what is the weather` with Weather off | Pass: "Weather is off. You can turn it on in Settings." with no permission dialog (`02-weather-off.png`) |
+| Settings › Assistant features on a fresh install | Pass: all five switches off (`03-settings-features-off.png`) |
+| Turning Calendar on | Pass: Android's calendar permission dialog appears and the switch stays off until Allow (`04-calendar-asks-permission.png`), then reads on (`05-calendar-on.png`) |
+| `what is on my calendar` with Calendar on | Pass: "You have nothing scheduled today." (`06-calendar-today.png`) |
+| Calendar permission revoked with `adb shell pm revoke`, ask again | Pass: "Calendar is off. You can turn it on in Settings." (`07-calendar-revoked.png`) |
+| Everything off: background state | Pass: `dumpsys jobscheduler` shows no briefing job, `dumpsys notification` shows no bound KATTAPPA listener, the assistant role holder is still Google |
+
+Not checkable here (no network for Open-Meteo, no real notifications, and the System UI on this emulator image freezes often): live weather, notification reading, the scheduled briefing and the power-button session. They are covered by unit tests and by the phone checks below.
 
 ## Emulator or phone (typed commands)
 
