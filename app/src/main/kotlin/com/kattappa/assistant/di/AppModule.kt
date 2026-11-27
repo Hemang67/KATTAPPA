@@ -10,6 +10,14 @@ import com.kattappa.assistant.domain.command.AppResolver
 import com.kattappa.assistant.domain.command.ContactDirectory
 import com.kattappa.assistant.domain.command.ContactResolver
 import com.kattappa.assistant.domain.engine.AssistantSettingsView
+import com.kattappa.assistant.domain.feature.AssistantFeature
+import com.kattappa.assistant.domain.feature.CalendarSource
+import com.kattappa.assistant.domain.feature.DeviceLock
+import com.kattappa.assistant.domain.feature.FeatureGate
+import com.kattappa.assistant.domain.feature.FeatureServices
+import com.kattappa.assistant.domain.feature.NotificationSource
+import com.kattappa.assistant.domain.feature.WeatherResult
+import com.kattappa.assistant.domain.feature.WeatherSource
 import com.kattappa.assistant.domain.engine.RuleAssistantEngine
 import com.kattappa.assistant.domain.text.NameMatcher
 import com.kattappa.assistant.domain.text.Transliterator
@@ -48,6 +56,7 @@ object AppModule {
         aliases: AliasStore,
         transliterator: Transliterator,
         settings: SettingsRepository,
+        features: FeatureServices,
     ): AssistantEngine {
         val matcher = NameMatcher(transliterator)
         return RuleAssistantEngine(
@@ -61,8 +70,36 @@ object AppModule {
             },
             clock = System::currentTimeMillis,
             today = { LocalDateTime.now() },
+            features = features,
         )
     }
+
+    /**
+     * The five opt-in features. Until their sources are bound (the next tasks) every requirement reads as unmet,
+     * so everything is inert: the safe default.
+     */
+    @Provides
+    @Singleton
+    fun featureServices(settings: SettingsRepository): FeatureServices = FeatureServices(
+        gate = FeatureGate(
+            switchedOn = {
+                val s = settings.settings.first()
+                buildSet {
+                    if (s.weatherOn) add(AssistantFeature.Weather)
+                    if (s.calendarOn) add(AssistantFeature.Calendar)
+                    if (s.briefingOn) add(AssistantFeature.Briefing)
+                    if (s.notificationsOn) add(AssistantFeature.Notifications)
+                    if (s.powerButtonOn) add(AssistantFeature.PowerButton)
+                }
+            },
+            requirementMet = { false },
+        ),
+        weather = WeatherSource { WeatherResult.NoLocation },
+        calendar = CalendarSource { emptyList() },
+        notifications = NotificationSource { emptyList() },
+        lock = DeviceLock { true },
+        briefingSources = { emptySet() },
+    )
 
     @Provides
     fun updateCheckRunner(updates: UpdateController): UpdateCheckRunner = UpdateCheckRunner { updates.checkNow() }

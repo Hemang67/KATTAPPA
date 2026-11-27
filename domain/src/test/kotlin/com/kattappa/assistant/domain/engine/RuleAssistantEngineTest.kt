@@ -52,6 +52,8 @@ class RuleAssistantEngineTest {
     private val directory = FakeContactDirectory(listOf(harsh, rajesh, meera))
     private val catalog = FakeAppCatalog(listOf(whatsapp, camera, dialer), mapOf(DefaultAppKind.Phone to dialer.packageName))
 
+    private val features = com.kattappa.assistant.core.testing.fakeFeatures()
+
     private val engine = RuleAssistantEngine(
         apps = AppResolver(catalog, aliases, matcher),
         contacts = ContactResolver(directory, aliases, matcher),
@@ -60,6 +62,7 @@ class RuleAssistantEngineTest {
         settings = { settings },
         clock = { now },
         today = { LocalDateTime.of(2026, 11, 27, 18, 30) },
+        features = features.services,
     )
 
     private suspend fun say(vararg alternatives: String, language: AppLanguage = ENGLISH): EngineReply =
@@ -119,7 +122,7 @@ class RuleAssistantEngineTest {
         val other = AppEntry("Camera", "com.other.cam", "other.Main")
         val twoCameras = RuleAssistantEngine(
             AppResolver(FakeAppCatalog(listOf(camera, other)), aliases, matcher),
-            ContactResolver(directory, aliases, matcher), aliases, matcher, { settings }, { now }, { LocalDateTime.of(2026, 11, 27, 18, 30) },
+            ContactResolver(directory, aliases, matcher), aliases, matcher, { settings }, { now }, { LocalDateTime.of(2026, 11, 27, 18, 30) }, features.services,
         )
         val ask = twoCameras.handle(Utterance(listOf("open camera"), ENGLISH))!!
         assertThat(ask.text).isEqualTo(Phrases.whichOne(listOf("Camera", "Camera"), ENGLISH))

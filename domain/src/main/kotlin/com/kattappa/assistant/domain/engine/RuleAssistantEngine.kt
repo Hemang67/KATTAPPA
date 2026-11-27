@@ -27,6 +27,7 @@ import com.kattappa.assistant.domain.command.normalizeAlias
 import com.kattappa.assistant.domain.command.ordinalChoice
 import com.kattappa.assistant.domain.command.spokenDigits
 import com.kattappa.assistant.domain.conversation.ConversationPrompt
+import com.kattappa.assistant.domain.feature.FeatureServices
 import com.kattappa.assistant.domain.text.NameMatcher
 import com.kattappa.assistant.domain.text.TextNormalizer
 import java.time.LocalDateTime
@@ -47,6 +48,7 @@ class RuleAssistantEngine(
     private val settings: suspend () -> AssistantSettingsView,
     private val clock: () -> Long,
     private val today: () -> LocalDateTime,
+    private val features: FeatureServices,
 ) : AssistantEngine {
 
     private var pending: Pending? = null

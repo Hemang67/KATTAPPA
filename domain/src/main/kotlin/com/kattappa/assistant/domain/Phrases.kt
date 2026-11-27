@@ -6,6 +6,7 @@ import com.kattappa.assistant.core.common.AppLanguage.GUJARATI
 import com.kattappa.assistant.core.common.AppLanguage.HINDI
 import com.kattappa.assistant.domain.command.ClockTime
 import com.kattappa.assistant.domain.command.Upcoming
+import com.kattappa.assistant.domain.feature.AssistantFeature
 import com.kattappa.assistant.domain.command.VolumeChange
 import java.time.LocalDate
 import java.time.format.TextStyle
@@ -335,6 +336,40 @@ object Phrases {
             "Reading your notifications arrives in a later update.",
             "आपके नोटिफिकेशन पढ़ना बाद के अपडेट में आएगा।",
             "તમારા નોટિફિકેશન વાંચવાનું પછીના અપડેટમાં આવશે.",
+        )
+    }
+
+    /** What KATTAPPA says when a feature is asked for but is not switched on (or its permission is gone). */
+    fun featureOff(feature: AssistantFeature, l: AppLanguage) = when (feature) {
+        AssistantFeature.Weather -> pick(
+            l,
+            "Weather is off. You can turn it on in Settings.",
+            "मौसम बंद है। आप इसे सेटिंग्स में चालू कर सकते हैं।",
+            "હવામાન બંધ છે. તમે તેને સેટિંગ્સમાં ચાલુ કરી શકો છો.",
+        )
+        AssistantFeature.Calendar -> pick(
+            l,
+            "Calendar is off. You can turn it on in Settings.",
+            "कैलेंडर बंद है। आप इसे सेटिंग्स में चालू कर सकते हैं।",
+            "કેલેન્ડર બંધ છે. તમે તેને સેટિંગ્સમાં ચાલુ કરી શકો છો.",
+        )
+        AssistantFeature.Briefing -> pick(
+            l,
+            "The morning briefing is off. You can turn it on in Settings.",
+            "सुबह की ब्रीफिंग बंद है। आप इसे सेटिंग्स में चालू कर सकते हैं।",
+            "સવારની બ્રીફિંગ બંધ છે. તમે તેને સેટિંગ્સમાં ચાલુ કરી શકો છો.",
+        )
+        AssistantFeature.Notifications -> pick(
+            l,
+            "Notification reading is off. You can turn it on in Settings.",
+            "नोटिफिकेशन पढ़ना बंद है। आप इसे सेटिंग्स में चालू कर सकते हैं।",
+            "નોટિફિકેશન વાંચવાનું બંધ છે. તમે તેને સેટિંગ્સમાં ચાલુ કરી શકો છો.",
+        )
+        AssistantFeature.PowerButton -> pick(
+            l,
+            "The power-button assistant is off. You can turn it on in Settings.",
+            "पावर-बटन असिस्टेंट बंद है। आप इसे सेटिंग्स में चालू कर सकते हैं।",
+            "પાવર-બટન આસિસ્ટન્ટ બંધ છે. તમે તેને સેટિંગ્સમાં ચાલુ કરી શકો છો.",
         )
     }
 
