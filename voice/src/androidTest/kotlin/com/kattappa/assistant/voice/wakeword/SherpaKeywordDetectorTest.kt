@@ -1,0 +1,97 @@
+package com.kattappa.assistant.voice.wakeword
+
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import com.kattappa.assistant.domain.feature.WakeWordSensitivity
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import java.io.File
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+
+/**
+ * Runs the real native keyword spotter on the emulator against recordings made with speech synthesis.
+ * The model is not part of the repo (its weights have no stated licence): before running, push the five model
+ * files to /sdcard/Android/data/com.kattappa.assistant.voice.test/files/kws (docs/phase5a-device-check.md).
+ * The test is skipped, not failed, when the model is absent.
+ */
+@RunWith(AndroidJUnit4::class)
+class SherpaKeywordDetectorTest {
+    private val instrumentation = InstrumentationRegistry.getInstrumentation()
+    // Created by the test app itself, so the directory belongs to it; files pushed with adb into it stay readable.
+    private val modelDir: File = File(instrumentation.context.getExternalFilesDir(null), "kws").apply { mkdirs() }
+    private val phrases = listOf("HEY KATTAPPA", "KATTAPPA")
+
+    private fun samples(asset: String): FloatArray {
+        val bytes = instrumentation.context.assets.open("wakeword/$asset").use { it.readBytes() }
+        val buffer = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
+        var pos = 12 // after "RIFF<size>WAVE"; then a list of chunks (the speech synthesiser writes an 18-byte fmt chunk)
+        while (pos + 8 <= bytes.size) {
+            val id = String(bytes, pos, 4, Charsets.US_ASCII)
+            val size = buffer.getInt(pos + 4)
+            if (id == "data") {
+                val data = ByteBuffer.wrap(bytes, pos + 8, minOf(size, bytes.size - pos - 8)).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer()
+                return FloatArray(data.remaining()) { data.get(it) / 32768f }
+            }
+            pos += 8 + size + (size and 1)
+        }
+        error("no data chunk in $asset")
+    }
+
+    /** Feeds the recording in 100 ms chunks like the microphone will, then 1 s of silence; returns every detection. */
+    private fun run(asset: String, sensitivity: WakeWordSensitivity = WakeWordSensitivity.High): List<String> {
+        assumeTrue("model not pushed to $modelDir", WakeWordModelFiles.downloaded.all { File(modelDir, it).isFile })
+        val detector = SherpaKeywordDetectorFactory().create(modelDir, phrases, sensitivity).getOrThrow()
+        val found = mutableListOf<String>()
+        detector.use { d ->
+            val audio = samples(asset) + FloatArray(16_000)
+            var i = 0
+            while (i < audio.size) {
+                val end = minOf(i + 1_600, audio.size)
+                d.accept(audio.copyOfRange(i, end), 16_000)?.let { found += it }
+                i = end
+            }
+        }
+        return found
+    }
+
+    // The model hears a made-up word differently from each listener, so the recordings are of two different synthetic
+    // voices saying "Hey Katappa" / "Katappa": each must be found under the phrase's registered spellings.
+    @Test fun detects_heyKattappa_zira() = assertDetects("hey_katappa.wav", "HEY KATTAPPA")
+    @Test fun detects_heyKattappa_david() = assertDetects("david_hey_katappa.wav", "HEY KATTAPPA")
+    @Test fun detects_kattappa_zira() = assertDetects("katappa.wav", "KATTAPPA")
+    @Test fun detects_kattappa_david() = assertDetects("david_katappa.wav", "KATTAPPA")
+
+    private fun assertDetects(asset: String, phrase: String) {
+        val found = run(asset)
+        assertTrue("$asset: expected $phrase, got $found", phrase in found)
+    }
+
+    @Test fun detects_atEverySensitivity() {
+        for (level in WakeWordSensitivity.entries) {
+            assertTrue("$level", run("hey_katappa.wav", level).isNotEmpty())
+        }
+    }
+
+    @Test fun doesNotFire_onAnotherSentence_atAnySensitivity() {
+        for (level in WakeWordSensitivity.entries) assertEquals("$level", emptyList<String>(), run("other_sentence.wav", level))
+    }
+
+    @Test fun doesNotFire_onSilence() {
+        assumeTrue(WakeWordModelFiles.downloaded.all { File(modelDir, it).isFile })
+        SherpaKeywordDetectorFactory().create(modelDir, phrases, WakeWordSensitivity.High).getOrThrow().use { d ->
+            repeat(30) { assertNull(d.accept(FloatArray(1_600), 16_000)) }
+        }
+    }
+
+    @Test fun anIncompleteModel_isAReadableFailure_notACrash() {
+        val empty = File(instrumentation.targetContext.cacheDir, "empty-kws").apply { mkdirs() }
+        val result = SherpaKeywordDetectorFactory().create(empty, phrases, WakeWordSensitivity.Medium)
+        assertTrue(result.isFailure)
+        assertTrue(result.exceptionOrNull()!!.message!!.contains("incomplete"))
+    }
+}

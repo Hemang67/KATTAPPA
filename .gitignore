@@ -22,3 +22,7 @@ KATTAPPA_AI_Complete_Blueprint.html
 
 # Superpowers execution scratch
 .superpowers/
+
+# sherpa-onnx native libraries: fetched by tools/fetch-sherpa.sh, never committed
+voice/src/main/jniLibs/
+voice/src/debug/jniLibs/

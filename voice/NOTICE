@@ -1,0 +1,14 @@
+This module includes, unmodified:
+
+- sherpa-onnx Kotlin API sources (com/k2fsa/sherpa/onnx/*.kt), v2.0.3
+  Copyright (c) Xiaomi Corporation and contributors. Licensed under the Apache License, Version 2.0.
+  https://github.com/k2-fsa/sherpa-onnx
+
+and, fetched at build time by tools/fetch-sherpa.sh (not stored in the repository):
+
+- libsherpa-onnx-jni.so (sherpa-onnx v2.0.3, Apache License 2.0)
+- libonnxruntime.so (ONNX Runtime, MIT License, Copyright (c) Microsoft Corporation)
+
+The wake-word model (sherpa-onnx-kws-zipformer-gigaspeech-3.3M-2024-01-01) is NOT distributed with KATTAPPA.
+It is downloaded from the sherpa-onnx GitHub release on the owner's phone when the wake word is turned on.
+Its weights have no stated licence upstream.
