@@ -1,16 +1,26 @@
 package com.kattappa.assistant.voice.wakeword
 
 import com.kattappa.assistant.domain.feature.WakeWordSensitivity
+import com.kattappa.assistant.voice.speaker.AudioRing
+import com.kattappa.assistant.voice.speaker.DetectionVerifier
+import com.kattappa.assistant.voice.speaker.VerifyResult
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.EmptyCoroutineContext
 
@@ -22,7 +32,16 @@ sealed interface ListenerState {
     data class Paused(val reason: PauseReason) : ListenerState
 }
 
-data class WakeWordStats(val detections: Int = 0, val lastDetectionMillis: Long? = null)
+data class WakeWordStats(
+    val detections: Int = 0,
+    val lastDetectionMillis: Long? = null,
+    /** Detections the voice check turned away ("Only my voice"). */
+    val rejected: Int = 0,
+    /** Voice checks that failed or ran out of time (the detection was ignored). */
+    val verifyErrors: Int = 0,
+    /** The similarity of the last check, a number only. */
+    val lastScore: Float? = null,
+)
 
 /**
  * Listens for the wake phrases. The microphone is held only while it is actually listening: any pause (a
@@ -31,6 +50,11 @@ data class WakeWordStats(val detections: Int = 0, val lastDetectionMillis: Long?
  *
  * Audio never leaves this class: each chunk is read, handed to the detector and dropped. A detection is ignored
  * while paused, and for [COOLDOWN_MILLIS] after the previous one, so a TV or an echo cannot trigger it in a loop.
+ *
+ * With a [verifier] ("Only my voice") the listener also keeps the last few seconds of audio in memory, and a
+ * detection counts only if the verifier accepts that audio; the check runs beside the read loop, a rejected or
+ * failed one fires nothing and does not start the cooldown, and a result that arrives after a pause, a stop or a
+ * change of verifier is dropped. Without a verifier nothing extra is allocated or kept.
  */
 class WakeWordListener(
     private val sourceFactory: () -> AudioSource,
@@ -49,6 +73,14 @@ class WakeWordListener(
     /** Extra wait after each chunk; zero for a real microphone (its read already takes 100 ms), set in tests. */
     private val chunkDelayMillis: Long = 0,
     private val retryMillis: Long = RETRY_MILLIS,
+    /** The voice check, or null for "anyone" (re-read every loop, so switching it on or off takes effect at once). */
+    private val verifier: () -> DetectionVerifier? = { null },
+    private val verifyTimeoutMillis: Long = VERIFY_TIMEOUT_MILLIS,
+    /** How much audio is kept while a verifier is active (about 3 s at 16 kHz). */
+    private val ringSamples: Int = 48_000,
+    /** How much of the end of it is checked (about 2 s). */
+    private val verifyWindowSamples: Int = 32_000,
+    private val verifyContext: CoroutineContext = EmptyCoroutineContext,
 ) : PausableListener {
     private val mutableState = MutableStateFlow<ListenerState>(ListenerState.Stopped)
     override val state: StateFlow<ListenerState> = mutableState.asStateFlow()
@@ -64,11 +96,23 @@ class WakeWordListener(
     private var detector: KeywordDetector? = null
     private var detectorKey: Triple<List<String>, WakeWordSensitivity, Map<String, List<String>>>? = null
     private var failedKey: Triple<List<String>, WakeWordSensitivity, Map<String, List<String>>>? = null
-    private var lastDetection: Long? = null
+    @Volatile private var lastDetection: Long? = null
+
+    // The voice check: the verifier in use, the audio kept for it, and which "moment" a running check belongs to.
+    private var activeVerifier: DetectionVerifier? = null
+    private var ring: AudioRing? = null
+    private var verifying: Job? = null
+    private var checkScope: CoroutineScope? = null
+    private val epoch = AtomicInteger()
+
+    /** How many times the ring buffer was allocated: zero for as long as no verifier has been active. */
+    @Volatile internal var ringAllocations = 0
+        private set
 
     /** A conversation (or anything else that needs the microphone) takes over. Safe from any thread. */
     override fun pause() {
         conversationPause = true
+        epoch.incrementAndGet() // a check that is still running belongs to a moment that is over
         wake.trySend(Unit)
     }
 
@@ -80,7 +124,8 @@ class WakeWordListener(
     }
 
     /** Runs until cancelled; releases the microphone and the detector on the way out. */
-    suspend fun run() {
+    suspend fun run() = coroutineScope {
+        checkScope = this
         val buffer = ShortArray(WakeWordAudio.CHUNK_SAMPLES)
         try {
             while (true) {
@@ -124,28 +169,82 @@ class WakeWordListener(
                 // Anything that happened while the chunk was being read wins: the audio is simply dropped.
                 if (conversationPause || callGuard() || mic.silenced) continue
 
+                syncVerifier()
                 val samples = FloatArray(read) { buffer[it] / PCM_SCALE }
+                ring?.append(samples)
                 val heard = active.accept(samples, WakeWordAudio.SAMPLE_RATE)
-                if (heard != null && !conversationPause) register(heard)
+                if (heard != null && !conversationPause) onKeyword(heard)
             }
         } finally {
+            epoch.incrementAndGet()
+            ring = null
+            activeVerifier = null
+            checkScope = null
             releaseSource()
             closeDetector()
             mutableState.value = ListenerState.Stopped
         }
     }
 
-    private fun register(phrase: String) {
-        val now = clock()
+    /** The detector heard a phrase: anyone is accepted when there is no voice check, otherwise the owner's voice must match. */
+    private fun onKeyword(phrase: String) {
+        val v = activeVerifier
+        val audio = ring
+        if (v == null || audio == null) {
+            register(phrase)
+            return
+        }
+        if (inCooldown() || verifying?.isActive == true) return
+        val window = audio.last(verifyWindowSamples)
+        val moment = epoch.get()
+        verifying = checkScope?.launch(verifyContext) {
+            val result = try {
+                withTimeoutOrNull(verifyTimeoutMillis) { v.verify(window) } ?: VerifyResult.Error
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                VerifyResult.Error
+            }
+            // The microphone was handed over, the wake word stopped or the verifier changed meanwhile: that moment is over.
+            if (epoch.get() != moment || conversationPause) return@launch
+            when (result) {
+                is VerifyResult.Accepted -> {
+                    mutableStats.update { it.copy(lastScore = result.score) }
+                    register(phrase)
+                }
+                is VerifyResult.Rejected -> mutableStats.update { it.copy(rejected = it.rejected + 1, lastScore = result.score) }
+                VerifyResult.Error -> mutableStats.update { it.copy(verifyErrors = it.verifyErrors + 1) }
+            }
+        }
+    }
+
+    /** Follows the verifier: a new one gets a fresh window and drops any check belonging to the old one; none frees the ring. */
+    private fun syncVerifier() {
+        val current = verifier()
+        if (current === activeVerifier) return
+        activeVerifier = current
+        epoch.incrementAndGet()
+        verifying?.cancel()
+        ring = if (current == null) null else AudioRing(ringSamples).also { ringAllocations++ }
+    }
+
+    private fun inCooldown(): Boolean {
         val previous = lastDetection
-        if (previous != null && now - previous < COOLDOWN_MILLIS) return
+        return previous != null && clock() - previous < COOLDOWN_MILLIS
+    }
+
+    private fun register(phrase: String) {
+        if (inCooldown()) return
+        val now = clock()
         lastDetection = now
-        mutableStats.value = WakeWordStats(mutableStats.value.detections + 1, now)
+        mutableStats.update { it.copy(detections = it.detections + 1, lastDetectionMillis = now) }
         onDetected(phrase)
     }
 
     /** Gives the microphone back, shows [state], and waits for [millis] or until pause/resume is called. */
     private suspend fun park(state: ListenerState, millis: Long) {
+        epoch.incrementAndGet()
+        ring?.clear()
         releaseSource()
         mutableState.value = state
         withTimeoutOrNull(millis) { wake.receive() }
@@ -199,6 +298,7 @@ class WakeWordListener(
     companion object {
         const val COOLDOWN_MILLIS = 3_000L
         const val RETRY_MILLIS = 3_000L
+        const val VERIFY_TIMEOUT_MILLIS = 1_000L
         private const val IDLE_MILLIS = 1_000L
         private const val PCM_SCALE = 32768f
     }
