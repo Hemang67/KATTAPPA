@@ -7,6 +7,7 @@ import com.kattappa.assistant.domain.AssistantAction
 import com.kattappa.assistant.domain.AssistantEngine
 import com.kattappa.assistant.domain.Phrases
 import com.kattappa.assistant.domain.Utterance
+import com.kattappa.assistant.domain.feature.WakeWordPause
 import com.kattappa.assistant.domain.speech.SpeakResult
 import com.kattappa.assistant.domain.speech.SpeechRoute
 import com.kattappa.assistant.domain.speech.SpeechToTextEngine
@@ -67,6 +68,8 @@ class ConversationController(
     private val prefs: suspend () -> VoicePrefs,
     private val micGranted: () -> Boolean,
     private val scope: CoroutineScope,
+    /** Hands the microphone over while a turn listens (and speaks), and back when the turn ends. */
+    private val wakeWord: WakeWordPause = WakeWordPause.None,
 ) {
     private val mutable = MutableStateFlow(ConversationState())
     val state: StateFlow<ConversationState> = mutable.asStateFlow()
@@ -81,6 +84,9 @@ class ConversationController(
 
     /** True while the outcome of an executed action is being said; that sentence is allowed to finish in the background. */
     @Volatile private var finishingAction = false
+
+    /** True while this controller has the wake word paused; touched only by the running turn. */
+    private var micHeld = false
 
     fun onCoreTap() {
         when (mutable.value.phase) {
@@ -153,7 +159,12 @@ class ConversationController(
         turn = scope.launch {
             previous?.cancel()
             previous?.join()
-            block()
+            try {
+                block()
+            } finally {
+                // However the turn ends (done, cancelled, failed) the microphone goes back exactly once.
+                releaseMic()
+            }
         }
     }
 
@@ -187,6 +198,7 @@ class ConversationController(
             SpeechRoute.OnDevice, SpeechRoute.Online -> Unit
         }
 
+        holdMic()
         mutable.update { it.copy(phase = ConversationPhase.Listening, level = 0f, userLine = null, replyLine = null) }
         var final: SttEvent.Final? = null
         var error: SttError? = null
@@ -289,6 +301,19 @@ class ConversationController(
         }
         finishingAction = false
         return listenAgain && prompt == null && onScreen && result == SpeakResult.Done
+    }
+
+    /** Takes the microphone from the wake word, once per turn, before the recogniser opens. */
+    private suspend fun holdMic() {
+        if (micHeld) return
+        micHeld = true // set first: a cancel during pause() must still give it back
+        wakeWord.pause()
+    }
+
+    private fun releaseMic() {
+        if (!micHeld) return
+        micHeld = false
+        wakeWord.resume()
     }
 
     /** Shows [text] without speaking (the problem may be the microphone or the voice itself). */

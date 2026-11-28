@@ -47,9 +47,9 @@ class WakeWordListener(
     /** Extra wait after each chunk; zero for a real microphone (its read already takes 100 ms), set in tests. */
     private val chunkDelayMillis: Long = 0,
     private val retryMillis: Long = RETRY_MILLIS,
-) {
+) : PausableListener {
     private val mutableState = MutableStateFlow<ListenerState>(ListenerState.Stopped)
-    val state: StateFlow<ListenerState> = mutableState.asStateFlow()
+    override val state: StateFlow<ListenerState> = mutableState.asStateFlow()
 
     private val mutableStats = MutableStateFlow(WakeWordStats())
     val stats: StateFlow<WakeWordStats> = mutableStats.asStateFlow()
@@ -65,13 +65,13 @@ class WakeWordListener(
     private var lastDetection: Long? = null
 
     /** A conversation (or anything else that needs the microphone) takes over. Safe from any thread. */
-    fun pause() {
+    override fun pause() {
         conversationPause = true
         wake.trySend(Unit)
     }
 
     /** The microphone is free again. Also gives a failed detector one more try. */
-    fun resume() {
+    override fun resume() {
         conversationPause = false
         retryDetector = true
         wake.trySend(Unit)

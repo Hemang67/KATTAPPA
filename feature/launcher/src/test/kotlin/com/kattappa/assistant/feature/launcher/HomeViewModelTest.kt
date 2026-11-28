@@ -18,6 +18,7 @@ import com.kattappa.assistant.core.common.AppLanguage
 import com.kattappa.assistant.core.testing.FakeAssistantEngine
 import com.kattappa.assistant.domain.Phrases
 import com.kattappa.assistant.domain.conversation.ConversationPrompt
+import com.kattappa.assistant.domain.feature.WakeWordPause
 import com.kattappa.assistant.domain.speech.SpeechAvailability
 import com.kattappa.assistant.domain.speech.SttEvent
 import com.kattappa.assistant.integration.system.SystemStatus
@@ -54,7 +55,7 @@ class HomeViewModelTest {
     @After fun tearDown() = Dispatchers.resetMain()
 
     private fun viewModel(startup: StartupInitializer = StartupInitializer(settings) { status }) =
-        HomeViewModel(settings, { status }, stt, tts, engine, executor, voice, { updateChecks++ }, features.services, guard, { now }, launchRequests, { resyncs++ }, startup)
+        HomeViewModel(settings, { status }, stt, tts, engine, executor, voice, { updateChecks++ }, features.services, guard, { now }, launchRequests, { resyncs++ }, startup, WakeWordPause.None)
 
     @Test fun headlineAndHint_advertiseTapToSpeak() = runTest(dispatcher) {
         val vm = viewModel()

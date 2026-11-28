@@ -1,10 +1,12 @@
 package com.kattappa.assistant.voice.di
 
 import android.content.Context
+import com.kattappa.assistant.domain.feature.WakeWordPause
 import com.kattappa.assistant.domain.speech.SpeechToTextEngine
 import com.kattappa.assistant.domain.speech.TextToSpeechEngine
 import com.kattappa.assistant.voice.stt.AndroidSpeechEngine
 import com.kattappa.assistant.voice.tts.AndroidTtsEngine
+import com.kattappa.assistant.voice.wakeword.MicArbiter
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -22,4 +24,12 @@ object VoiceModule {
     @Provides
     @Singleton
     fun textToSpeech(@ApplicationContext context: Context): TextToSpeechEngine = AndroidTtsEngine(context)
+
+    /** One owner of the microphone: conversations pause the wake word through it (the listener attaches itself). */
+    @Provides
+    @Singleton
+    fun micArbiter(): MicArbiter = MicArbiter()
+
+    @Provides
+    fun wakeWordPause(arbiter: MicArbiter): WakeWordPause = arbiter
 }

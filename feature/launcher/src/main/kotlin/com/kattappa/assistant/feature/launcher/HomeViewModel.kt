@@ -19,6 +19,7 @@ import com.kattappa.assistant.domain.feature.FeatureServices
 import com.kattappa.assistant.domain.feature.SpeakGuard
 import com.kattappa.assistant.domain.feature.TimeSource
 import com.kattappa.assistant.domain.feature.briefingDue
+import com.kattappa.assistant.domain.feature.WakeWordPause
 import com.kattappa.assistant.domain.speech.SpeechToTextEngine
 import com.kattappa.assistant.domain.speech.TextToSpeechEngine
 import com.kattappa.assistant.integration.system.SystemStatus
@@ -56,6 +57,7 @@ class HomeViewModel @Inject constructor(
     private val launchRequests: HomeLaunchRequests,
     private val resync: FeatureResync,
     private val startup: StartupInitializer,
+    wakeWord: WakeWordPause,
 ) : ViewModel() {
 
     private val conversation = ConversationController(
@@ -69,6 +71,7 @@ class HomeViewModel @Inject constructor(
         },
         micGranted = { statusReader.read().microphoneGranted },
         scope = viewModelScope,
+        wakeWord = wakeWord,
     )
 
     private val status = MutableStateFlow(statusReader.read())

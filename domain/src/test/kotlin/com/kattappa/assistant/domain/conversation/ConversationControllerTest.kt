@@ -18,6 +18,7 @@ import com.kattappa.assistant.domain.Phrases
 import com.kattappa.assistant.domain.speech.SpeakResult
 import com.kattappa.assistant.domain.speech.SpeechAvailability
 import com.kattappa.assistant.domain.speech.SttError
+import com.kattappa.assistant.domain.feature.WakeWordPause
 import com.kattappa.assistant.domain.speech.SttEvent
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
@@ -40,6 +41,13 @@ class ConversationControllerTest {
     // background-only work). The fakes never delay, so everything happens at virtual time 0.
     private val executor = FakeActionExecutor()
 
+    /** Records when the controller takes and gives back the microphone, in order with the recogniser. */
+    private val log = mutableListOf<String>()
+    private val wakeWord = object : WakeWordPause {
+        override suspend fun pause() { log += "pause" }
+        override fun resume() { log += "resume" }
+    }
+
     private fun TestScope.controller(engine: AssistantEngine = EchoAssistantEngine()) = ConversationController(
         stt = stt,
         tts = tts,
@@ -48,6 +56,7 @@ class ConversationControllerTest {
         prefs = { VoicePrefs(language, voiceIds, pitch, consent) },
         micGranted = { mic },
         scope = backgroundScope,
+        wakeWord = wakeWord,
     )
 
     private fun final(vararg alternatives: String, detected: AppLanguage? = null) =
@@ -500,5 +509,105 @@ class ConversationControllerTest {
         runCurrent()
         assertThat(tts.spoken).isEmpty()
         assertThat(c.state.value).isEqualTo(ConversationState())
+    }
+
+    // ---- the microphone belongs to one owner at a time (Phase 5a)
+
+    @Test fun aListeningTurn_pausesTheWakeWordBeforeTheRecogniser_andResumesAfter() = runTest {
+        stt.script += listOf(final("hello"))
+        val c = controller()
+        c.onCoreTap()
+        runCurrent()
+        assertThat(log).containsExactly("pause", "resume").inOrder()
+        assertThat(stt.listenCalls).hasSize(1)
+    }
+
+    @Test fun theWakeWordIsPaused_beforeTheRecogniserOpens() = runTest {
+        stt.script += listOf(SttEvent.Partial("open"))
+        val c = controller()
+        c.onCoreTap()
+        runCurrent()
+        // Still listening: the wake word is paused and not yet resumed.
+        assertThat(c.state.value.phase).isEqualTo(ConversationPhase.Listening)
+        assertThat(log).containsExactly("pause")
+    }
+
+    @Test fun aTurnThatIsCancelled_stillResumes() = runTest {
+        val c = controller()
+        c.onCoreTap()
+        runCurrent()
+        c.onCoreTap() // tap while listening cancels the turn
+        runCurrent()
+        assertThat(log).containsExactly("pause", "resume").inOrder()
+    }
+
+    @Test fun cancel_whileListening_resumes() = runTest {
+        val c = controller()
+        c.onCoreTap()
+        runCurrent()
+        c.cancel()
+        runCurrent()
+        assertThat(log).containsExactly("pause", "resume").inOrder()
+    }
+
+    @Test fun aTurnThatErrors_stillResumes() = runTest {
+        stt.script += listOf(SttEvent.Error(SttError.NoSpeech))
+        val c = controller()
+        c.onCoreTap()
+        runCurrent()
+        assertThat(log).containsExactly("pause", "resume").inOrder()
+    }
+
+    @Test fun chainedQuestions_pauseOnce_resumeOnceAtTheEnd() = runTest {
+        stt.script += listOf(final("call papa"))
+        stt.script += listOf(final("the first one"))
+        val engine = scripted(EngineReply("Which one?", listenAgain = true), EngineReply("Calling."))
+        val c = controller(engine)
+        c.onCoreTap()
+        runCurrent()
+        assertThat(stt.listenCalls).hasSize(2)
+        assertThat(log).containsExactly("pause", "resume").inOrder()
+    }
+
+    @Test fun aTypedTurn_doesNotTouchTheMicrophone() = runTest {
+        val c = controller()
+        c.onTyped("hello")
+        runCurrent()
+        assertThat(log).isEmpty()
+    }
+
+    @Test fun aTypedQuestion_thatIsAnsweredByVoice_pausesAndResumesOnce() = runTest {
+        stt.script += listOf(final("yes"))
+        val engine = scripted(EngineReply("Sure?", listenAgain = true), EngineReply("OK."))
+        val c = controller(engine)
+        c.onTyped("call papa")
+        runCurrent()
+        assertThat(log).containsExactly("pause", "resume").inOrder()
+    }
+
+    @Test fun presentedBriefing_doesNotPause() = runTest {
+        val c = controller()
+        c.present("Good morning.", speak = true)
+        runCurrent()
+        assertThat(log).isEmpty()
+    }
+
+    @Test fun whenTheMicrophoneIsNotGranted_nothingIsPaused() = runTest {
+        mic = false
+        val c = controller()
+        c.onCoreTap()
+        runCurrent()
+        assertThat(log).isEmpty()
+    }
+
+    @Test fun twoListeningTurnsInARow_eachPauseAndResumeOnce() = runTest {
+        stt.script += listOf(final("one"))
+        stt.script += listOf(final("two"))
+        val c = controller()
+        c.onCoreTap()
+        runCurrent()
+        c.onCoreTap()
+        runCurrent()
+        assertThat(log).containsExactly("pause", "resume", "pause", "resume").inOrder()
     }
 }
