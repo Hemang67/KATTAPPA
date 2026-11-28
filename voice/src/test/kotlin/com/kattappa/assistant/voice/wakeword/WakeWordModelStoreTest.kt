@@ -306,4 +306,69 @@ class WakeWordModelStoreTest {
         assertThat(WakeWordModel.spec.sha256).hasLength(64)
         assertThat(WakeWordModel.spec.url).startsWith("https://github.com/k2-fsa/sherpa-onnx/releases/download/")
     }
+
+    // ---- a model that is one plain file (the speaker model), not an archive
+
+    private val onnx = "speaker.onnx"
+
+    private fun singleSpec(bytes: ByteArray, sizeOverride: Long? = null, shaOverride: String? = null) = ModelSpec(
+        url = server.url("/speaker.onnx").toString(),
+        sizeBytes = sizeOverride ?: bytes.size.toLong(),
+        sha256 = shaOverride ?: sha256(bytes),
+        keep = setOf(onnx),
+        singleFile = onnx,
+    )
+
+    @Test fun singleFileSpec_isDownloadedVerifiedAndInstalledAsThatFile() = runBlocking<Unit> {
+        val bytes = noise(40_000)
+        serve(bytes)
+        val store = store(singleSpec(bytes))
+        store.download()
+        assertThat(store.state.value).isEqualTo(DownloadState.Installed)
+        assertThat(store.isInstalled()).isTrue()
+        assertThat(File(store.modelDir(), onnx).readBytes()).isEqualTo(bytes)
+        assertThat(store.modelDir().listFiles()!!.map { it.name }).containsExactly(onnx)
+        assertThat(leftovers().none { it.endsWith(".tmp") }).isTrue()
+    }
+
+    @Test fun singleFileSpec_wrongHash_installsNothing() = runBlocking<Unit> {
+        val bytes = noise(40_000)
+        serve(bytes)
+        val store = store(singleSpec(bytes, shaOverride = "0".repeat(64)))
+        store.download()
+        assertThat(store.state.value).isInstanceOf(DownloadState.Failed::class.java)
+        assertThat(store.isInstalled()).isFalse()
+        assertThat(leftovers()).isEmpty()
+    }
+
+    @Test fun singleFileSpec_truncated_installsNothing() = runBlocking<Unit> {
+        val bytes = noise(40_000)
+        serve(bytes.copyOf(30_000))
+        val store = store(singleSpec(bytes))
+        store.download()
+        assertThat(store.state.value).isInstanceOf(DownloadState.Failed::class.java)
+        assertThat(store.isInstalled()).isFalse()
+        assertThat(leftovers()).isEmpty()
+    }
+
+    @Test fun singleFileSpec_cancel_leavesNothing() = runBlocking<Unit> {
+        val bytes = noise(400_000)
+        server.enqueue(MockResponse.Builder().body(Buffer().write(bytes)).throttleBody(20_000, 100, TimeUnit.MILLISECONDS).build())
+        val store = store(singleSpec(bytes))
+        val job = CoroutineScope(Dispatchers.Default).launch { store.download() }
+        withTimeout(5_000) { while (store.state.value !is DownloadState.Downloading) delay(10) }
+        store.cancel()
+        job.join()
+        assertThat(store.isInstalled()).isFalse()
+        assertThat(leftovers()).isEmpty()
+    }
+
+    @Test fun singleFileSpec_installedFileMissing_isNotInstalled() = runBlocking<Unit> {
+        val bytes = noise(40_000)
+        serve(bytes)
+        val store = store(singleSpec(bytes))
+        store.download()
+        File(store.modelDir(), onnx).delete()
+        assertThat(store.isInstalled()).isFalse()
+    }
 }

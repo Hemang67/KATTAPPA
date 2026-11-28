@@ -25,7 +25,11 @@ import java.security.MessageDigest
 import java.util.concurrent.atomic.AtomicBoolean
 
 /** Where the wake-word model comes from and what is kept of it. */
-data class ModelSpec(val url: String, val sizeBytes: Long, val sha256: String, val keep: Set<String>)
+/**
+ * Where a model comes from and what is kept of it. A tar.bz2 archive by default (only the [keep] files are
+ * unpacked); with [singleFile] set the download is that one plain file, verified and installed under that name.
+ */
+data class ModelSpec(val url: String, val sizeBytes: Long, val sha256: String, val keep: Set<String>, val singleFile: String? = null)
 
 /**
  * The model, pinned: the sherpa-onnx keyword-spotting zipformer (English, 3.3 M parameters). It is downloaded from
@@ -143,7 +147,7 @@ class WakeWordModelStore(
         if (!sha256(temp).equals(spec.sha256, ignoreCase = true)) {
             throw IOException("The downloaded file could not be verified, so it was discarded.")
         }
-        extract()
+        if (spec.singleFile != null) installSingleFile(spec.singleFile) else extract()
         temp.delete()
         writeMarker()
     }
@@ -219,6 +223,17 @@ class WakeWordModelStore(
         }
         val missing = spec.keep.filterNot { File(model, it).isFile }
         if (missing.isNotEmpty()) throw IOException("The model file is incomplete. Please try again.")
+    }
+
+    /** The verified download is the model itself: move it into place under its own name. */
+    private fun installSingleFile(name: String) {
+        model.mkdirs()
+        val target = File(model, name)
+        if (!temp.renameTo(target)) {
+            temp.copyTo(target, overwrite = true)
+            temp.delete()
+        }
+        if (!target.isFile) throw IOException("The model file is incomplete. Please try again.")
     }
 
     private fun sha256(file: File): String {
