@@ -28,8 +28,13 @@ import com.kattappa.assistant.integration.weather.PlaceSearch
 import com.kattappa.assistant.updater.UpdateConfig
 import com.kattappa.assistant.updater.UpdateController
 import com.kattappa.assistant.voice.wakeword.DownloadState
+import com.kattappa.assistant.voice.wakeword.HearResult
 import com.kattappa.assistant.voice.wakeword.PhraseChecker
+import com.kattappa.assistant.voice.wakeword.PronunciationListener
+import com.kattappa.assistant.voice.wakeword.WakeWordDiagnostics
+import com.kattappa.assistant.voice.wakeword.WakeWordTrigger
 import com.kattappa.assistant.voice.wakeword.WakeWordModelControl
+import com.kattappa.assistant.voice.wakeword.WakeWordSnapshot
 import com.kattappa.assistant.domain.feature.WakeWordSensitivity
 import com.kattappa.assistant.updater.UpdateUiState
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -47,6 +52,7 @@ import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -66,6 +72,9 @@ class SettingsViewModel @Inject constructor(
     private val resync: FeatureResync,
     private val modelControl: WakeWordModelControl,
     private val phraseChecker: PhraseChecker,
+    private val trainer: PronunciationListener,
+    private val diagnostics: WakeWordDiagnostics,
+    private val trigger: WakeWordTrigger,
 ) : ViewModel() {
 
     private val system = MutableStateFlow(statusReader.read())
@@ -91,7 +100,9 @@ class SettingsViewModel @Inject constructor(
 
     private val wakeMessage = MutableStateFlow<String?>(null)
     private val wakeStep = MutableStateFlow<WakeWordStep?>(null)
-    private val wakeParts = combine(modelControl.state, wakeMessage, wakeStep) { model, message, step -> Triple(model, message, step) }
+    private val teach = MutableStateFlow<TeachState?>(null)
+    private var teachJob: Job? = null
+    private val wakeParts = combine(modelControl.state, wakeMessage, wakeStep, teach, diagnostics.snapshot) { model, message, step, teaching, diag -> WakeUi(model, message, step, teaching, diag) }
 
     private val featureParts = combine(featureRows, placeUi, wakeParts) { rows, place, wake -> Triple(rows, place, wake) }
 
@@ -101,7 +112,7 @@ class SettingsViewModel @Inject constructor(
         }.stateIn(
             viewModelScope,
             SharingStarted.Eagerly,
-            toUiState(AssistantSettings(), system.value, installed.value, updates.state.value, emptyList(), emptyMap(), emptyList(), PlaceSearchState(), Triple(DownloadState.Idle, null, null)),
+            toUiState(AssistantSettings(), system.value, installed.value, updates.state.value, emptyList(), emptyMap(), emptyList(), PlaceSearchState(), WakeUi()),
         )
 
     init {
@@ -235,6 +246,92 @@ class SettingsViewModel @Inject constructor(
 
     // ---- wake word
 
+    private data class WakeUi(
+        val model: DownloadState = DownloadState.Idle,
+        val message: String? = null,
+        val step: WakeWordStep? = null,
+        val teach: TeachState? = null,
+        val diagnostics: WakeWordSnapshot = WakeWordSnapshot(),
+    )
+
+    /**
+     * The owner says [phrase] three times; what the model hears each time is kept as an extra spelling when it is
+     * usable. Audio stays in memory inside the trainer and is never saved.
+     */
+    fun teachPronunciation(phrase: String) {
+        if (teachJob?.isActive == true) return
+        teachJob = viewModelScope.launch {
+            wakeMessage.value = null
+            if (!modelControl.isInstalled()) {
+                wakeMessage.value = "Finish the wake-word setup first: the listening model must be downloaded."
+                return@launch
+            }
+            if (!statusReader.read().microphoneGranted) {
+                wakeMessage.value = "Allow the microphone first."
+                return@launch
+            }
+            val heard = mutableListOf<String>()
+            val found = mutableListOf<String>()
+            try {
+                for (round in 1..TEACH_ROUNDS) {
+                    teach.value = TeachState(phrase, round, heard.toList(), listening = true)
+                    when (val result = trainer.hear(phrase)) {
+                        is HearResult.Heard -> {
+                            heard += result.text.ifBlank { "(nothing)" }
+                            result.spelling?.let(found::add)
+                        }
+                        HearResult.NoModel -> {
+                            failTeaching("Finish the wake-word setup first: the listening model must be downloaded.")
+                            return@launch
+                        }
+                        HearResult.NoMicrophone -> {
+                            failTeaching("The microphone is busy or not allowed. Close other apps that use it and try again.")
+                            return@launch
+                        }
+                        is HearResult.Failed -> {
+                            failTeaching(result.reason)
+                            return@launch
+                        }
+                    }
+                }
+                val kept = if (found.isEmpty()) {
+                    null
+                } else {
+                    val existing = settings.settings.first().wakeWordLearned[phrase].orEmpty()
+                    (found + existing).distinct().also { settings.setWakeWordLearned(phrase, it) }
+                }
+                teach.value = TeachState(
+                    phrase, TEACH_ROUNDS, heard, listening = false,
+                    summary = if (kept == null) {
+                        "Nothing usable was heard. Try again in a quiet place, a little closer to the phone."
+                    } else {
+                        "Learned ${found.distinct().size} way(s) you say it. The wake word now listens for them too."
+                    },
+                )
+            } finally {
+                if (teach.value?.listening == true) teach.value = null
+            }
+        }
+    }
+
+    private fun failTeaching(reason: String) {
+        teach.value = null
+        wakeMessage.value = reason
+    }
+
+    fun cancelTeaching() {
+        teachJob?.cancel()
+        teach.value = null
+    }
+
+    fun dismissTeaching() {
+        if (teachJob?.isActive != true) teach.value = null
+    }
+
+    fun forgetLearnedPronunciations() {
+        viewModelScope.launch { settings.clearWakeWordLearned() }
+    }
+
     /** Finds what is still missing and asks for it; switches the wake word on when nothing is. */
     private suspend fun advanceWakeWord() {
         val sys = statusReader.read()
@@ -303,8 +400,15 @@ class SettingsViewModel @Inject constructor(
             } else {
                 wakeMessage.value = null
                 settings.setWakeWordPhrases(current - phrase)
+                // What was learned for a phrase that is gone has no use.
+                settings.setWakeWordLearned(phrase, emptyList())
             }
         }
+    }
+
+    /** Debug builds only: behaves as if the wake word had just been heard. */
+    fun simulateWakeWord() {
+        if (developerTools.enabled) trigger.fire()
     }
 
     fun dismissWakeWordMessage() {
@@ -450,7 +554,7 @@ class SettingsViewModel @Inject constructor(
         speech: Map<AppLanguage, SpeechAvailability>,
         featureRows: List<FeatureRow>,
         placeSearch: PlaceSearchState,
-        wake: Triple<DownloadState, String?, WakeWordStep?>,
+        wake: WakeUi,
     ) = SettingsUiState(
         language = s.language,
         messagingApp = s.messagingApp,
@@ -480,9 +584,16 @@ class SettingsViewModel @Inject constructor(
         briefingSpeak = s.briefingSpeak,
         wakeWordPhrases = s.wakeWordPhrases,
         wakeWordSensitivity = WakeWordSensitivity.entries.firstOrNull { it.name == s.wakeWordSensitivity } ?: WakeWordSensitivity.Medium,
-        modelState = wake.first,
-        wakeWordMessage = wake.second,
-        wakeWordStep = wake.third,
+        modelState = wake.model,
+        wakeWordMessage = wake.message,
+        wakeWordStep = wake.step,
+        teach = wake.teach,
+        wakeDiagnostics = wake.diagnostics,
+        learned = s.wakeWordLearned,
         batteryExempt = sys.batteryExempt,
     )
+
+    private companion object {
+        const val TEACH_ROUNDS = 3
+    }
 }

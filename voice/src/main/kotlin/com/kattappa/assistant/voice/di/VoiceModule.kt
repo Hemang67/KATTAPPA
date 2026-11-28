@@ -7,10 +7,16 @@ import com.kattappa.assistant.domain.speech.SpeechToTextEngine
 import com.kattappa.assistant.domain.speech.TextToSpeechEngine
 import com.kattappa.assistant.voice.stt.AndroidSpeechEngine
 import com.kattappa.assistant.voice.tts.AndroidTtsEngine
+import com.kattappa.assistant.voice.wakeword.AndroidAudioSource
 import com.kattappa.assistant.voice.wakeword.MicArbiter
+import com.kattappa.assistant.voice.wakeword.PronunciationListener
+import com.kattappa.assistant.voice.wakeword.PronunciationTrainer
+import com.kattappa.assistant.voice.wakeword.SherpaTranscriberFactory
+import kotlinx.coroutines.Dispatchers
 import com.kattappa.assistant.voice.wakeword.ModelPhraseChecker
 import com.kattappa.assistant.voice.wakeword.PhraseChecker
 import com.kattappa.assistant.voice.wakeword.PhraseEncoder
+import com.kattappa.assistant.voice.wakeword.WakeWordDiagnostics
 import com.kattappa.assistant.voice.wakeword.WakeWordModelControl
 import com.kattappa.assistant.voice.wakeword.WakeWordModelStore
 import okhttp3.OkHttpClient
@@ -53,6 +59,25 @@ object VoiceModule {
         val encoder by lazy { PhraseEncoder.load(store.modelDir()) }
         return ModelPhraseChecker(encoder = { encoder }, installed = store::isInstalled)
     }
+
+    @Provides
+    @Singleton
+    fun pronunciationListener(@ApplicationContext context: Context, store: WakeWordModelStore, arbiter: MicArbiter): PronunciationListener {
+        val encoder by lazy { PhraseEncoder.load(store.modelDir()) }
+        val transcribers = SherpaTranscriberFactory(store::modelDir)
+        return PronunciationTrainer(
+            sourceFactory = { AndroidAudioSource(context) },
+            transcriber = transcribers::create,
+            canSpell = { _, spelling -> encoder.canSpell(spelling) },
+            pause = arbiter,
+            modelPresent = store::isInstalled,
+            readContext = Dispatchers.IO,
+        )
+    }
+
+    @Provides
+    @Singleton
+    fun wakeWordDiagnostics(): WakeWordDiagnostics = WakeWordDiagnostics()
 
     @Provides
     fun wakeWordModelStatus(store: WakeWordModelStore): WakeWordModelStatus = WakeWordModelStatus(store::isInstalled)

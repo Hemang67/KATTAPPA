@@ -106,9 +106,14 @@ private fun Phrases(state: SettingsUiState, actions: FeatureActions) {
     state.wakeWordPhrases.forEach { phrase ->
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(phrase, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge, color = KattappaColors.text)
+            TextButton(onClick = { actions.onTeach(phrase) }, enabled = state.teach == null) { Text("Teach", color = KattappaColors.cyan) }
             TextButton(onClick = { actions.onRemovePhrase(phrase) }) { Text("Remove", color = KattappaColors.muted) }
         }
+        state.learned[phrase]?.let { spellings ->
+            Info("Learned from you: ${spellings.joinToString(" · ")}")
+        }
     }
+    Teaching(state, actions)
     OutlinedTextField(
         value = text,
         onValueChange = {
@@ -137,6 +142,29 @@ private fun Phrases(state: SettingsUiState, actions: FeatureActions) {
         actions.onAddPhrase(text)
         text = ""
     })
+}
+
+/** "Teach it my pronunciation": say the phrase three times; shows what the model heard each time. */
+@Composable
+private fun Teaching(state: SettingsUiState, actions: FeatureActions) {
+    val teach = state.teach
+    if (teach == null) {
+        Info("Teach: say a phrase three times so KATTAPPA also listens for how the model hears you. Audio is used once and never saved.")
+        if (state.learned.isNotEmpty()) TextButton(onClick = actions.onForgetLearned) { Text("Forget learned pronunciations", color = KattappaColors.muted) }
+        return
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        if (teach.listening) {
+            Text("Say “${teach.phrase}” now (${teach.round} of 3)…", style = MaterialTheme.typography.bodyLarge, color = KattappaColors.cyan)
+        }
+        teach.heard.forEachIndexed { i, text ->
+            Text("${i + 1}. heard “$text”", style = MaterialTheme.typography.bodyMedium, color = KattappaColors.text)
+        }
+        teach.summary?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = KattappaColors.text) }
+        TextButton(onClick = if (teach.listening) actions.onCancelTeaching else actions.onDismissTeaching) {
+            Text(if (teach.listening) "Cancel" else "Done", color = KattappaColors.muted)
+        }
+    }
 }
 
 @Composable

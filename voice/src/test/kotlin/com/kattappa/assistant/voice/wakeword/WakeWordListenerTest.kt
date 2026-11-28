@@ -64,8 +64,10 @@ class WakeWordListenerTest {
     private var heard: (Int) -> String? = { null }
     private var factoryResult: (() -> Result<KeywordDetector>)? = null
     private var factoryCalls = 0
+    private var lastLearned: Map<String, List<String>>? = null
     private var phrases = listOf("HEY KATTAPPA", "KATTAPPA")
     private var sensitivity = WakeWordSensitivity.Medium
+    private var learned = emptyMap<String, List<String>>()
     private var inCall = false
     private var modelPresent = true
     private var sourceFactory: () -> FakeAudioSource = { FakeAudioSource() }
@@ -74,8 +76,9 @@ class WakeWordListenerTest {
 
     private fun TestScope.listener(): WakeWordListener = WakeWordListener(
         sourceFactory = { sourceFactory().also { sources += it } },
-        detectorFactory = { _, _, _ ->
+        detectorFactory = { _, _, _, withLearned ->
             factoryCalls++
+            lastLearned = withLearned
             factoryResult?.invoke() ?: Result.success(FakeDetector(heard).also { detectors += it })
         },
         modelDir = { File("model") },
@@ -85,6 +88,7 @@ class WakeWordListenerTest {
         clock = { currentTime },
         onDetected = { detections += it },
         modelPresent = { modelPresent },
+        learned = { learned },
         readContext = kotlin.coroutines.EmptyCoroutineContext,
         chunkDelayMillis = 100,
         retryMillis = 3_000,
@@ -220,6 +224,16 @@ class WakeWordListenerTest {
         advanceTimeBy(500)
         assertThat(detectors).hasSize(2)
         assertThat(detectors[0].closed).isTrue()
+    }
+
+    @Test fun learnedPronunciations_changing_rebuildsTheDetector_andReachesTheFactory() = runTest {
+        start()
+        advanceTimeBy(500)
+        learned = mapOf("KATTAPPA" to listOf("CUT A PA"))
+        advanceTimeBy(500)
+        assertThat(detectors).hasSize(2)
+        assertThat(detectors[0].closed).isTrue()
+        assertThat(lastLearned).isEqualTo(learned)
     }
 
     @Test fun unchangedSettings_keepTheSameDetector() = runTest {

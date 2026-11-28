@@ -26,7 +26,7 @@ object WakeWordModelFiles {
 /** sherpa-onnx open-vocabulary keyword spotting with the English zipformer model. Runs fully on the phone. */
 class SherpaKeywordDetectorFactory : KeywordDetectorFactory {
 
-    override fun create(modelDir: File, phrases: List<String>, sensitivity: WakeWordSensitivity): Result<KeywordDetector> = runCatching {
+    override fun create(modelDir: File, phrases: List<String>, sensitivity: WakeWordSensitivity, learned: Map<String, List<String>>): Result<KeywordDetector> = runCatching {
         val missing = WakeWordModelFiles.downloaded.filterNot { File(modelDir, it).isFile }
         require(missing.isEmpty()) { "The wake-word model is incomplete; download it again in Settings." }
         require(phrases.isNotEmpty()) { "Add at least one wake phrase." }
@@ -35,7 +35,7 @@ class SherpaKeywordDetectorFactory : KeywordDetectorFactory {
         val encoder = PhraseEncoder.load(modelDir)
         // Every phrase is listened for under several spellings; each one must be spellable with the model's tokens.
         val encoded = phrases.flatMap { phrase ->
-            val usable = encoder.encode(phrase)
+            val usable = encoder.encode(phrase, learned[PhraseVariants.tidy(phrase)].orEmpty())
             require(usable.isNotEmpty()) { "“$phrase” can't be used as a wake phrase. Use plain English letters." }
             usable
         }

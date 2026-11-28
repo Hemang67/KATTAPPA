@@ -93,7 +93,7 @@ class WakeWordServiceTest {
             modelStore = store,
             onDetected = { detections += it },
             audioSource = { FakeSource().also { sources += it } },
-            detectorFactory = KeywordDetectorFactory { _, _, _ -> Result.success(FakeDetector().also { detectors += it }) },
+            detectorFactory = KeywordDetectorFactory { _, _, _, _ -> Result.success(FakeDetector().also { detectors += it }) },
             dispatcher = StandardTestDispatcher(scheduler),
             readDispatcher = StandardTestDispatcher(scheduler),
             chunkDelayMillis = 100,

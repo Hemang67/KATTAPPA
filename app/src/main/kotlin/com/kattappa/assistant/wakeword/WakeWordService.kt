@@ -25,6 +25,7 @@ import com.kattappa.assistant.voice.wakeword.DownloadState
 import com.kattappa.assistant.voice.wakeword.KeywordDetectorFactory
 import com.kattappa.assistant.voice.wakeword.MicArbiter
 import com.kattappa.assistant.voice.wakeword.SherpaKeywordDetectorFactory
+import com.kattappa.assistant.voice.wakeword.WakeWordDiagnostics
 import com.kattappa.assistant.voice.wakeword.WakeWordListener
 import com.kattappa.assistant.voice.wakeword.WakeWordModelStore
 import kotlinx.coroutines.CoroutineDispatcher
@@ -32,6 +33,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -50,11 +52,14 @@ class WakeWordDeps(
     val dispatcher: CoroutineDispatcher = Dispatchers.Default,
     val readDispatcher: CoroutineDispatcher = Dispatchers.IO,
     val chunkDelayMillis: Long = 0,
+    val diagnostics: WakeWordDiagnostics = WakeWordDiagnostics(),
 )
 
 interface WakeWordDepsProvider {
     fun wakeWordDeps(): WakeWordDeps
 }
+
+private data class Listening(val phrases: List<String>, val sensitivity: String, val learned: Map<String, List<String>>, val language: AppLanguage)
 
 /** Settings store the sensitivity as a name; an unknown name falls back to the middle setting. */
 fun sensitivityOf(name: String): WakeWordSensitivity = WakeWordSensitivity.entries.firstOrNull { it.name == name } ?: WakeWordSensitivity.Medium
@@ -74,12 +79,14 @@ class WakeWordService : Service() {
 
     @Volatile private var phrases: List<String> = emptyList()
     @Volatile private var sensitivity: WakeWordSensitivity = WakeWordSensitivity.Medium
+    @Volatile private var learned: Map<String, List<String>> = emptyMap()
 
     override fun onCreate() {
         super.onCreate()
         deps = (application as WakeWordDepsProvider).wakeWordDeps()
         scope = CoroutineScope(SupervisorJob() + deps.dispatcher)
         running = true
+        deps.diagnostics.serviceStarted()
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -113,6 +120,7 @@ class WakeWordService : Service() {
         val first = deps.settings.settings.first()
         phrases = first.wakeWordPhrases
         sensitivity = sensitivityOf(first.wakeWordSensitivity)
+        learned = first.wakeWordLearned
         val audio = getSystemService(AudioManager::class.java)
         val wake = WakeWordListener(
             sourceFactory = { deps.audioSource(this) },
@@ -124,18 +132,21 @@ class WakeWordService : Service() {
             clock = System::currentTimeMillis,
             onDetected = deps.onDetected,
             modelPresent = { deps.modelStore.state.value is DownloadState.Installed },
+            learned = { learned },
             readContext = deps.readDispatcher,
             chunkDelayMillis = deps.chunkDelayMillis,
         )
         listener = wake
         deps.arbiter.attach(wake)
         scope.launch {
-            deps.settings.settings.map { Triple(it.wakeWordPhrases, it.wakeWordSensitivity, it.language) }.distinctUntilChanged().collect { (p, s, language) ->
+            deps.settings.settings.map { Listening(it.wakeWordPhrases, it.wakeWordSensitivity, it.wakeWordLearned, it.language) }.distinctUntilChanged().collect { (p, s, l, language) ->
                 phrases = p
                 sensitivity = sensitivityOf(s)
+                learned = l
                 notify(notification(language))
             }
         }
+        scope.launch { combine(wake.state, wake.stats) { s, st -> s to st }.collect { (s, st) -> deps.diagnostics.report(s, st) } }
         scope.launch { wake.run() }
     }
 
@@ -188,6 +199,7 @@ class WakeWordService : Service() {
         listener = null
         scope.cancel()
         running = false
+        deps.diagnostics.serviceStopped()
         super.onDestroy()
     }
 

@@ -120,9 +120,16 @@ internal fun SpeechPrivacyPanel(state: SettingsUiState, actions: VoiceActions) {
 
 /** Debug builds only. */
 @Composable
-internal fun DeveloperPanel(onOpenPhraseTest: () -> Unit) {
+internal fun DeveloperPanel(state: SettingsUiState, onOpenPhraseTest: () -> Unit, onSimulateWakeWord: () -> Unit) {
     HudPanel("Developer", "Debug build tools", Icons.Filled.Build) {
         Spacer(Modifier.height(8.dp))
         HudButton("Phrase test", onOpenPhraseTest)
+        Spacer(Modifier.height(12.dp))
+        androidx.compose.material3.Text("Wake word diagnostics", style = androidx.compose.material3.MaterialTheme.typography.labelLarge, color = com.kattappa.assistant.core.designsystem.theme.KattappaColors.cyan)
+        wakeWordDiagnosticsLines(state.wakeDiagnostics).forEach {
+            androidx.compose.material3.Text(it, style = androidx.compose.material3.MaterialTheme.typography.bodyMedium, color = com.kattappa.assistant.core.designsystem.theme.KattappaColors.text)
+        }
+        Spacer(Modifier.height(8.dp))
+        HudButton("Simulate “Hey Kattappa”", onSimulateWakeWord)
     }
 }

@@ -17,6 +17,7 @@ import com.kattappa.assistant.briefing.BriefingNotifier
 import com.kattappa.assistant.briefing.BriefingScheduler
 import com.kattappa.assistant.briefing.FeatureSync
 import com.kattappa.assistant.voice.wakeword.WakeWordRunner
+import com.kattappa.assistant.voice.wakeword.WakeWordTrigger
 import com.kattappa.assistant.wakeword.AppVisibility
 import com.kattappa.assistant.wakeword.DetectionRouter
 import com.kattappa.assistant.wakeword.WakeDetections
@@ -161,6 +162,10 @@ object AppModule {
     @Singleton
     fun detectionRouter(visibility: AppVisibility, requests: HomeLaunchRequests): DetectionRouter =
         DetectionRouter(visibility::foreground, requests::request, SessionRegistry::show)
+
+    /** The diagnostics "simulate a detection" button goes through the same router as a real detection. */
+    @Provides
+    fun wakeWordTrigger(router: DetectionRouter): WakeWordTrigger = WakeWordTrigger { router.onDetected() }
 
     @Provides
     fun wakeDetections(router: DetectionRouter): WakeDetections = WakeDetections { router.onDetected() }

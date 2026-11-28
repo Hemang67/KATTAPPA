@@ -14,6 +14,11 @@ import com.kattappa.assistant.domain.feature.BriefingSource
 import com.kattappa.assistant.integration.system.SystemStatus
 import com.kattappa.assistant.domain.feature.WakeWordSensitivity
 import com.kattappa.assistant.voice.wakeword.DownloadState
+import com.kattappa.assistant.voice.wakeword.HearResult
+import com.kattappa.assistant.voice.wakeword.PronunciationListener
+import com.kattappa.assistant.voice.wakeword.WakeWordDiagnostics
+import com.kattappa.assistant.voice.wakeword.WakeWordStats
+import com.kattappa.assistant.voice.wakeword.ListenerState
 import com.kattappa.assistant.voice.wakeword.WakeWordModelControl
 import com.kattappa.assistant.integration.weather.DeviceLocation
 import com.kattappa.assistant.integration.weather.PlaceSearch
@@ -45,6 +50,10 @@ class AssistantFeaturesViewModelTest {
     private val location = FakeLocation()
     private var resyncs = 0
     private val model = FakeModel()
+    private val trainer = FakeTrainer()
+    private val diagnostics = WakeWordDiagnostics()
+    private var fired = 0
+    private var developerOn = false
     private var phraseProblem: String? = null
 
     @Before fun setUp() = Dispatchers.setMain(dispatcher)
@@ -96,9 +105,9 @@ class AssistantFeaturesViewModelTest {
 
     private fun viewModel() = SettingsViewModel(
         settings, { status }, { false }, NoUpdates(), UpdateConfig("", "https://api.github.com", "0.4.0", 400, null),
-        FakeSpeechToTextEngine(), FakeTextToSpeechEngine(), DeveloperTools(enabled = false),
+        FakeSpeechToTextEngine(), FakeTextToSpeechEngine(), DeveloperTools(enabled = developerOn),
         settings.featureGate { it in met }, places, location, { visible -> if (visible) resyncs++ },
-        model, { phraseProblem },
+        model, { phraseProblem }, trainer, diagnostics, { fired++ },
     )
 
     private fun SettingsViewModel.row(f: AssistantFeature) = state.value.features.single { it.feature == f }
@@ -605,5 +614,144 @@ class AssistantFeaturesViewModelTest {
         vm.requestBatteryExemption()
         advanceUntilIdle()
         assertThat(events).containsExactly(FeatureSetupEvent.RequestBatteryExemption)
+    }
+
+    // ---- "Teach it my pronunciation"
+
+    private class FakeTrainer : PronunciationListener {
+        val results = ArrayDeque<HearResult>()
+        val asked = mutableListOf<String>()
+        var hang = false
+        override suspend fun hear(phrase: String): HearResult {
+            asked += phrase
+            if (hang) kotlinx.coroutines.awaitCancellation()
+            return results.removeFirstOrNull() ?: HearResult.Heard("nothing", null)
+        }
+    }
+
+    @Test fun teaching_asksThreeTimes_andKeepsTheUsableSpellings() = runTest(dispatcher) {
+        model.installed = true
+        trainer.results += HearResult.Heard("cut a pa", "CUT A PA")
+        trainer.results += HearResult.Heard("hmm", null)
+        trainer.results += HearResult.Heard("kut apa", "KUT APA")
+        val vm = viewModel()
+        vm.teachPronunciation("KATTAPPA")
+        advanceUntilIdle()
+        assertThat(trainer.asked).containsExactly("KATTAPPA", "KATTAPPA", "KATTAPPA")
+        assertThat(settings.current.wakeWordLearned["KATTAPPA"]).containsExactly("CUT A PA", "KUT APA")
+        val teach = vm.state.value.teach!!
+        assertThat(teach.listening).isFalse()
+        assertThat(teach.heard).containsExactly("cut a pa", "hmm", "kut apa").inOrder()
+        assertThat(teach.summary).contains("2")
+    }
+
+    @Test fun teaching_again_putsTheNewSpellingsFirst_withoutDuplicates() = runTest(dispatcher) {
+        model.installed = true
+        settings.setWakeWordLearned("KATTAPPA", listOf("OLD ONE", "CUT A PA"))
+        repeat(3) { trainer.results += HearResult.Heard("cut a pa", "CUT A PA") }
+        val vm = viewModel()
+        vm.teachPronunciation("KATTAPPA")
+        advanceUntilIdle()
+        assertThat(settings.current.wakeWordLearned["KATTAPPA"]).containsExactly("CUT A PA", "OLD ONE").inOrder()
+    }
+
+    @Test fun teaching_withNothingUsable_saysSo_andSavesNothing() = runTest(dispatcher) {
+        model.installed = true
+        val vm = viewModel()
+        vm.teachPronunciation("KATTAPPA")
+        advanceUntilIdle()
+        assertThat(settings.current.wakeWordLearned).isEmpty()
+        assertThat(vm.state.value.teach!!.summary).contains("quiet")
+    }
+
+    @Test fun teaching_withoutTheModel_isRefusedBeforeTheMicrophoneIsUsed() = runTest(dispatcher) {
+        model.installed = false
+        val vm = viewModel()
+        vm.teachPronunciation("KATTAPPA")
+        advanceUntilIdle()
+        assertThat(trainer.asked).isEmpty()
+        assertThat(vm.state.value.wakeWordMessage).contains("download")
+    }
+
+    @Test fun teaching_withoutTheMicrophone_isRefused() = runTest(dispatcher) {
+        model.installed = true
+        status = status.copy(microphoneGranted = false)
+        val vm = viewModel()
+        vm.teachPronunciation("KATTAPPA")
+        advanceUntilIdle()
+        assertThat(trainer.asked).isEmpty()
+        assertThat(vm.state.value.wakeWordMessage).contains("microphone")
+    }
+
+    @Test fun teaching_aFailureStopsIt_withTheReason() = runTest(dispatcher) {
+        model.installed = true
+        trainer.results += HearResult.Failed("The microphone or the model stopped working. Please try again.")
+        val vm = viewModel()
+        vm.teachPronunciation("KATTAPPA")
+        advanceUntilIdle()
+        assertThat(trainer.asked).hasSize(1)
+        assertThat(vm.state.value.wakeWordMessage).contains("stopped working")
+        assertThat(vm.state.value.teach).isNull()
+    }
+
+    @Test fun teaching_cancelled_stops_andLeavesNothingSaved() = runTest(dispatcher) {
+        model.installed = true
+        trainer.hang = true
+        val vm = viewModel()
+        vm.teachPronunciation("KATTAPPA")
+        advanceUntilIdle()
+        assertThat(vm.state.value.teach!!.listening).isTrue()
+        vm.cancelTeaching()
+        advanceUntilIdle()
+        assertThat(vm.state.value.teach).isNull()
+        assertThat(settings.current.wakeWordLearned).isEmpty()
+    }
+
+    @Test fun teaching_whileAlreadyTeaching_isIgnored() = runTest(dispatcher) {
+        model.installed = true
+        trainer.hang = true
+        val vm = viewModel()
+        vm.teachPronunciation("KATTAPPA")
+        vm.teachPronunciation("KATTAPPA")
+        advanceUntilIdle()
+        assertThat(trainer.asked).hasSize(1)
+    }
+
+    @Test fun forgetLearned_clearsEverything() = runTest(dispatcher) {
+        settings.setWakeWordLearned("KATTAPPA", listOf("CUT A PA"))
+        val vm = viewModel()
+        vm.forgetLearnedPronunciations()
+        advanceUntilIdle()
+        assertThat(settings.current.wakeWordLearned).isEmpty()
+    }
+
+    @Test fun removingAPhrase_alsoForgetsItsLearnedSpellings() = runTest(dispatcher) {
+        settings.setWakeWordLearned("KATTAPPA", listOf("CUT A PA"))
+        val vm = viewModel()
+        vm.removePhrase("KATTAPPA")
+        advanceUntilIdle()
+        assertThat(settings.current.wakeWordLearned).isEmpty()
+    }
+
+    // ---- debug-only diagnostics
+
+    @Test fun diagnostics_followTheWakeWord() = runTest(dispatcher) {
+        val vm = viewModel()
+        diagnostics.serviceStarted()
+        diagnostics.report(ListenerState.Listening, WakeWordStats(4, 500L))
+        advanceUntilIdle()
+        val d = vm.state.value.wakeDiagnostics
+        assertThat(d.serviceRunning).isTrue()
+        assertThat(d.detections).isEqualTo(4)
+        assertThat(d.lastDetectionMillis).isEqualTo(500L)
+    }
+
+    @Test fun simulatingADetection_worksOnlyInDebugBuilds() = runTest(dispatcher) {
+        developerOn = false
+        viewModel().simulateWakeWord()
+        assertThat(fired).isEqualTo(0)
+        developerOn = true
+        viewModel().simulateWakeWord()
+        assertThat(fired).isEqualTo(1)
     }
 }

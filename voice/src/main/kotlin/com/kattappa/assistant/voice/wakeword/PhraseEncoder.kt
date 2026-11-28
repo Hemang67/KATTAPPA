@@ -10,12 +10,16 @@ import java.io.File
 class PhraseEncoder(private val tokenizer: UnigramTokenizer, private val known: Set<String>) {
 
     /** (label, tokens) for every usable spelling; the label is always the phrase as written. Empty when none works. */
-    fun encode(phrase: String): List<Pair<String, List<String>>> {
+    fun encode(phrase: String, learned: List<String> = emptyList()): List<Pair<String, List<String>>> {
         val label = PhraseVariants.tidy(phrase)
-        return PhraseVariants.of(phrase).mapNotNull { spelling ->
-            tokenizer.encode(spelling)?.takeIf { tokens -> tokens.all { it in known } }
-        }.map { label to it }
+        return PhraseVariants.of(phrase, learned).mapNotNull { spelling -> tokensOf(spelling) }.map { label to it }
     }
+
+    /** Whether the model can say [spelling] at all (every token it needs is one the model knows). */
+    fun canSpell(spelling: String): Boolean = tokensOf(spelling) != null
+
+    private fun tokensOf(spelling: String): List<String>? =
+        tokenizer.encode(spelling)?.takeIf { tokens -> tokens.all { it in known } }
 
     companion object {
         fun load(modelDir: File): PhraseEncoder {

@@ -11,7 +11,13 @@ interface KeywordDetector : AutoCloseable {
 
 fun interface KeywordDetectorFactory {
     /** A failure carries a message the owner can read (a phrase the model cannot spell, or a missing model file). */
-    fun create(modelDir: File, phrases: List<String>, sensitivity: WakeWordSensitivity): Result<KeywordDetector>
+    fun create(
+        modelDir: File,
+        phrases: List<String>,
+        sensitivity: WakeWordSensitivity,
+        /** What the model heard when the owner said each phrase (their own pronunciation), by phrase. */
+        learned: Map<String, List<String>>,
+    ): Result<KeywordDetector>
 }
 
 /** How the phrases are written for sherpa-onnx's keyword spotter, and how eager each sensitivity is. */

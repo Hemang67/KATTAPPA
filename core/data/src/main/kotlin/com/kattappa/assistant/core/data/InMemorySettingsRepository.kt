@@ -47,6 +47,15 @@ class InMemorySettingsRepository(initial: AssistantSettings = AssistantSettings(
     override suspend fun setBriefingSpeak(on: Boolean) = state.update { it.copy(briefingSpeak = on) }
     override suspend fun setLastBriefingDay(day: String?) = state.update { it.copy(lastBriefingDay = day) }
     override suspend fun setWakeWordPhrases(phrases: List<String>) = state.update { it.copy(wakeWordPhrases = cleanPhrases(phrases)) }
+    override suspend fun setWakeWordLearned(phrase: String, spellings: List<String>) {
+        val key = cleanPhraseKey(phrase)
+        if (key.isEmpty()) return
+        val clean = cleanSpellings(spellings)
+        state.update { it.copy(wakeWordLearned = if (clean.isEmpty()) it.wakeWordLearned - key else it.wakeWordLearned + (key to clean)) }
+    }
+
+    override suspend fun clearWakeWordLearned() = state.update { it.copy(wakeWordLearned = emptyMap()) }
+
     override suspend fun setWakeWordSensitivity(name: String) {
         requireSensitivity(name)
         state.update { it.copy(wakeWordSensitivity = name) }

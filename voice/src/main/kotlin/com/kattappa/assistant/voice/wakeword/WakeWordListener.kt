@@ -42,6 +42,8 @@ class WakeWordListener(
     private val clock: () -> Long,
     private val onDetected: (String) -> Unit,
     private val modelPresent: () -> Boolean = { true },
+    /** The owner's own pronunciations, by phrase; a change rebuilds the detector. */
+    private val learned: () -> Map<String, List<String>> = { emptyMap() },
     /** Where the blocking microphone read runs (an IO dispatcher in the app, nothing special in tests). */
     private val readContext: CoroutineContext = EmptyCoroutineContext,
     /** Extra wait after each chunk; zero for a real microphone (its read already takes 100 ms), set in tests. */
@@ -60,8 +62,8 @@ class WakeWordListener(
 
     private var source: AudioSource? = null
     private var detector: KeywordDetector? = null
-    private var detectorKey: Pair<List<String>, WakeWordSensitivity>? = null
-    private var failedKey: Pair<List<String>, WakeWordSensitivity>? = null
+    private var detectorKey: Triple<List<String>, WakeWordSensitivity, Map<String, List<String>>>? = null
+    private var failedKey: Triple<List<String>, WakeWordSensitivity, Map<String, List<String>>>? = null
     private var lastDetection: Long? = null
 
     /** A conversation (or anything else that needs the microphone) takes over. Safe from any thread. */
@@ -151,7 +153,7 @@ class WakeWordListener(
 
     /** The detector for the current phrases and sensitivity; null when it cannot be built (and not worth retrying yet). */
     private fun ensureDetector(): KeywordDetector? {
-        val key = phrases() to sensitivity()
+        val key = Triple(phrases(), sensitivity(), learned())
         val current = detector
         if (current != null && detectorKey == key) {
             retryDetector = false
@@ -160,7 +162,7 @@ class WakeWordListener(
         closeDetector()
         if (failedKey == key && !retryDetector) return null
         retryDetector = false
-        val built = detectorFactory.create(modelDir(), key.first, key.second)
+        val built = detectorFactory.create(modelDir(), key.first, key.second, key.third)
         val created = built.getOrNull()
         if (created == null) {
             failedKey = key

@@ -29,6 +29,8 @@ data class AssistantSettings(
     val wakeWordPhrases: List<String> = DEFAULT_WAKE_WORD_PHRASES,
     /** A WakeWordSensitivity name: Low, Medium or High. */
     val wakeWordSensitivity: String = "Medium",
+    /** Spellings the model heard when the owner said a phrase to it (the owner's own pronunciation), per phrase. */
+    val wakeWordLearned: Map<String, List<String>> = emptyMap(),
     val weatherPlace: WeatherPlace? = null,
     /** Minutes after midnight; 480 is 08:00. */
     val briefingMinutes: Int = DEFAULT_BRIEFING_MINUTES,
@@ -50,5 +52,6 @@ data class AssistantSettings(
         val WAKE_WORD_SENSITIVITIES = setOf("Low", "Medium", "High")
         const val MAX_WAKE_WORD_PHRASES = 5
         const val MAX_WAKE_WORD_PHRASE_LENGTH = 40
+        const val MAX_LEARNED_PER_PHRASE = 6
     }
 }

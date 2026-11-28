@@ -22,6 +22,10 @@ private val LIBRARIES = listOf(
     "Kotlin, kotlinx.coroutines, kotlinx.serialization" to "Apache License 2.0",
     "Dagger / Hilt" to "Apache License 2.0",
     "OkHttp" to "Apache License 2.0",
+    "sherpa-onnx (wake-word detection)" to "Apache License 2.0",
+    "ONNX Runtime" to "MIT License",
+    "Wake-word model (downloaded when you turn the wake word on, not part of KATTAPPA)" to
+        "Model card says Apache License 2.0; the licence of its training data (GigaSpeech) is not confirmed upstream",
 )
 
 private val FONTS = listOf(

@@ -107,6 +107,11 @@ fun SettingsRoute(
         onCancelModel = viewModel::cancelModelDownload,
         onDeleteModel = viewModel::deleteModel,
         onBatteryExemption = viewModel::requestBatteryExemption,
+        onTeach = viewModel::teachPronunciation,
+        onSimulateWakeWord = viewModel::simulateWakeWord,
+        onCancelTeaching = viewModel::cancelTeaching,
+        onDismissTeaching = viewModel::dismissTeaching,
+        onForgetLearned = viewModel::forgetLearnedPronunciations,
     )
     val contactsPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
         viewModel.onContactsPermissionResult()
@@ -183,7 +188,7 @@ fun SettingsScreen(
                 item { HomePanel(state.isDefaultHome, onSetHome) }
                 item { UpdatesPanel(state, onAutoCheck, onCheckNow, onInstall, onAllowInstalls) }
                 item { AboutPanel(state.versionName, onOpenLicenses) }
-                if (state.developerTools) item { DeveloperPanel(voiceActions.onOpenPhraseTest) }
+                if (state.developerTools) item { DeveloperPanel(state, voiceActions.onOpenPhraseTest, featureActions.onSimulateWakeWord) }
             }
         }
     }

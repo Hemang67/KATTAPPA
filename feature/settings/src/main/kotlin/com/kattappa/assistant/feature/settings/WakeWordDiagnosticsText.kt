@@ -1,0 +1,26 @@
+package com.kattappa.assistant.feature.settings
+
+import com.kattappa.assistant.voice.wakeword.ListenerState
+import com.kattappa.assistant.voice.wakeword.PauseReason
+import com.kattappa.assistant.voice.wakeword.WakeWordSnapshot
+import java.text.DateFormat
+import java.util.Date
+
+/** The lines of the debug-only wake-word diagnostics: service, who has the microphone, counts. Never audio or text. */
+fun wakeWordDiagnosticsLines(s: WakeWordSnapshot, formatTime: (Long) -> String = { DateFormat.getTimeInstance().format(Date(it)) }): List<String> = listOf(
+    "Service: " + if (s.serviceRunning) "running" else "not running",
+    "Microphone: " + when (val l = s.listener) {
+        ListenerState.Stopped -> "not in use"
+        ListenerState.Listening -> "KATTAPPA wake word"
+        is ListenerState.Paused -> "free (" + when (l.reason) {
+            PauseReason.Conversation -> "a conversation has it"
+            PauseReason.Call -> "a call is active"
+            PauseReason.Silenced -> "another app is recording"
+            PauseReason.NoPermission -> "permission missing"
+            PauseReason.NoModel -> "model missing"
+            PauseReason.DetectorError -> "the detector could not start"
+        } + ")"
+    },
+    "Detections since start: ${s.detections}",
+    "Last detection: " + (s.lastDetectionMillis?.let(formatTime) ?: "none"),
+)

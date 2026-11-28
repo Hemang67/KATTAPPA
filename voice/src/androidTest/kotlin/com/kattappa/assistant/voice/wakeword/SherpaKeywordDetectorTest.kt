@@ -45,7 +45,7 @@ class SherpaKeywordDetectorTest {
     /** Feeds the recording in 100 ms chunks like the microphone will, then 1 s of silence; returns every detection. */
     private fun run(asset: String, sensitivity: WakeWordSensitivity = WakeWordSensitivity.High): List<String> {
         assumeTrue("model not pushed to $modelDir", WakeWordModelFiles.downloaded.all { File(modelDir, it).isFile })
-        val detector = SherpaKeywordDetectorFactory().create(modelDir, phrases, sensitivity).getOrThrow()
+        val detector = SherpaKeywordDetectorFactory().create(modelDir, phrases, sensitivity, emptyMap()).getOrThrow()
         val found = mutableListOf<String>()
         detector.use { d ->
             val audio = samples(asset) + FloatArray(16_000)
@@ -83,15 +83,41 @@ class SherpaKeywordDetectorTest {
 
     @Test fun doesNotFire_onSilence() {
         assumeTrue(WakeWordModelFiles.downloaded.all { File(modelDir, it).isFile })
-        SherpaKeywordDetectorFactory().create(modelDir, phrases, WakeWordSensitivity.High).getOrThrow().use { d ->
+        SherpaKeywordDetectorFactory().create(modelDir, phrases, WakeWordSensitivity.High, emptyMap()).getOrThrow().use { d ->
             repeat(30) { assertNull(d.accept(FloatArray(1_600), 16_000)) }
         }
     }
 
     @Test fun anIncompleteModel_isAReadableFailure_notACrash() {
         val empty = File(instrumentation.targetContext.cacheDir, "empty-kws").apply { mkdirs() }
-        val result = SherpaKeywordDetectorFactory().create(empty, phrases, WakeWordSensitivity.Medium)
+        val result = SherpaKeywordDetectorFactory().create(empty, phrases, WakeWordSensitivity.Medium, emptyMap())
         assertTrue(result.isFailure)
         assertTrue(result.exceptionOrNull()!!.message!!.contains("incomplete"))
+    }
+
+    // "Teach it my pronunciation": the same model files, run as an ordinary recogniser, write down what they hear; that
+    // spelling then makes the detector fire on the recording even when no built-in spelling would.
+    @Test fun whatTheModelHears_isAUsableSpelling_thatTheDetectorThenFindsInTheSameRecording() {
+        assumeTrue("model not pushed to $modelDir", WakeWordModelFiles.downloaded.all { File(modelDir, it).isFile })
+        val encoder = PhraseEncoder.load(modelDir)
+        val transcriber = SherpaTranscriberFactory { modelDir }.create().getOrThrow()
+        val heard = transcriber.use { it.transcribe(samples("david_hey_katappa.wav"), 16_000) }
+        assertTrue("the model heard nothing", heard.isNotBlank())
+        val spelling = PronunciationRules.spellingFrom(heard, "HEY KATTAPPA", encoder::canSpell)
+        assertTrue("'$heard' was not usable as a spelling", spelling != null)
+        val detector = SherpaKeywordDetectorFactory()
+            .create(modelDir, listOf("HEY KATTAPPA"), WakeWordSensitivity.Medium, mapOf("HEY KATTAPPA" to listOf(spelling!!)))
+            .getOrThrow()
+        val audio = samples("david_hey_katappa.wav") + FloatArray(16_000)
+        val found = mutableListOf<String>()
+        detector.use { d ->
+            var i = 0
+            while (i < audio.size) {
+                val end = minOf(i + 1_600, audio.size)
+                d.accept(audio.copyOfRange(i, end), 16_000)?.let { found += it }
+                i = end
+            }
+        }
+        assertTrue("heard '$heard' -> '$spelling', detector found $found", "HEY KATTAPPA" in found)
     }
 }

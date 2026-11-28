@@ -9,6 +9,7 @@ import com.kattappa.assistant.domain.feature.BriefingSource
 import com.kattappa.assistant.domain.feature.FeatureState
 import com.kattappa.assistant.domain.feature.WakeWordSensitivity
 import com.kattappa.assistant.voice.wakeword.DownloadState
+import com.kattappa.assistant.voice.wakeword.WakeWordSnapshot
 import com.kattappa.assistant.domain.speech.SpeechAvailability
 import com.kattappa.assistant.domain.speech.VoiceOption
 import com.kattappa.assistant.updater.UpdateUiState
@@ -23,6 +24,16 @@ data class PlaceSearchState(
     val searching: Boolean = false,
     val noMatches: Boolean = false,
     val locationFailed: Boolean = false,
+)
+
+/** Teaching the wake word the owner's pronunciation: three tries, what the model heard each time, and the result. */
+data class TeachState(
+    val phrase: String,
+    /** 1-based number of the try under way (or the last one). */
+    val round: Int,
+    val heard: List<String>,
+    val listening: Boolean,
+    val summary: String? = null,
 )
 
 /** What the screen must do to finish turning a feature on. */
@@ -70,6 +81,10 @@ data class SettingsUiState(
     val wakeWordStep: WakeWordStep? = null,
     /** A sentence about the last phrase the owner tried to add or remove. */
     val wakeWordMessage: String? = null,
+    val teach: TeachState? = null,
+    /** Debug builds only: what the wake word is doing right now. */
+    val wakeDiagnostics: WakeWordSnapshot = WakeWordSnapshot(),
+    val learned: Map<String, List<String>> = emptyMap(),
     /** Android is not restricting KATTAPPA in the background (the wake word runs more reliably when it is not). */
     val batteryExempt: Boolean = true,
 )

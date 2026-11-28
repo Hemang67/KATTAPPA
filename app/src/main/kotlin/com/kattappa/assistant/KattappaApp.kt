@@ -9,6 +9,7 @@ import com.kattappa.assistant.integration.notifications.NotificationListenerCont
 import com.kattappa.assistant.integration.notifications.NotificationRecorder
 import com.kattappa.assistant.updater.UpdateConfig
 import com.kattappa.assistant.voice.wakeword.MicArbiter
+import com.kattappa.assistant.voice.wakeword.WakeWordDiagnostics
 import com.kattappa.assistant.voice.wakeword.WakeWordModelStore
 import com.kattappa.assistant.domain.feature.FeatureGate
 import com.kattappa.assistant.wakeword.AppVisibility
@@ -40,6 +41,7 @@ class KattappaApp : Application(), Configuration.Provider, WakeWordDepsProvider 
     @Inject lateinit var wakeWordModel: WakeWordModelStore
     @Inject lateinit var wakeDetections: WakeDetections
     @Inject lateinit var visibility: AppVisibility
+    @Inject lateinit var diagnostics: WakeWordDiagnostics
 
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
@@ -52,6 +54,7 @@ class KattappaApp : Application(), Configuration.Provider, WakeWordDepsProvider 
         arbiter = micArbiter,
         modelStore = wakeWordModel,
         onDetected = wakeDetections::onDetected,
+        diagnostics = diagnostics,
     )
 
     override fun onCreate() {

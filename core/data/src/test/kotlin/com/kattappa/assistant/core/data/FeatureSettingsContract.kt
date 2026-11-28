@@ -117,4 +117,44 @@ abstract class FeatureSettingsContract {
             assertThat(listOf(s.weatherOn, s.calendarOn, s.briefingOn, s.notificationsOn, s.powerButtonOn)).containsExactly(false, false, false, false, false)
         }
     }
+
+    // ---- the owner's own pronunciation of a wake phrase (learned on the phone, kept per phrase)
+
+    @Test fun learnedSpellings_defaultToNone() = runTest {
+        withRepo { repo -> assertThat(repo.now().wakeWordLearned).isEmpty() }
+    }
+
+    @Test fun setWakeWordLearned_isSavedPerPhrase_cleaned_andCappedAtSix() = runTest {
+        withRepo { repo ->
+            repo.setWakeWordLearned("hey kattappa", listOf(" cut a pa ", "", "KUT APA", "cut a pa", "a", "b", "c", "d", "e", "x".repeat(41)))
+            assertThat(repo.now().wakeWordLearned["HEY KATTAPPA"]).containsExactly("CUT A PA", "KUT APA", "A", "B", "C", "D").inOrder()
+            repo.setWakeWordLearned("kattappa", listOf("katapa"))
+            assertThat(repo.now().wakeWordLearned.keys).containsExactly("HEY KATTAPPA", "KATTAPPA")
+        }
+    }
+
+    @Test fun setWakeWordLearned_withNothing_removesThatPhrasesEntry() = runTest {
+        withRepo { repo ->
+            repo.setWakeWordLearned("kattappa", listOf("katapa"))
+            repo.setWakeWordLearned("kattappa", emptyList())
+            assertThat(repo.now().wakeWordLearned).isEmpty()
+        }
+    }
+
+    @Test fun clearWakeWordLearned_forgetsEverything() = runTest {
+        withRepo { repo ->
+            repo.setWakeWordLearned("kattappa", listOf("katapa"))
+            repo.setWakeWordLearned("hey kattappa", listOf("hey katapa"))
+            repo.clearWakeWordLearned()
+            assertThat(repo.now().wakeWordLearned).isEmpty()
+        }
+    }
+
+    @Test fun learnedSpellings_surviveASpellingWithEqualsOrNewlineCharacters() = runTest {
+        withRepo { repo ->
+            repo.setWakeWordLearned("kattappa", listOf("a=b", "c|d\ne"))
+            // Only letters and spaces can be spoken, so anything else is dropped rather than stored.
+            assertThat(repo.now().wakeWordLearned["KATTAPPA"].orEmpty()).containsNoneOf("A=B", "C|D\nE")
+        }
+    }
 }

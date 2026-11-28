@@ -39,6 +39,7 @@ class DataStoreSettingsRepository(private val dataStore: DataStore<Preferences>)
                 powerButtonOn = p[featureKey("PowerButton")] ?: false,
                 wakeWordOn = p[featureKey("WakeWord")] ?: false,
                 wakeWordPhrases = p[WAKE_WORD_PHRASES]?.split('\n')?.filter { it.isNotBlank() } ?: AssistantSettings.DEFAULT_WAKE_WORD_PHRASES,
+                wakeWordLearned = parseLearned(p[WAKE_WORD_LEARNED]),
                 wakeWordSensitivity = p[WAKE_WORD_SENSITIVITY]?.takeIf { it in AssistantSettings.WAKE_WORD_SENSITIVITIES } ?: "Medium",
                 weatherPlace = p[WEATHER_PLACE]?.let(::parsePlace),
                 briefingMinutes = clampMinutes(p[BRIEFING_MINUTES] ?: AssistantSettings.DEFAULT_BRIEFING_MINUTES),
@@ -102,6 +103,21 @@ class DataStoreSettingsRepository(private val dataStore: DataStore<Preferences>)
         dataStore.edit { it[WAKE_WORD_PHRASES] = cleanPhrases(phrases).joinToString("\n") }
     }
 
+    override suspend fun setWakeWordLearned(phrase: String, spellings: List<String>) {
+        val key = cleanPhraseKey(phrase)
+        if (key.isEmpty()) return
+        val clean = cleanSpellings(spellings)
+        dataStore.edit { prefs ->
+            val now = parseLearned(prefs[WAKE_WORD_LEARNED])
+            val next = if (clean.isEmpty()) now - key else now + (key to clean)
+            if (next.isEmpty()) prefs.remove(WAKE_WORD_LEARNED) else prefs[WAKE_WORD_LEARNED] = formatLearned(next)
+        }
+    }
+
+    override suspend fun clearWakeWordLearned() {
+        dataStore.edit { it.remove(WAKE_WORD_LEARNED) }
+    }
+
     override suspend fun setWakeWordSensitivity(name: String) {
         requireSensitivity(name)
         dataStore.edit { it[WAKE_WORD_SENSITIVITY] = name }
@@ -131,6 +147,17 @@ class DataStoreSettingsRepository(private val dataStore: DataStore<Preferences>)
         val LAST_BRIEFING_DAY = stringPreferencesKey("last_briefing_day")
         val WAKE_WORD_PHRASES = stringPreferencesKey("wake_word_phrases")
         val WAKE_WORD_SENSITIVITY = stringPreferencesKey("wake_word_sensitivity")
+        val WAKE_WORD_LEARNED = stringPreferencesKey("wake_word_learned")
+
+        /** One line per phrase: "PHRASE=SPELLING|SPELLING". Phrases and spellings never contain '=', '|' or a newline. */
+        fun formatLearned(learned: Map<String, List<String>>): String =
+            learned.entries.joinToString("\n") { (phrase, spellings) -> phrase + "=" + spellings.joinToString("|") }
+
+        fun parseLearned(raw: String?): Map<String, List<String>> = raw.orEmpty().lines().mapNotNull { line ->
+            val phrase = line.substringBefore('=', "").takeIf { it.isNotBlank() } ?: return@mapNotNull null
+            val spellings = cleanSpellings(line.substringAfter('=', "").split('|'))
+            if (spellings.isEmpty()) null else phrase to spellings
+        }.toMap()
 
         /** "name|lat|lon"; anything malformed reads as no place. */
         fun parsePlace(raw: String): WeatherPlace? {

@@ -41,6 +41,14 @@ interface SettingsRepository {
 
     /** Low, Medium or High; anything else is an error. */
     suspend fun setWakeWordSensitivity(name: String)
+
+    /**
+     * What the model heard when the owner said [phrase]: upper-case letters and spaces only, duplicates dropped, at
+     * most 6 kept. An empty list forgets that phrase's entry.
+     */
+    suspend fun setWakeWordLearned(phrase: String, spellings: List<String>)
+
+    suspend fun clearWakeWordLearned()
 }
 
 internal fun cleanPhrases(phrases: List<String>): List<String> =
@@ -48,6 +56,15 @@ internal fun cleanPhrases(phrases: List<String>): List<String> =
         .filter { it.isNotEmpty() && it.length <= AssistantSettings.MAX_WAKE_WORD_PHRASE_LENGTH }
         .distinct()
         .take(AssistantSettings.MAX_WAKE_WORD_PHRASES)
+
+/** Spoken words only: letters and single spaces, so the stored form can never clash with its separators. */
+internal fun cleanSpellings(spellings: List<String>): List<String> =
+    spellings.map { it.trim().replace(Regex("\\s+"), " ").uppercase() }
+        .filter { it.isNotEmpty() && it.length <= AssistantSettings.MAX_WAKE_WORD_PHRASE_LENGTH && it.all { c -> c in 'A'..'Z' || c == ' ' } }
+        .distinct()
+        .take(AssistantSettings.MAX_LEARNED_PER_PHRASE)
+
+internal fun cleanPhraseKey(phrase: String): String = cleanPhrases(listOf(phrase)).firstOrNull() ?: ""
 
 internal fun requireSensitivity(name: String) =
     require(name in AssistantSettings.WAKE_WORD_SENSITIVITIES) { "Unknown wake-word sensitivity: $name" }

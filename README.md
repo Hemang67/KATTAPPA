@@ -17,7 +17,7 @@ It is a personal project, installed from this repository's GitHub Releases, and 
 | 5 | "Hey Kattappa" wake word, "Only my voice", lock-screen wallpaper | Planned |
 | 6 | First public release (v1.0.0) | Planned |
 
-KATTAPPA listens, understands and acts in English, Hindi and Gujarati: open apps, call, message (WhatsApp, WhatsApp Business, Telegram, SMS), search, flashlight, volume, alarms and timers, the time and date. It never sends a message for you (you tap send), opens the dialler for calls unless you turn on direct calling, reads back any number you say, and tells you plainly when something didn't work. Phase 4 adds weather, today's calendar, reading your latest messages, a morning briefing and a power-button shortcut. **All five are off until you turn them on** in Settings › Assistant features; each asks for its permission only then and does nothing while off. Notification text lives in memory only. Long-press the core to type instead of speaking.
+KATTAPPA listens, understands and acts in English, Hindi and Gujarati: open apps, call, message (WhatsApp, WhatsApp Business, Telegram, SMS), search, flashlight, volume, alarms and timers, the time and date. It never sends a message for you (you tap send), opens the dialler for calls unless you turn on direct calling, reads back any number you say, and tells you plainly when something didn't work. Phase 4 adds weather, today's calendar, reading your latest messages, a morning briefing and a power-button shortcut. **All five are off until you turn them on** in Settings › Assistant features; each asks for its permission only then and does nothing while off. Notification text lives in memory only. Phase 5a adds an opt-in wake word ("Hey Kattappa"), a listening overlay that also works over the lock screen, and safe-while-locked rules. Long-press the core to type instead of speaking.
 
 ## Install
 
@@ -69,8 +69,9 @@ Design and plans: [`docs/superpowers/specs`](docs/superpowers/specs) and [`docs/
 
 - No analytics, no crash reporting and no backups to Google.
 - Phase 1 talks to one service: GitHub, to check for and download updates.
+- The wake word, if you turn it on, downloads its listening model once from the sherpa-onnx GitHub release; after that it works with no network. Microphone audio is processed in memory on the phone and never stored or sent.
 - Later phases add only what the design lists: weather from Open-Meteo, and Google's online speech recognition for a language only if you allow it.
 
 ## Licences
 
-Fonts: Orbitron and Exo 2 under the SIL Open Font License 1.1 (texts in `core/designsystem/src/main/assets/licenses`). Libraries: AndroidX, Kotlin, Dagger/Hilt and OkHttp under the Apache License 2.0. The app's "Open-source licences" screen lists them too.
+Fonts: Orbitron and Exo 2 under the SIL Open Font License 1.1 (texts in `core/designsystem/src/main/assets/licenses`). Libraries: AndroidX, Kotlin, Dagger/Hilt and OkHttp under the Apache License 2.0. The wake word uses sherpa-onnx (Apache License 2.0) and ONNX Runtime (MIT), see `voice/NOTICE`. **Its listening model is not part of KATTAPPA**: it is downloaded from the sherpa-onnx project when you turn the wake word on. The model's own card says Apache License 2.0, but the project has not answered whether the speech data it was trained on (GigaSpeech) restricts models made from it, so it is not redistributed here. The app's "Open-source licences" screen lists all of this too.

@@ -11,11 +11,13 @@ object PhraseVariants {
     /** How the model was measured to hear "Kattappa" (Windows voices, several tries); the original spelling comes first. */
     private val KATTAPPA = listOf("KATTAPPA", "KATTAPA", "KATAPPA", "KATAPA", "CATAPA", "CATTAPA", "CATAPPA", "CUTAPPA")
 
-    fun of(phrase: String): List<String> {
+    /** [learned] are spellings the model heard from the owner themselves: they come right after the phrase. */
+    fun of(phrase: String, learned: List<String> = emptyList()): List<String> {
         val base = tidy(phrase)
         if (base.isEmpty()) return emptyList()
         val words = base.split(' ')
         val variants = mutableListOf(base)
+        variants += learned.map(::tidy).filter { it.isNotEmpty() }
         variants += if ("KATTAPPA" in words) {
             KATTAPPA.map { spelling -> words.joinToString(" ") { if (it == "KATTAPPA") spelling else it } }
         } else {

@@ -62,6 +62,11 @@ data class FeatureActions(
     val onCancelModel: () -> Unit = {},
     val onDeleteModel: () -> Unit = {},
     val onBatteryExemption: () -> Unit = {},
+    val onTeach: (String) -> Unit = {},
+    val onSimulateWakeWord: () -> Unit = {},
+    val onCancelTeaching: () -> Unit = {},
+    val onDismissTeaching: () -> Unit = {},
+    val onForgetLearned: () -> Unit = {},
 )
 
 private fun iconOf(f: AssistantFeature): ImageVector = when (f) {

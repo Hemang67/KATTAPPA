@@ -2,6 +2,20 @@
 
 All notable changes to KATTAPPA. Each version's section becomes its GitHub release notes, which the app shows before you install the update.
 
+## [0.5.0] - 2026-11-28
+
+Phase 5a, the wake word. **Off until you turn it on** in Settings › Assistant features › Wake word: nothing listens, nothing is downloaded and no permission is asked before that.
+
+- **Say "Hey Kattappa" or "Kattappa"** and KATTAPPA starts listening, from any app, with the screen off, and from the lock screen. The phrases are editable (up to five) and there are three sensitivities (Low, Medium, High). Detection runs on the phone; audio is looked at for an instant and never stored.
+- **Guided setup**, one step at a time, re-checked after each: microphone, notifications (Android shows a notification while it listens), choosing KATTAPPA as the digital assistant (how it opens over other apps and the lock screen), then a one-time download of the listening model (about 17 MB; checked against a fixed fingerprint before use, cancellable, deletable). Turning the switch off, or deleting the model, stops everything at once.
+- **Teach it my pronunciation:** say a phrase three times in Settings; what the model hears from you is added as extra spellings the wake word listens for. Audio is used once and never saved; "Forget learned pronunciations" clears it.
+- **A listening overlay** now appears over any app and over the lock screen after the wake word or the power button, listens, answers and goes away a moment later. This closes the Phase 4 gap where the power button did not work on the lock screen.
+- **Safe on a locked phone:** while locked, only the time and date, weather, flashlight, volume, alarms, timers, language changes, update checks and cancel run. Anything that opens an app, calls, messages, or reads private information says "Please unlock your phone first".
+- **One microphone owner at a time:** the wake word lets go of the microphone while you talk to KATTAPPA, during a call, and when another app records, and takes it back afterwards.
+- The Home hint says what is really on: "Say “Hey Kattappa” or tap the core" only while the wake word is on.
+- The wake word is **a convenience, not a lock**: anyone nearby can say it. "Only my voice" comes in a later update.
+- The app is larger (the native speech-detection libraries); the listening model itself is not part of the app.
+
 ## [0.4.0] - 2026-11-28
 
 Phase 4, the assistant features. **Every one of them is off until you turn it on** in Settings › Assistant features. Each asks for its permission only when you turn it on, and does nothing, reads nothing and runs nothing while it is off.

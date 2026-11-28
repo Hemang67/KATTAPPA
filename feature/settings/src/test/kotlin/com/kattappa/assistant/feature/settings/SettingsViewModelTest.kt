@@ -63,6 +63,11 @@ class SettingsViewModelTest {
                 override fun delete() = Unit
             },
             { null },
+            object : com.kattappa.assistant.voice.wakeword.PronunciationListener {
+                override suspend fun hear(phrase: String) = com.kattappa.assistant.voice.wakeword.HearResult.NoModel
+            },
+            com.kattappa.assistant.voice.wakeword.WakeWordDiagnostics(),
+            { },
         )
 
     @Test fun initialState_reflectsRepositoryAndSystem() = runTest(dispatcher) {
