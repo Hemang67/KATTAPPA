@@ -56,6 +56,13 @@ class InMemorySettingsRepository(initial: AssistantSettings = AssistantSettings(
 
     override suspend fun clearWakeWordLearned() = state.update { it.copy(wakeWordLearned = emptyMap()) }
 
+    override suspend fun setOnlyMyVoiceOn(on: Boolean) = state.update { it.copy(onlyMyVoiceOn = on) }
+
+    override suspend fun setOnlyMyVoiceStrictness(name: String) {
+        requireStrictness(name)
+        state.update { it.copy(onlyMyVoiceStrictness = name) }
+    }
+
     override suspend fun setWakeWordSensitivity(name: String) {
         requireSensitivity(name)
         state.update { it.copy(wakeWordSensitivity = name) }

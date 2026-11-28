@@ -157,4 +157,33 @@ abstract class FeatureSettingsContract {
             assertThat(repo.now().wakeWordLearned["KATTAPPA"].orEmpty()).containsNoneOf("A=B", "C|D\nE")
         }
     }
+
+    // ---- "Only my voice" (Phase 5b): the owner's stored preference, off by default
+
+    @Test fun onlyMyVoice_defaultsOff_andMedium() = runTest {
+        withRepo { repo ->
+            val s = repo.now()
+            assertThat(s.onlyMyVoiceOn).isFalse()
+            assertThat(s.onlyMyVoiceStrictness).isEqualTo("Medium")
+        }
+    }
+
+    @Test fun setOnlyMyVoiceOn_persists_andIsIndependentOfTheWakeWordSwitch() = runTest {
+        withRepo { repo ->
+            repo.setOnlyMyVoiceOn(true)
+            assertThat(repo.now().onlyMyVoiceOn).isTrue()
+            assertThat(repo.now().wakeWordOn).isFalse()
+            repo.setOnlyMyVoiceOn(false)
+            assertThat(repo.now().onlyMyVoiceOn).isFalse()
+        }
+    }
+
+    @Test fun onlyMyVoiceStrictness_isSaved_andUnknownThrows() = runTest {
+        withRepo { repo ->
+            repo.setOnlyMyVoiceStrictness("High")
+            assertThat(repo.now().onlyMyVoiceStrictness).isEqualTo("High")
+            assertThrows(IllegalArgumentException::class.java) { kotlinx.coroutines.runBlocking { repo.setOnlyMyVoiceStrictness("Paranoid") } }
+            assertThat(repo.now().onlyMyVoiceStrictness).isEqualTo("High")
+        }
+    }
 }

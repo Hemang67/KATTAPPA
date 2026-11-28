@@ -29,6 +29,10 @@ data class AssistantSettings(
     val wakeWordPhrases: List<String> = DEFAULT_WAKE_WORD_PHRASES,
     /** A WakeWordSensitivity name: Low, Medium or High. */
     val wakeWordSensitivity: String = "Medium",
+    /** "Only my voice": the owner's stored preference (off by default); whether it is really in force depends on what it needs. */
+    val onlyMyVoiceOn: Boolean = false,
+    /** Low, Medium or High: how strictly the owner's voice is matched. */
+    val onlyMyVoiceStrictness: String = "Medium",
     /** Spellings the model heard when the owner said a phrase to it (the owner's own pronunciation), per phrase. */
     val wakeWordLearned: Map<String, List<String>> = emptyMap(),
     val weatherPlace: WeatherPlace? = null,
@@ -50,6 +54,7 @@ data class AssistantSettings(
         val FEATURE_NAMES = setOf("Weather", "Calendar", "Briefing", "Notifications", "PowerButton", "WakeWord")
         val DEFAULT_WAKE_WORD_PHRASES = listOf("HEY KATTAPPA", "KATTAPPA")
         val WAKE_WORD_SENSITIVITIES = setOf("Low", "Medium", "High")
+        val ONLY_MY_VOICE_STRICTNESS = setOf("Low", "Medium", "High")
         const val MAX_WAKE_WORD_PHRASES = 5
         const val MAX_WAKE_WORD_PHRASE_LENGTH = 40
         const val MAX_LEARNED_PER_PHRASE = 6

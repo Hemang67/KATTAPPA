@@ -113,7 +113,7 @@ class PronunciationTrainer(
         try {
             if (!source.start()) return HearResult.NoMicrophone
             engine = transcriber().getOrNull() ?: return HearResult.Failed("The wake-word model could not be loaded.")
-            val samples = withContext(readContext) { record(source) }
+            val samples = withContext(readContext) { source.readSamples(RECORD_SAMPLES) }
             val text = withContext(readContext) { engine.transcribe(samples, WakeWordAudio.SAMPLE_RATE) }.trim()
             return HearResult.Heard(text, PronunciationRules.spellingFrom(text, phrase) { canSpell(phrase, it) })
         } catch (e: CancellationException) {
@@ -127,23 +127,8 @@ class PronunciationTrainer(
         }
     }
 
-    private fun record(source: AudioSource): FloatArray {
-        val out = FloatArray(RECORD_SAMPLES)
-        val chunk = ShortArray(WakeWordAudio.CHUNK_SAMPLES)
-        var filled = 0
-        while (filled < RECORD_SAMPLES) {
-            val n = source.read(chunk)
-            if (n < 0) throw IllegalStateException("The microphone stopped.")
-            val take = minOf(n, RECORD_SAMPLES - filled)
-            for (i in 0 until take) out[filled + i] = chunk[i] / PCM_SCALE
-            filled += take
-        }
-        return out
-    }
-
     companion object {
         /** Three seconds at 16 kHz. */
         const val RECORD_SAMPLES = 3 * WakeWordAudio.SAMPLE_RATE
-        private const val PCM_SCALE = 32768f
     }
 }
