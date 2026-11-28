@@ -32,18 +32,12 @@ class SherpaKeywordDetectorFactory : KeywordDetectorFactory {
         require(phrases.isNotEmpty()) { "Add at least one wake phrase." }
 
         // Tokenise here and check every token, because the native spotter ends the whole app on an unknown one.
-        val tokenizer = UnigramTokenizer(SentencePieceVocab.pieces(File(modelDir, WakeWordModelFiles.BPE_MODEL).readBytes()))
-        val known = File(modelDir, WakeWordModelFiles.TOKENS).readLines(Charsets.UTF_8)
-            .mapNotNull { line -> line.substringBeforeLast(' ', "").ifEmpty { null } }
-            .toSet()
+        val encoder = PhraseEncoder.load(modelDir)
         // Every phrase is listened for under several spellings; each one must be spellable with the model's tokens.
         val encoded = phrases.flatMap { phrase ->
-            val usable = PhraseVariants.of(phrase).mapNotNull { spelling ->
-                tokenizer.encode(spelling)?.takeIf { tokens -> tokens.all { it in known } }?.let { spelling to it }
-            }
+            val usable = encoder.encode(phrase)
             require(usable.isNotEmpty()) { "“$phrase” can't be used as a wake phrase. Use plain English letters." }
-            // The label is the phrase as the owner wrote it, whichever spelling was heard.
-            usable.map { (_, tokens) -> PhraseVariants.tidy(phrase) to tokens }
+            usable
         }
         val keywordsFile = File(modelDir, WakeWordModelFiles.KEYWORDS).apply { writeText(KeywordList.text(encoded, sensitivity) + "\n") }
 

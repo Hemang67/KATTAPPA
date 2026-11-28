@@ -27,6 +27,10 @@ import com.kattappa.assistant.integration.weather.DeviceLocation
 import com.kattappa.assistant.integration.weather.PlaceSearch
 import com.kattappa.assistant.updater.UpdateConfig
 import com.kattappa.assistant.updater.UpdateController
+import com.kattappa.assistant.voice.wakeword.DownloadState
+import com.kattappa.assistant.voice.wakeword.PhraseChecker
+import com.kattappa.assistant.voice.wakeword.WakeWordModelControl
+import com.kattappa.assistant.domain.feature.WakeWordSensitivity
 import com.kattappa.assistant.updater.UpdateUiState
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -60,6 +64,8 @@ class SettingsViewModel @Inject constructor(
     private val places: PlaceSearch,
     private val location: DeviceLocation,
     private val resync: FeatureResync,
+    private val modelControl: WakeWordModelControl,
+    private val phraseChecker: PhraseChecker,
 ) : ViewModel() {
 
     private val system = MutableStateFlow(statusReader.read())
@@ -83,15 +89,19 @@ class SettingsViewModel @Inject constructor(
     private val featureRows: Flow<List<FeatureRow>> =
         combine(settings.settings, system, refresh) { s, _, _ -> s }.mapLatest { s -> rows(s) }
 
-    private val featureParts = combine(featureRows, placeUi) { rows, place -> rows to place }
+    private val wakeMessage = MutableStateFlow<String?>(null)
+    private val wakeStep = MutableStateFlow<WakeWordStep?>(null)
+    private val wakeParts = combine(modelControl.state, wakeMessage, wakeStep) { model, message, step -> Triple(model, message, step) }
+
+    private val featureParts = combine(featureRows, placeUi, wakeParts) { rows, place, wake -> Triple(rows, place, wake) }
 
     val state: StateFlow<SettingsUiState> =
         combine(settings.settings, system, installed, updates.state, combine(speechParts, featureParts) { sp, fp -> sp to fp }) { s, sys, apps, update, (sp, fp) ->
-            toUiState(s, sys, apps, update, sp.first, sp.second, fp.first, fp.second)
+            toUiState(s, sys, apps, update, sp.first, sp.second, fp.first, fp.second, fp.third)
         }.stateIn(
             viewModelScope,
             SharingStarted.Eagerly,
-            toUiState(AssistantSettings(), system.value, installed.value, updates.state.value, emptyList(), emptyMap(), emptyList(), PlaceSearchState()),
+            toUiState(AssistantSettings(), system.value, installed.value, updates.state.value, emptyList(), emptyMap(), emptyList(), PlaceSearchState(), Triple(DownloadState.Idle, null, null)),
         )
 
     init {
@@ -101,6 +111,17 @@ class SettingsViewModel @Inject constructor(
             settings.settings.map { it.language }.distinctUntilChanged().collect { voices.value = tts.voices(it) }
         }
         refreshSpeech()
+        // The wake word's model step: a finished download carries the setup on; a failure or a cancel ends it.
+        viewModelScope.launch {
+            modelControl.state.collect { st ->
+                if (pendingFeature != AssistantFeature.WakeWord || wakeStep.value != WakeWordStep.Model) return@collect
+                when (st) {
+                    DownloadState.Installed -> advanceWakeWord()
+                    is DownloadState.Failed, DownloadState.Idle -> endWakeWordSetup()
+                    else -> Unit
+                }
+            }
+        }
     }
 
     /** System state can change while KATTAPPA is in the background; read it again. */
@@ -154,6 +175,10 @@ class SettingsViewModel @Inject constructor(
         viewModelScope.launch {
             if (!on) {
                 if (pendingFeature == feature) pendingFeature = null
+                if (feature == AssistantFeature.WakeWord) {
+                    if (wakeStep.value == WakeWordStep.Model) modelControl.cancel()
+                    wakeStep.value = null
+                }
                 if (feature == AssistantFeature.Weather) placeUi.value = PlaceSearchState()
                 settings.setFeatureOn(feature.name, false)
                 return@launch
@@ -169,8 +194,7 @@ class SettingsViewModel @Inject constructor(
                 AssistantFeature.Briefing -> featureEventChannel.send(FeatureSetupEvent.RequestPermission(Manifest.permission.POST_NOTIFICATIONS))
                 AssistantFeature.Notifications -> featureEventChannel.send(FeatureSetupEvent.OpenNotificationAccess)
                 AssistantFeature.PowerButton -> featureEventChannel.send(FeatureSetupEvent.OpenDefaultAssistant)
-                // The guided wake-word setup is the next task; until then it cannot be turned on.
-                AssistantFeature.WakeWord -> pendingFeature = null
+                AssistantFeature.WakeWord -> advanceWakeWord()
             }
         }
     }
@@ -184,6 +208,11 @@ class SettingsViewModel @Inject constructor(
             if (granted) viewModelScope.launch { useLocationFix() }
             return
         }
+        if (pendingFeature == AssistantFeature.WakeWord) {
+            // A refusal ends the walk; the switch stays off and nothing else is asked.
+            if (granted) viewModelScope.launch { advanceWakeWord() } else endWakeWordSetup()
+            return
+        }
         settlePendingFeature()
     }
 
@@ -191,10 +220,99 @@ class SettingsViewModel @Inject constructor(
     private fun settlePendingFeature() {
         val feature = pendingFeature ?: return
         if (feature == AssistantFeature.Weather || pendingLocation) return // the place chooser finishes this one
+        if (feature == AssistantFeature.WakeWord) {
+            // Only the assistant screen is left by navigating away; permissions and the download report back themselves.
+            if (wakeStep.value == WakeWordStep.AssistantRole) {
+                viewModelScope.launch { if (statusReader.read().assistantRoleHeld) advanceWakeWord() else endWakeWordSetup() }
+            }
+            return
+        }
         pendingFeature = null
         viewModelScope.launch {
             if (gate.state(feature).requirementMet) settings.setFeatureOn(feature.name, true)
         }
+    }
+
+    // ---- wake word
+
+    /** Finds what is still missing and asks for it; switches the wake word on when nothing is. */
+    private suspend fun advanceWakeWord() {
+        val sys = statusReader.read()
+        val step = WakeWordSetup.nextStep(sys.microphoneGranted, sys.notificationsGranted, sys.assistantRoleHeld, modelControl.isInstalled())
+        wakeStep.value = step
+        when (step) {
+            null -> {
+                pendingFeature = null
+                if (gate.state(AssistantFeature.WakeWord).requirementMet) settings.setFeatureOn(AssistantFeature.WakeWord.name, true)
+            }
+            WakeWordStep.Microphone -> featureEventChannel.send(FeatureSetupEvent.RequestPermission(Manifest.permission.RECORD_AUDIO))
+            WakeWordStep.Notifications -> featureEventChannel.send(FeatureSetupEvent.RequestPermission(Manifest.permission.POST_NOTIFICATIONS))
+            WakeWordStep.AssistantRole -> featureEventChannel.send(FeatureSetupEvent.OpenDefaultAssistant)
+            WakeWordStep.Model -> modelControl.startDownload()
+        }
+    }
+
+    private fun endWakeWordSetup() {
+        if (pendingFeature == AssistantFeature.WakeWord) pendingFeature = null
+        wakeStep.value = null
+    }
+
+    fun cancelModelDownload() {
+        endWakeWordSetup()
+        modelControl.cancel()
+    }
+
+    /** Deletes the downloaded model; the wake word cannot run without it, so it is switched off first. */
+    fun deleteModel() {
+        viewModelScope.launch {
+            endWakeWordSetup()
+            settings.setFeatureOn(AssistantFeature.WakeWord.name, false)
+            modelControl.delete()
+        }
+    }
+
+    fun setWakeWordSensitivity(level: WakeWordSensitivity) {
+        viewModelScope.launch { settings.setWakeWordSensitivity(level.name) }
+    }
+
+    fun addPhrase(text: String) {
+        viewModelScope.launch {
+            val phrase = text.trim().uppercase().split(Regex("\\s+")).filter { it.isNotEmpty() }.joinToString(" ")
+            val current = settings.settings.first().wakeWordPhrases
+            val problem = when {
+                phrase.isEmpty() -> "Type a phrase."
+                phrase in current -> "“$phrase” is already in the list."
+                phrase.length > AssistantSettings.MAX_WAKE_WORD_PHRASE_LENGTH -> "Keep a phrase under ${AssistantSettings.MAX_WAKE_WORD_PHRASE_LENGTH} letters."
+                current.size >= AssistantSettings.MAX_WAKE_WORD_PHRASES -> "You can have at most ${AssistantSettings.MAX_WAKE_WORD_PHRASES} phrases. Remove one first."
+                else -> phraseChecker.problem(phrase)
+            }
+            if (problem != null) {
+                wakeMessage.value = problem
+            } else {
+                wakeMessage.value = null
+                settings.setWakeWordPhrases(current + phrase)
+            }
+        }
+    }
+
+    fun removePhrase(phrase: String) {
+        viewModelScope.launch {
+            val current = settings.settings.first().wakeWordPhrases
+            if (current.size <= 1) {
+                wakeMessage.value = "Keep at least one phrase."
+            } else {
+                wakeMessage.value = null
+                settings.setWakeWordPhrases(current - phrase)
+            }
+        }
+    }
+
+    fun dismissWakeWordMessage() {
+        wakeMessage.value = null
+    }
+
+    fun requestBatteryExemption() {
+        viewModelScope.launch { featureEventChannel.send(FeatureSetupEvent.RequestBatteryExemption) }
     }
 
     // ---- weather place
@@ -332,6 +450,7 @@ class SettingsViewModel @Inject constructor(
         speech: Map<AppLanguage, SpeechAvailability>,
         featureRows: List<FeatureRow>,
         placeSearch: PlaceSearchState,
+        wake: Triple<DownloadState, String?, WakeWordStep?>,
     ) = SettingsUiState(
         language = s.language,
         messagingApp = s.messagingApp,
@@ -359,5 +478,11 @@ class SettingsViewModel @Inject constructor(
         briefingMinutes = s.briefingMinutes,
         briefingSources = s.briefingSources.mapNotNull { name -> BriefingSource.entries.firstOrNull { it.name == name } }.toSet(),
         briefingSpeak = s.briefingSpeak,
+        wakeWordPhrases = s.wakeWordPhrases,
+        wakeWordSensitivity = WakeWordSensitivity.entries.firstOrNull { it.name == s.wakeWordSensitivity } ?: WakeWordSensitivity.Medium,
+        modelState = wake.first,
+        wakeWordMessage = wake.second,
+        wakeWordStep = wake.third,
+        batteryExempt = sys.batteryExempt,
     )
 }

@@ -82,6 +82,11 @@ fun SettingsRoute(
                     runCatching { context.startActivity(Intent(android.provider.Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
                 FeatureSetupEvent.OpenDefaultAssistant ->
                     runCatching { context.startActivity(SystemIntents.defaultAssistantSettings()) }
+                FeatureSetupEvent.RequestBatteryExemption -> runCatching {
+                    context.startActivity(
+                        Intent(android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, android.net.Uri.parse("package:" + context.packageName)),
+                    )
+                }
             }
         }
     }
@@ -95,6 +100,13 @@ fun SettingsRoute(
         onBriefingTime = viewModel::setBriefingTime,
         onBriefingSource = viewModel::toggleBriefingSource,
         onBriefingSpeak = viewModel::setBriefingSpeak,
+        onSensitivity = viewModel::setWakeWordSensitivity,
+        onAddPhrase = viewModel::addPhrase,
+        onRemovePhrase = viewModel::removePhrase,
+        onDismissWakeMessage = viewModel::dismissWakeWordMessage,
+        onCancelModel = viewModel::cancelModelDownload,
+        onDeleteModel = viewModel::deleteModel,
+        onBatteryExemption = viewModel::requestBatteryExemption,
     )
     val contactsPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
         viewModel.onContactsPermissionResult()

@@ -55,6 +55,14 @@ class SettingsViewModelTest {
         SettingsViewModel(
             settings, { status }, { it in installed }, updates, config, stt, tts, developer,
             settings.featureGate { true }, { emptyList() }, { null }, { },
+            object : com.kattappa.assistant.voice.wakeword.WakeWordModelControl {
+                override val state = kotlinx.coroutines.flow.MutableStateFlow<com.kattappa.assistant.voice.wakeword.DownloadState>(com.kattappa.assistant.voice.wakeword.DownloadState.Idle)
+                override fun isInstalled() = false
+                override fun startDownload() = Unit
+                override fun cancel() = Unit
+                override fun delete() = Unit
+            },
+            { null },
         )
 
     @Test fun initialState_reflectsRepositoryAndSystem() = runTest(dispatcher) {

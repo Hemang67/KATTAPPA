@@ -7,6 +7,8 @@ import com.kattappa.assistant.core.data.AssistantSettings
 import com.kattappa.assistant.domain.feature.AssistantFeature
 import com.kattappa.assistant.domain.feature.BriefingSource
 import com.kattappa.assistant.domain.feature.FeatureState
+import com.kattappa.assistant.domain.feature.WakeWordSensitivity
+import com.kattappa.assistant.voice.wakeword.DownloadState
 import com.kattappa.assistant.domain.speech.SpeechAvailability
 import com.kattappa.assistant.domain.speech.VoiceOption
 import com.kattappa.assistant.updater.UpdateUiState
@@ -28,6 +30,7 @@ sealed interface FeatureSetupEvent {
     data class RequestPermission(val permission: String) : FeatureSetupEvent
     data object OpenNotificationAccess : FeatureSetupEvent
     data object OpenDefaultAssistant : FeatureSetupEvent
+    data object RequestBatteryExemption : FeatureSetupEvent
 }
 
 /** Speech recognition status of one language, as the phone reports it. */
@@ -60,6 +63,15 @@ data class SettingsUiState(
     val briefingSpeak: Boolean = false,
     /** Place calls straight after a spoken yes. */
     val directCall: Boolean = false,
+    val wakeWordPhrases: List<String> = AssistantSettings.DEFAULT_WAKE_WORD_PHRASES,
+    val wakeWordSensitivity: WakeWordSensitivity = WakeWordSensitivity.Medium,
+    val modelState: DownloadState = DownloadState.Idle,
+    /** The setup step the wake word is waiting on right now, if the owner is part-way through turning it on. */
+    val wakeWordStep: WakeWordStep? = null,
+    /** A sentence about the last phrase the owner tried to add or remove. */
+    val wakeWordMessage: String? = null,
+    /** Android is not restricting KATTAPPA in the background (the wake word runs more reliably when it is not). */
+    val batteryExempt: Boolean = true,
 )
 
 /** One line describing the updater's real state. */

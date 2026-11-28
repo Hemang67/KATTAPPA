@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.pm.PackageInfo
 import android.content.pm.PackageManager
 import android.os.Build
+import android.os.PowerManager
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 
@@ -19,6 +20,8 @@ class AndroidSystemStatusReader(private val context: Context) : SystemStatusRead
         canInstallPackages = context.packageManager.canRequestPackageInstalls(),
         contactsGranted = granted(Manifest.permission.READ_CONTACTS),
         callPhoneGranted = granted(Manifest.permission.CALL_PHONE),
+        assistantRoleHeld = context.getSystemService(RoleManager::class.java)?.isRoleHeld(RoleManager.ROLE_ASSISTANT) == true,
+        batteryExempt = context.getSystemService(PowerManager::class.java)?.isIgnoringBatteryOptimizations(context.packageName) == true,
     )
 
     private fun granted(permission: String) =

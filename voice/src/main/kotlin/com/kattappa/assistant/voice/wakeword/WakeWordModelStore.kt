@@ -1,7 +1,9 @@
 package com.kattappa.assistant.voice.wakeword
 
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
@@ -57,13 +59,13 @@ class WakeWordModelStore(
     private val dir: File,
     private val http: OkHttpClient,
     private val spec: ModelSpec = WakeWordModel.spec,
-) {
+) : WakeWordModelControl {
     private val temp = File(dir, "download.tmp")
     private val model = File(dir, "model")
     private val marker = File(dir, "installed.marker")
 
     private val mutable = MutableStateFlow<DownloadState>(if (isInstalled()) DownloadState.Installed else DownloadState.Idle)
-    val state: StateFlow<DownloadState> = mutable.asStateFlow()
+    override val state: StateFlow<DownloadState> = mutable.asStateFlow()
 
     private val running = AtomicBoolean(false)
     @Volatile private var active: Job? = null
@@ -71,20 +73,27 @@ class WakeWordModelStore(
     fun modelDir(): File = model
 
     /** Every kept file is there with the size it had when it was installed. */
-    fun isInstalled(): Boolean {
+    override fun isInstalled(): Boolean {
         val recorded = readMarker() ?: return false
         if (recorded.keys != spec.keep) return false
         return recorded.all { (name, size) -> File(model, name).let { it.isFile && it.length() == size } }
     }
 
-    fun cancel() {
+    override fun cancel() {
         active?.cancel()
     }
 
-    fun delete() {
+    override fun delete() {
         cancel()
         clear()
         mutable.value = DownloadState.Idle
+    }
+
+    /** Lives as long as the app, so a download is not lost when the owner leaves Settings. */
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    override fun startDownload() {
+        scope.launch { download() }
     }
 
     /** Downloads the model; returns at once if it is already installed or a download is already running. */

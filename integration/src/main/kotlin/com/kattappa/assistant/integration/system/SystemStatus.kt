@@ -10,6 +10,10 @@ data class SystemStatus(
     val contactsGranted: Boolean = false,
     /** CALL_PHONE: needed only for "call directly after I confirm". */
     val callPhoneGranted: Boolean = false,
+    /** KATTAPPA is Android's digital assistant (the wake word opens it through that role). */
+    val assistantRoleHeld: Boolean = false,
+    /** Android is not restricting KATTAPPA's background running (battery optimisation exemption). */
+    val batteryExempt: Boolean = true,
 )
 
 fun interface SystemStatusReader {

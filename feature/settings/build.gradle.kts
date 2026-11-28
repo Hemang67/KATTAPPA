@@ -15,6 +15,7 @@ dependencies {
     implementation(project(":integration"))
     implementation(project(":updater"))
     implementation(project(":domain"))
+    implementation(project(":voice"))
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.androidx.lifecycle.viewmodel.compose)

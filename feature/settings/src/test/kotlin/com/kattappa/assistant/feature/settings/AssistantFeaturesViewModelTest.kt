@@ -12,6 +12,9 @@ import com.kattappa.assistant.core.testing.FakeTextToSpeechEngine
 import com.kattappa.assistant.domain.feature.AssistantFeature
 import com.kattappa.assistant.domain.feature.BriefingSource
 import com.kattappa.assistant.integration.system.SystemStatus
+import com.kattappa.assistant.domain.feature.WakeWordSensitivity
+import com.kattappa.assistant.voice.wakeword.DownloadState
+import com.kattappa.assistant.voice.wakeword.WakeWordModelControl
 import com.kattappa.assistant.integration.weather.DeviceLocation
 import com.kattappa.assistant.integration.weather.PlaceSearch
 import com.kattappa.assistant.updater.UpdateConfig
@@ -37,13 +40,38 @@ class AssistantFeaturesViewModelTest {
     private val dispatcher = UnconfinedTestDispatcher()
     private val settings = InMemorySettingsRepository()
     private var met = emptySet<AssistantFeature>() // which requirements the phone currently satisfies
-    private val status = SystemStatus(isDefaultHome = true, microphoneGranted = true, notificationsGranted = true, canInstallPackages = true)
+    private var status = SystemStatus(isDefaultHome = true, microphoneGranted = true, notificationsGranted = true, canInstallPackages = true)
     private val places = FakePlaces()
     private val location = FakeLocation()
     private var resyncs = 0
+    private val model = FakeModel()
+    private var phraseProblem: String? = null
 
     @Before fun setUp() = Dispatchers.setMain(dispatcher)
     @After fun tearDown() = Dispatchers.resetMain()
+
+    private class FakeModel : WakeWordModelControl {
+        val mutable = MutableStateFlow<DownloadState>(DownloadState.Idle)
+        override val state: StateFlow<DownloadState> = mutable
+        var installed = false
+        var started = 0
+        var cancels = 0
+        var deletes = 0
+        override fun isInstalled() = installed
+        override fun startDownload() {
+            started++
+            mutable.value = DownloadState.Downloading(0f)
+        }
+        override fun cancel() {
+            cancels++
+            mutable.value = DownloadState.Idle
+        }
+        override fun delete() {
+            deletes++
+            installed = false
+            mutable.value = DownloadState.Idle
+        }
+    }
 
     private class FakePlaces : PlaceSearch {
         var results: List<WeatherPlace> = emptyList()
@@ -70,6 +98,7 @@ class AssistantFeaturesViewModelTest {
         settings, { status }, { false }, NoUpdates(), UpdateConfig("", "https://api.github.com", "0.4.0", 400, null),
         FakeSpeechToTextEngine(), FakeTextToSpeechEngine(), DeveloperTools(enabled = false),
         settings.featureGate { it in met }, places, location, { visible -> if (visible) resyncs++ },
+        model, { phraseProblem },
     )
 
     private fun SettingsViewModel.row(f: AssistantFeature) = state.value.features.single { it.feature == f }
@@ -363,5 +392,218 @@ class AssistantFeaturesViewModelTest {
         advanceUntilIdle()
         assertThat(vm.state.value.features.any { it.state.switchOn }).isFalse()
         assertThat(AssistantSettings().weatherOn).isFalse()
+    }
+
+    // ---- the wake word's guided setup (Phase 5a)
+
+    private fun nothingYet() {
+        status = status.copy(microphoneGranted = false, notificationsGranted = false, assistantRoleHeld = false)
+    }
+
+    @Test fun wakeWord_togglingOn_walksTheSteps_inOrder_andTurnsOnOnlyAtTheEnd() = runTest(dispatcher) {
+        nothingYet()
+        val vm = viewModel()
+        val events = collect(vm)
+        vm.onFeatureToggle(AssistantFeature.WakeWord, true)
+        advanceUntilIdle()
+        assertThat(events).containsExactly(FeatureSetupEvent.RequestPermission(Manifest.permission.RECORD_AUDIO))
+        assertThat(settings.current.wakeWordOn).isFalse()
+
+        status = status.copy(microphoneGranted = true)
+        vm.onFeaturePermissionResult(granted = true)
+        advanceUntilIdle()
+        assertThat(events.last()).isEqualTo(FeatureSetupEvent.RequestPermission(Manifest.permission.POST_NOTIFICATIONS))
+
+        status = status.copy(notificationsGranted = true)
+        vm.onFeaturePermissionResult(granted = true)
+        advanceUntilIdle()
+        assertThat(events.last()).isEqualTo(FeatureSetupEvent.OpenDefaultAssistant)
+
+        status = status.copy(assistantRoleHeld = true)
+        vm.onResume()
+        advanceUntilIdle()
+        assertThat(model.started).isEqualTo(1)
+        assertThat(settings.current.wakeWordOn).isFalse()
+
+        model.installed = true
+        met = setOf(AssistantFeature.WakeWord)
+        model.mutable.value = DownloadState.Installed
+        advanceUntilIdle()
+        assertThat(settings.current.wakeWordOn).isTrue()
+        assertThat(events).hasSize(3)
+    }
+
+    @Test fun wakeWord_withEverythingAlreadyThere_turnsOnAtOnce() = runTest(dispatcher) {
+        met = setOf(AssistantFeature.WakeWord)
+        val vm = viewModel()
+        vm.onFeatureToggle(AssistantFeature.WakeWord, true)
+        advanceUntilIdle()
+        assertThat(settings.current.wakeWordOn).isTrue()
+        assertThat(model.started).isEqualTo(0)
+    }
+
+    @Test fun wakeWord_denyingMicrophone_staysOff_andClearsPending() = runTest(dispatcher) {
+        nothingYet()
+        val vm = viewModel()
+        val events = collect(vm)
+        vm.onFeatureToggle(AssistantFeature.WakeWord, true)
+        advanceUntilIdle()
+        vm.onFeaturePermissionResult(granted = false)
+        advanceUntilIdle()
+        assertThat(settings.current.wakeWordOn).isFalse()
+        assertThat(events).hasSize(1) // nothing more was asked
+        vm.onResume() // a later resume does not restart the walk by itself
+        advanceUntilIdle()
+        assertThat(events).hasSize(1)
+    }
+
+    @Test fun wakeWord_comingBackFromTheAssistantScreenWithoutChoosing_stopsTheWalk() = runTest(dispatcher) {
+        status = status.copy(assistantRoleHeld = false)
+        val vm = viewModel()
+        val events = collect(vm)
+        vm.onFeatureToggle(AssistantFeature.WakeWord, true)
+        advanceUntilIdle()
+        assertThat(events).containsExactly(FeatureSetupEvent.OpenDefaultAssistant)
+        vm.onResume()
+        advanceUntilIdle()
+        assertThat(model.started).isEqualTo(0)
+        assertThat(settings.current.wakeWordOn).isFalse()
+    }
+
+    @Test fun wakeWord_modelDownloadFailure_staysOff_andShowsTheReason() = runTest(dispatcher) {
+        status = status.copy(assistantRoleHeld = true)
+        val vm = viewModel()
+        vm.onFeatureToggle(AssistantFeature.WakeWord, true)
+        advanceUntilIdle()
+        assertThat(model.started).isEqualTo(1)
+        model.mutable.value = DownloadState.Failed("The download failed. Check your connection and try again.")
+        advanceUntilIdle()
+        assertThat(settings.current.wakeWordOn).isFalse()
+        assertThat(vm.state.value.modelState).isInstanceOf(DownloadState.Failed::class.java)
+    }
+
+    @Test fun wakeWord_cancelDownload_staysOff() = runTest(dispatcher) {
+        status = status.copy(assistantRoleHeld = true)
+        val vm = viewModel()
+        vm.onFeatureToggle(AssistantFeature.WakeWord, true)
+        advanceUntilIdle()
+        vm.cancelModelDownload()
+        advanceUntilIdle()
+        assertThat(model.cancels).isEqualTo(1)
+        assertThat(settings.current.wakeWordOn).isFalse()
+        // The download finishing later (it raced with the cancel) does not switch it on by surprise.
+        met = setOf(AssistantFeature.WakeWord)
+        model.installed = true
+        model.mutable.value = DownloadState.Installed
+        advanceUntilIdle()
+        assertThat(settings.current.wakeWordOn).isFalse()
+    }
+
+    @Test fun wakeWord_turningOff_isImmediate_evenMidSetup() = runTest(dispatcher) {
+        status = status.copy(assistantRoleHeld = true)
+        val vm = viewModel()
+        vm.onFeatureToggle(AssistantFeature.WakeWord, true)
+        advanceUntilIdle()
+        vm.onFeatureToggle(AssistantFeature.WakeWord, false)
+        advanceUntilIdle()
+        assertThat(model.cancels).isEqualTo(1)
+        met = setOf(AssistantFeature.WakeWord)
+        model.installed = true
+        model.mutable.value = DownloadState.Installed
+        advanceUntilIdle()
+        assertThat(settings.current.wakeWordOn).isFalse()
+    }
+
+    @Test fun wakeWord_roleLostLater_switchReadsOff() = runTest(dispatcher) {
+        met = setOf(AssistantFeature.WakeWord)
+        settings.setFeatureOn("WakeWord", true)
+        val vm = viewModel()
+        assertThat(vm.row(AssistantFeature.WakeWord).state.enabled).isTrue()
+        met = emptySet()
+        vm.onResume()
+        advanceUntilIdle()
+        assertThat(vm.row(AssistantFeature.WakeWord).state.enabled).isFalse()
+        assertThat(vm.row(AssistantFeature.WakeWord).detail).isEqualTo("Setup needed")
+    }
+
+    @Test fun deletingTheModel_whileOn_turnsTheFeatureOffAtOnce() = runTest(dispatcher) {
+        met = setOf(AssistantFeature.WakeWord)
+        settings.setFeatureOn("WakeWord", true)
+        val vm = viewModel()
+        vm.deleteModel()
+        advanceUntilIdle()
+        assertThat(model.deletes).isEqualTo(1)
+        assertThat(settings.current.wakeWordOn).isFalse()
+    }
+
+    @Test fun addPhrase_rejectsBlankDuplicateAndSixth() = runTest(dispatcher) {
+        val vm = viewModel()
+        vm.addPhrase("   ")
+        advanceUntilIdle()
+        assertThat(vm.state.value.wakeWordMessage).isNotNull()
+        vm.addPhrase("hey kattappa") // already there (case-insensitive)
+        advanceUntilIdle()
+        assertThat(vm.state.value.wakeWordMessage).contains("already")
+        assertThat(settings.current.wakeWordPhrases).hasSize(2)
+        vm.addPhrase("ok jarvis")
+        vm.addPhrase("computer")
+        vm.addPhrase("wake up")
+        advanceUntilIdle()
+        assertThat(settings.current.wakeWordPhrases).hasSize(5)
+        vm.addPhrase("one more")
+        advanceUntilIdle()
+        assertThat(settings.current.wakeWordPhrases).hasSize(5)
+        assertThat(vm.state.value.wakeWordMessage).contains("at most")
+    }
+
+    @Test fun addPhrase_valid_isStoredUppercased_andClearsTheMessage() = runTest(dispatcher) {
+        val vm = viewModel()
+        vm.addPhrase(" ")
+        vm.addPhrase("ok jarvis")
+        advanceUntilIdle()
+        assertThat(settings.current.wakeWordPhrases).contains("OK JARVIS")
+        assertThat(vm.state.value.wakeWordMessage).isNull()
+    }
+
+    @Test fun addPhrase_untokenisable_isRejectedWithAMessage() = runTest(dispatcher) {
+        phraseProblem = "HEY 7 can't be used as a wake phrase. Use plain English letters."
+        val vm = viewModel()
+        vm.addPhrase("hey 7")
+        advanceUntilIdle()
+        assertThat(settings.current.wakeWordPhrases).doesNotContain("HEY 7")
+        assertThat(vm.state.value.wakeWordMessage).contains("plain English letters")
+    }
+
+    @Test fun removePhrase_works_butTheLastOneStays() = runTest(dispatcher) {
+        val vm = viewModel()
+        vm.removePhrase("KATTAPPA")
+        advanceUntilIdle()
+        assertThat(settings.current.wakeWordPhrases).containsExactly("HEY KATTAPPA")
+        vm.removePhrase("HEY KATTAPPA")
+        advanceUntilIdle()
+        assertThat(settings.current.wakeWordPhrases).containsExactly("HEY KATTAPPA")
+        assertThat(vm.state.value.wakeWordMessage).contains("at least one")
+    }
+
+    @Test fun sensitivity_isSaved() = runTest(dispatcher) {
+        val vm = viewModel()
+        vm.setWakeWordSensitivity(WakeWordSensitivity.High)
+        advanceUntilIdle()
+        assertThat(settings.current.wakeWordSensitivity).isEqualTo("High")
+        assertThat(vm.state.value.wakeWordSensitivity).isEqualTo(WakeWordSensitivity.High)
+    }
+
+    @Test fun batteryExemption_isOnlyAnOffer_notARequirement() = runTest(dispatcher) {
+        status = status.copy(batteryExempt = false)
+        met = setOf(AssistantFeature.WakeWord)
+        val vm = viewModel()
+        val events = collect(vm)
+        vm.onFeatureToggle(AssistantFeature.WakeWord, true)
+        advanceUntilIdle()
+        assertThat(settings.current.wakeWordOn).isTrue()
+        assertThat(vm.state.value.batteryExempt).isFalse()
+        vm.requestBatteryExemption()
+        advanceUntilIdle()
+        assertThat(events).containsExactly(FeatureSetupEvent.RequestBatteryExemption)
     }
 }

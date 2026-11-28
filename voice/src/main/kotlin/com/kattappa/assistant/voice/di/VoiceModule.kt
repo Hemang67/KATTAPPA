@@ -8,6 +8,10 @@ import com.kattappa.assistant.domain.speech.TextToSpeechEngine
 import com.kattappa.assistant.voice.stt.AndroidSpeechEngine
 import com.kattappa.assistant.voice.tts.AndroidTtsEngine
 import com.kattappa.assistant.voice.wakeword.MicArbiter
+import com.kattappa.assistant.voice.wakeword.ModelPhraseChecker
+import com.kattappa.assistant.voice.wakeword.PhraseChecker
+import com.kattappa.assistant.voice.wakeword.PhraseEncoder
+import com.kattappa.assistant.voice.wakeword.WakeWordModelControl
 import com.kattappa.assistant.voice.wakeword.WakeWordModelStore
 import okhttp3.OkHttpClient
 import java.io.File
@@ -39,6 +43,16 @@ object VoiceModule {
     @Singleton
     fun wakeWordModelStore(@ApplicationContext context: Context, http: OkHttpClient): WakeWordModelStore =
         WakeWordModelStore(File(context.filesDir, "wakeword"), http)
+
+    @Provides
+    fun wakeWordModelControl(store: WakeWordModelStore): WakeWordModelControl = store
+
+    @Provides
+    @Singleton
+    fun phraseChecker(store: WakeWordModelStore): PhraseChecker {
+        val encoder by lazy { PhraseEncoder.load(store.modelDir()) }
+        return ModelPhraseChecker(encoder = { encoder }, installed = store::isInstalled)
+    }
 
     @Provides
     fun wakeWordModelStatus(store: WakeWordModelStore): WakeWordModelStatus = WakeWordModelStatus(store::isInstalled)

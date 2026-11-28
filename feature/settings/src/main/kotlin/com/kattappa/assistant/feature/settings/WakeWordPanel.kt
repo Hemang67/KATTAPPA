@@ -1,0 +1,145 @@
+package com.kattappa.assistant.feature.settings
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.CutCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.unit.dp
+import com.kattappa.assistant.core.designsystem.component.HudButton
+import com.kattappa.assistant.core.designsystem.theme.KattappaColors
+import com.kattappa.assistant.domain.feature.WakeWordSensitivity
+import com.kattappa.assistant.voice.wakeword.DownloadState
+
+/** What the owner sees under the Wake word switch: the setup walk while it is off, the controls once it is on. */
+@Composable
+internal fun WakeWordDetails(state: SettingsUiState, row: FeatureRow, actions: FeatureActions) {
+    Column(Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        when (val step = state.wakeWordStep) {
+            WakeWordStep.Microphone -> Info("Step 1 of 4: allow the microphone.")
+            WakeWordStep.Notifications -> Info("Step 2 of 4: allow notifications. Android needs one to show that KATTAPPA is listening.")
+            WakeWordStep.AssistantRole -> Info("Step 3 of 4: choose KATTAPPA as your digital assistant. This is how it opens over other apps and the lock screen.")
+            WakeWordStep.Model -> Info("Step 4 of 4: downloading the wake-word model (about 17 MB, once). It is checked before it is used.")
+            null -> if (!row.state.switchOn) {
+                Info(
+                    "Turning this on walks you through four steps: microphone, notifications, digital assistant, and a one-time " +
+                        "download of the listening model. Nothing listens and nothing is downloaded until you finish them.",
+                )
+            }
+        }
+        ModelProgress(state.modelState, actions)
+        if (row.state.switchOn) {
+            Info(
+                if (row.state.enabled) {
+                    "Listening while KATTAPPA is open or after you have opened it. Audio is processed on the phone and never stored."
+                } else {
+                    "On, but not listening: something it needs is missing. Turn it off and on again to finish setup."
+                },
+            )
+            Sensitivity(state.wakeWordSensitivity, actions)
+            Phrases(state, actions)
+            if (!state.batteryExempt) {
+                Info("Android may stop KATTAPPA listening to save battery. You can allow it to keep running (optional).")
+                HudButton("Allow background running", actions.onBatteryExemption)
+            }
+        }
+        if (state.modelState is DownloadState.Installed || row.state.switchOn) {
+            HudButton("Delete the model", actions.onDeleteModel, warning = true)
+        }
+        Info("This is a convenience, not a lock: anyone nearby can say it. A voice check (“only my voice”) comes in a later update.")
+    }
+}
+
+@Composable
+private fun ModelProgress(model: DownloadState, actions: FeatureActions) {
+    when (model) {
+        is DownloadState.Downloading -> {
+            LinearProgressIndicator(progress = { model.fraction }, Modifier.fillMaxWidth(), color = KattappaColors.cyan)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Downloading… ${(model.fraction * 100).toInt()}%", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = KattappaColors.text)
+                TextButton(onClick = actions.onCancelModel) { Text("Cancel", color = KattappaColors.muted) }
+            }
+        }
+        DownloadState.Verifying -> Info("Checking the download…")
+        is DownloadState.Failed -> Text(model.reason, style = MaterialTheme.typography.bodyMedium, color = KattappaColors.warning)
+        DownloadState.Installed, DownloadState.Idle -> Unit
+    }
+}
+
+@Composable
+private fun Sensitivity(selected: WakeWordSensitivity, actions: FeatureActions) {
+    Text("Sensitivity", style = MaterialTheme.typography.labelLarge, color = KattappaColors.muted)
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        WakeWordSensitivity.entries.forEach { level ->
+            TextButton(onClick = { actions.onSensitivity(level) }) {
+                Text(
+                    if (level == selected) "● ${level.name}" else level.name,
+                    color = if (level == selected) KattappaColors.cyan else KattappaColors.muted,
+                )
+            }
+        }
+    }
+    Info("Higher hears you more often but may react to the TV. If it misses you, try High; if it reacts to other talk, try Low.")
+}
+
+@Composable
+private fun Phrases(state: SettingsUiState, actions: FeatureActions) {
+    var text by remember { mutableStateOf("") }
+    Text("Wake phrases", style = MaterialTheme.typography.labelLarge, color = KattappaColors.muted)
+    state.wakeWordPhrases.forEach { phrase ->
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(phrase, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge, color = KattappaColors.text)
+            TextButton(onClick = { actions.onRemovePhrase(phrase) }) { Text("Remove", color = KattappaColors.muted) }
+        }
+    }
+    OutlinedTextField(
+        value = text,
+        onValueChange = {
+            text = it
+            actions.onDismissWakeMessage()
+        },
+        modifier = Modifier.fillMaxWidth(),
+        label = { Text("Add a phrase (English letters)", color = KattappaColors.muted) },
+        singleLine = true,
+        shape = CutCornerShape(8.dp),
+        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+        keyboardActions = KeyboardActions(onDone = {
+            actions.onAddPhrase(text)
+            text = ""
+        }),
+        colors = OutlinedTextFieldDefaults.colors(
+            focusedBorderColor = KattappaColors.cyan,
+            unfocusedBorderColor = KattappaColors.panelStroke,
+            cursorColor = KattappaColors.cyan,
+            focusedTextColor = KattappaColors.text,
+            unfocusedTextColor = KattappaColors.text,
+        ),
+    )
+    state.wakeWordMessage?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = KattappaColors.warning) }
+    HudButton("Add phrase", {
+        actions.onAddPhrase(text)
+        text = ""
+    })
+}
+
+@Composable
+private fun Info(text: String) {
+    Text(text, style = MaterialTheme.typography.bodyMedium, color = KattappaColors.muted)
+}

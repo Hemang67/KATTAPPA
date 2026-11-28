@@ -42,6 +42,7 @@ import com.kattappa.assistant.core.designsystem.component.HudSwitch
 import com.kattappa.assistant.core.designsystem.theme.KattappaColors
 import com.kattappa.assistant.domain.feature.AssistantFeature
 import com.kattappa.assistant.domain.feature.BriefingSource
+import com.kattappa.assistant.domain.feature.WakeWordSensitivity
 
 /** Everything the five opt-in feature panels can ask the screen to do. */
 data class FeatureActions(
@@ -54,6 +55,13 @@ data class FeatureActions(
     val onBriefingTime: (Int) -> Unit = {},
     val onBriefingSource: (BriefingSource) -> Unit = {},
     val onBriefingSpeak: (Boolean) -> Unit = {},
+    val onSensitivity: (WakeWordSensitivity) -> Unit = {},
+    val onAddPhrase: (String) -> Unit = {},
+    val onRemovePhrase: (String) -> Unit = {},
+    val onDismissWakeMessage: () -> Unit = {},
+    val onCancelModel: () -> Unit = {},
+    val onDeleteModel: () -> Unit = {},
+    val onBatteryExemption: () -> Unit = {},
 )
 
 private fun iconOf(f: AssistantFeature): ImageVector = when (f) {
@@ -103,7 +111,7 @@ internal fun AssistantFeaturePanel(state: SettingsUiState, row: FeatureRow, acti
                     "If it is greyed out, open KATTAPPA's App info, tap ⋮ and choose Allow restricted settings first. " +
                     "Notification text is kept only in memory and is never saved or sent.",
             )
-            AssistantFeature.WakeWord -> Note("Setup arrives in this update's next step.")
+            AssistantFeature.WakeWord -> WakeWordDetails(state, row, actions)
             AssistantFeature.PowerButton -> Note(
                 "Turning this on opens Android's default assistant setting: choose KATTAPPA. On Nothing OS, also check " +
                     "Settings › Special features › Press and hold power button › Digital assistant.",
