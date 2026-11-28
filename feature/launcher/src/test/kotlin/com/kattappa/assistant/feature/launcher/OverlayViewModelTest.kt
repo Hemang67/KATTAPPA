@@ -39,7 +39,11 @@ class OverlayViewModelTest {
     @Before fun setUp() = Dispatchers.setMain(dispatcher)
     @After fun tearDown() = Dispatchers.resetMain()
 
-    private fun viewModel() = OverlayViewModel(InMemorySettingsRepository(), { status }, stt, tts, EchoAssistantEngine(), FakeActionExecutor(), wakeWord)
+    private val settings = InMemorySettingsRepository()
+    private var updateChecks = 0
+    private var engine: com.kattappa.assistant.domain.AssistantEngine = EchoAssistantEngine()
+
+    private fun viewModel() = OverlayViewModel(settings, { status }, stt, tts, engine, FakeActionExecutor(), wakeWord, { updateChecks++ })
 
     private fun kotlinx.coroutines.test.TestScope.collectCloses(vm: OverlayViewModel): MutableList<Long> {
         val closes = mutableListOf<Long>()
@@ -134,5 +138,39 @@ class OverlayViewModelTest {
         runCurrent()
         advanceTimeBy(100)
         assertThat(vm.state.value.userLine).isEqualTo("open what")
+    }
+
+    private fun actionEngine(action: com.kattappa.assistant.domain.AssistantAction) =
+        com.kattappa.assistant.core.testing.FakeAssistantEngine().also {
+            it.replies += com.kattappa.assistant.domain.EngineReply("", action)
+        }
+
+    @Test fun switchLanguageByVoice_reallySwitchesIt() = runTest(dispatcher) {
+        engine = actionEngine(com.kattappa.assistant.domain.AssistantAction.SetLanguage(com.kattappa.assistant.core.common.AppLanguage.HINDI))
+        stt.script += listOf(SttEvent.Final(listOf("speak hindi"), null))
+        val vm = viewModel()
+        vm.onShown()
+        advanceTimeBy(500)
+        assertThat(settings.current.language).isEqualTo(com.kattappa.assistant.core.common.AppLanguage.HINDI)
+    }
+
+    @Test fun checkForUpdatesByVoice_reallyChecks() = runTest(dispatcher) {
+        engine = actionEngine(com.kattappa.assistant.domain.AssistantAction.CheckUpdates)
+        stt.script += listOf(SttEvent.Final(listOf("check for updates"), null))
+        val vm = viewModel()
+        vm.onShown()
+        advanceTimeBy(500)
+        assertThat(updateChecks).isEqualTo(1)
+    }
+
+    @Test fun openSettingsByVoice_asksTheScreenToOpenThem() = runTest(dispatcher) {
+        engine = actionEngine(com.kattappa.assistant.domain.AssistantAction.OpenSettings)
+        stt.script += listOf(SttEvent.Final(listOf("open settings"), null))
+        val vm = viewModel()
+        val opened = mutableListOf<Unit>()
+        backgroundScope.launch(dispatcher) { vm.openSettingsRequests.collect { opened += it } }
+        vm.onShown()
+        advanceTimeBy(500)
+        assertThat(opened).hasSize(1)
     }
 }

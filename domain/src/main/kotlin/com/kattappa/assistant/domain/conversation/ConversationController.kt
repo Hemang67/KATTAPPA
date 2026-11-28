@@ -131,8 +131,8 @@ class ConversationController(
 
     /** Stops listening and speaking (e.g. KATTAPPA left the screen) and releases the microphone. */
     fun cancel() {
+        // The cancelled turn stays referenced so the next turn waits for it to unwind (and give the microphone back).
         turn?.cancel()
-        turn = null
         tts.stop()
         toIdle()
     }

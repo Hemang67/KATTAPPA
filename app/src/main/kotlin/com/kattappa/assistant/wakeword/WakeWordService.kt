@@ -33,6 +33,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
@@ -94,14 +95,14 @@ class WakeWordService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) {
             // The notification's button: switch the wake word off for good, then go away.
-            enterForeground(AppLanguage.ENGLISH)
+            if (!enterForeground(AppLanguage.ENGLISH)) return START_NOT_STICKY
             scope.launch {
                 deps.settings.setFeatureOn(AssistantFeature.WakeWord.name, false)
                 stopSelf()
             }
             return START_NOT_STICKY
         }
-        enterForeground(AppLanguage.ENGLISH)
+        if (!enterForeground(AppLanguage.ENGLISH)) return START_NOT_STICKY
         if (!begun) {
             begun = true
             scope.launch {
@@ -148,11 +149,29 @@ class WakeWordService : Service() {
         }
         scope.launch { combine(wake.state, wake.stats) { s, st -> s to st }.collect { (s, st) -> deps.diagnostics.report(s, st) } }
         scope.launch { wake.run() }
+        scope.launch {
+            // Losing the assistant role (or anything else the gate needs) while KATTAPPA is in the background must not
+            // leave the microphone and the notification up: look again every so often.
+            while (true) {
+                delay(GATE_RECHECK_MILLIS)
+                if (!deps.gate.isEnabled(AssistantFeature.WakeWord)) {
+                    stopSelf()
+                    break
+                }
+            }
+        }
     }
 
-    private fun enterForeground(language: AppLanguage) {
+    /** False when Android refused (for example the microphone permission was just taken away): the service then ends. */
+    private fun enterForeground(language: AppLanguage): Boolean {
         ensureChannel()
-        ServiceCompat.startForeground(this, NOTIFICATION_ID, notification(language), ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
+        return try {
+            ServiceCompat.startForeground(this, NOTIFICATION_ID, notification(language), ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
+            true
+        } catch (_: RuntimeException) {
+            stopSelf()
+            false
+        }
     }
 
     private fun ensureChannel() {
@@ -207,6 +226,9 @@ class WakeWordService : Service() {
         const val ACTION_STOP = "com.kattappa.assistant.wakeword.STOP"
         const val CHANNEL_ID = "wakeword"
         private const val NOTIFICATION_ID = 2002
+
+        /** How often a running service looks again at whether the wake word is still allowed. */
+        const val GATE_RECHECK_MILLIS = 15_000L
 
         /** True while the service exists in this process. */
         @Volatile var running = false

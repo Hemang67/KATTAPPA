@@ -34,11 +34,10 @@ class SherpaKeywordDetectorFactory : KeywordDetectorFactory {
         // Tokenise here and check every token, because the native spotter ends the whole app on an unknown one.
         val encoder = PhraseEncoder.load(modelDir)
         // Every phrase is listened for under several spellings; each one must be spellable with the model's tokens.
-        val encoded = phrases.flatMap { phrase ->
-            val usable = encoder.encode(phrase, learned[PhraseVariants.tidy(phrase)].orEmpty())
-            require(usable.isNotEmpty()) { "“$phrase” can't be used as a wake phrase. Use plain English letters." }
-            usable
-        }
+        // A phrase the model cannot spell is skipped, so one bad phrase never silences the others; only when none
+        // can be used is it an error.
+        val encoded = phrases.flatMap { phrase -> encoder.encode(phrase, learned[PhraseVariants.tidy(phrase)].orEmpty()) }
+        require(encoded.isNotEmpty()) { "None of the wake phrases can be used. Use plain English letters." }
         val keywordsFile = File(modelDir, WakeWordModelFiles.KEYWORDS).apply { writeText(KeywordList.text(encoded, sensitivity) + "\n") }
 
         val tuning = KeywordList.tuning(sensitivity)

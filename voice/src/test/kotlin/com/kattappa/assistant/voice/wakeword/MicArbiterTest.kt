@@ -3,7 +3,10 @@ package com.kattappa.assistant.voice.wakeword
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.currentTime
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
 
@@ -112,5 +115,16 @@ class MicArbiterTest {
         assertThat(arbiter.held).isTrue()
         arbiter.resume()
         assertThat(arbiter.held).isFalse()
+    }
+
+    @Test fun aPauseThatIsCancelledWhileWaiting_givesItsHoldBack() = runTest {
+        val l = FakeListener(releasesOnPause = false)
+        arbiter.attach(l)
+        val job = launch { arbiter.pause() }
+        runCurrent()
+        job.cancel()
+        advanceUntilIdle()
+        assertThat(arbiter.held).isFalse()
+        assertThat(l.resumes).isEqualTo(1) // the wake word is not left paused forever
     }
 }

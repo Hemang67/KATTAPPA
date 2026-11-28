@@ -200,4 +200,15 @@ class WakeWordServiceTest {
         assertThat(sensitivityOf("High")).isEqualTo(com.kattappa.assistant.domain.feature.WakeWordSensitivity.High)
         assertThat(sensitivityOf("nonsense")).isEqualTo(com.kattappa.assistant.domain.feature.WakeWordSensitivity.Medium)
     }
+
+    @Test fun whenTheGateClosesWhileRunning_itStopsItself_andReleasesTheMicrophone() {
+        val controller = build().create().startCommand(0, 1)
+        scheduler.advanceTimeBy(500)
+        scheduler.runCurrent()
+        assertThat(shadowOf(controller.get()).isStoppedBySelf).isFalse()
+        gateOpen = false // for example the owner picked another digital assistant in Android's settings
+        scheduler.advanceTimeBy(WakeWordService.GATE_RECHECK_MILLIS + 1_000)
+        scheduler.runCurrent()
+        assertThat(shadowOf(controller.get()).isStoppedBySelf).isTrue()
+    }
 }

@@ -31,6 +31,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
@@ -622,8 +623,10 @@ class AssistantFeaturesViewModelTest {
         val results = ArrayDeque<HearResult>()
         val asked = mutableListOf<String>()
         var hang = false
+        var onHear: () -> Unit = {}
         override suspend fun hear(phrase: String): HearResult {
             asked += phrase
+            onHear()
             if (hang) kotlinx.coroutines.awaitCancellation()
             return results.removeFirstOrNull() ?: HearResult.Heard("nothing", null)
         }
@@ -753,5 +756,15 @@ class AssistantFeaturesViewModelTest {
         developerOn = true
         viewModel().simulateWakeWord()
         assertThat(fired).isEqualTo(1)
+    }
+
+    @Test fun teaching_aPhraseThatWasRemovedMeanwhile_savesNothing() = runTest(dispatcher) {
+        model.installed = true
+        repeat(3) { trainer.results += HearResult.Heard("cut a pa", "CUT A PA") }
+        val vm = viewModel()
+        trainer.onHear = { settings.current.let { runBlocking { settings.setWakeWordPhrases(listOf("HEY KATTAPPA")) } } }
+        vm.teachPronunciation("KATTAPPA")
+        advanceUntilIdle()
+        assertThat(settings.current.wakeWordLearned).isEmpty()
     }
 }

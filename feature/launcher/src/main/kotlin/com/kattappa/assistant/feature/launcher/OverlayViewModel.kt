@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.kattappa.assistant.core.data.SettingsRepository
 import com.kattappa.assistant.core.designsystem.motion.CoreState
 import com.kattappa.assistant.domain.ActionExecutor
+import com.kattappa.assistant.domain.AssistantAction
 import com.kattappa.assistant.domain.AssistantEngine
 import com.kattappa.assistant.domain.conversation.ConversationController
 import com.kattappa.assistant.domain.conversation.ConversationPhase
@@ -53,6 +54,7 @@ class OverlayViewModel @Inject constructor(
     engine: AssistantEngine,
     executor: ActionExecutor,
     wakeWord: WakeWordPause,
+    private val updates: UpdateCheckRunner,
 ) : ViewModel() {
 
     private val conversation = ConversationController(
@@ -77,10 +79,26 @@ class OverlayViewModel @Inject constructor(
     /** Emits when the overlay should go away: the conversation ended, or nothing ever started. */
     val closeRequests: Flow<Unit> = close.receiveAsFlow()
 
+    private val settingsRequests = Channel<Unit>(Channel.CONFLATED)
+
+    /** Emits when the owner asked, by voice, to open KATTAPPA's settings: the screen opens them and goes away. */
+    val openSettingsRequests: Flow<Unit> = settingsRequests.receiveAsFlow()
+
     private val shown = MutableStateFlow(false)
     private var active = false
 
     init {
+        // The actions only the app itself can do: without this, KATTAPPA would say it did them and do nothing.
+        viewModelScope.launch {
+            conversation.actions.collect { action ->
+                when (action) {
+                    AssistantAction.OpenSettings -> settingsRequests.trySend(Unit)
+                    is AssistantAction.SetLanguage -> settings.setLanguage(action.language)
+                    AssistantAction.CheckUpdates -> launch { updates.checkNow() }
+                    else -> Unit
+                }
+            }
+        }
         viewModelScope.launch {
             // The state flow conflates quick changes, so "the owner spoke" counts as activity even if Listening was never observed.
             combine(shown, conversation.state.map { it.phase to (it.userLine != null) }.distinctUntilChanged()) { isShown, now -> isShown to now }

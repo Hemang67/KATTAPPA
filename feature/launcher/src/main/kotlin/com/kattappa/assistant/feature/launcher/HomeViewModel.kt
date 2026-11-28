@@ -119,7 +119,11 @@ class HomeViewModel @Inject constructor(
         }
     }
 
+    /** False while another screen (Settings, Licences...) covers Home; touched from the main thread and the collector. */
+    @Volatile private var homeOnScreen = true
+
     fun onResume() {
+        homeOnScreen = true
         conversation.onEnteredScreen()
         status.value = statusReader.read()
         viewModelScope.launch {
@@ -142,6 +146,8 @@ class HomeViewModel @Inject constructor(
      * happens. A detection that races with a tap must not cancel the listening that tap started.
      */
     private suspend fun onAssistLaunched() {
+        // Settings (or another screen) is open on top of Home: listening here would run with nothing to show.
+        if (!homeOnScreen) return
         if (!features.gate.isEnabled(AssistantFeature.PowerButton) && !features.gate.isEnabled(AssistantFeature.WakeWord)) return
         if (conversation.state.value.phase == ConversationPhase.Listening) return
         conversation.onCoreTap()
@@ -179,7 +185,10 @@ class HomeViewModel @Inject constructor(
     }
 
     /** KATTAPPA left the screen: release the microphone; an action's spoken outcome may finish. */
-    fun onPause() = conversation.onLeftScreen()
+    fun onPause() {
+        homeOnScreen = false
+        conversation.onLeftScreen()
+    }
 
     fun onCoreTap() = conversation.onCoreTap()
 

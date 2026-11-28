@@ -294,11 +294,11 @@ class SettingsViewModel @Inject constructor(
                         }
                     }
                 }
-                val kept = if (found.isEmpty()) {
-                    null
+                val now = settings.settings.first()
+                val kept = if (found.isEmpty() || phrase !in now.wakeWordPhrases) {
+                    null // nothing usable, or the phrase was removed while the owner was speaking
                 } else {
-                    val existing = settings.settings.first().wakeWordLearned[phrase].orEmpty()
-                    (found + existing).distinct().also { settings.setWakeWordLearned(phrase, it) }
+                    (found + now.wakeWordLearned[phrase].orEmpty()).distinct().also { settings.setWakeWordLearned(phrase, it) }
                 }
                 teach.value = TeachState(
                     phrase, TEACH_ROUNDS, heard, listening = false,

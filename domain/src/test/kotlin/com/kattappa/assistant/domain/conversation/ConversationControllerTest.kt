@@ -610,4 +610,15 @@ class ConversationControllerTest {
         runCurrent()
         assertThat(log).containsExactly("pause", "resume", "pause", "resume").inOrder()
     }
+
+    @Test fun cancelThenAnImmediateNewTurn_stillHoldsTheMicrophoneForTheNewTurn() = runTest {
+        val c = controller()
+        c.onCoreTap()
+        runCurrent()
+        c.cancel()
+        c.onCoreTap() // before the cancelled turn has finished unwinding
+        runCurrent()
+        assertThat(c.state.value.phase).isEqualTo(ConversationPhase.Listening)
+        assertThat(log.count { it == "pause" } - log.count { it == "resume" }).isEqualTo(1)
+    }
 }

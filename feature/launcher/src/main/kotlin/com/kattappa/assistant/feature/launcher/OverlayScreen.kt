@@ -40,6 +40,19 @@ fun OverlayRoute(onClose: () -> Unit, viewModel: OverlayViewModel = hiltViewMode
         onPauseOrDispose { viewModel.onHidden() }
     }
     LaunchedEffect(viewModel) { viewModel.closeRequests.collect { onClose() } }
+    val context = androidx.compose.ui.platform.LocalContext.current
+    LaunchedEffect(viewModel) {
+        viewModel.openSettingsRequests.collect {
+            runCatching {
+                context.startActivity(
+                    android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("kattappa://settings"))
+                        .setPackage(context.packageName)
+                        .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK),
+                )
+            }
+            onClose()
+        }
+    }
     OverlayScreen(state = state, onCoreTap = viewModel::onCoreTap, onDismiss = onClose)
 }
 

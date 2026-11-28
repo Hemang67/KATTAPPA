@@ -1,6 +1,7 @@
 package com.kattappa.assistant.voice.wakeword
 
 import com.kattappa.assistant.domain.feature.WakeWordPause
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
@@ -40,8 +41,14 @@ class MicArbiter : WakeWordPause {
             listener
         } ?: return
         current.pause()
-        // Return only once the microphone is really free, but never hang the conversation on a stuck listener.
-        withTimeoutOrNull(RELEASE_WAIT_MILLIS) { current.state.first { it != ListenerState.Listening } }
+        try {
+            // Return only once the microphone is really free, but never hang the conversation on a stuck listener.
+            withTimeoutOrNull(RELEASE_WAIT_MILLIS) { current.state.first { it != ListenerState.Listening } }
+        } catch (e: CancellationException) {
+            // The caller gave up before it ever had the microphone: its hold must not outlive it.
+            resume()
+            throw e
+        }
     }
 
     override fun resume() {

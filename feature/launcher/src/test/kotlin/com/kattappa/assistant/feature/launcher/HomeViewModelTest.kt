@@ -531,6 +531,19 @@ class HomeViewModelTest {
         assertThat(stt.listenCalls).hasSize(1)
     }
 
+    @Test fun listenRequest_whileHomeIsNotOnScreen_doesNotOpenTheMicrophone() = runTest(dispatcher) {
+        features.on += com.kattappa.assistant.domain.feature.AssistantFeature.WakeWord
+        val vm = viewModel()
+        advanceUntilIdle()
+        vm.onPause() // for example Settings is open on top of Home
+        launchRequests.request(HomeRequest.Listen)
+        advanceUntilIdle()
+        assertThat(stt.listenCalls).isEmpty()
+        vm.onResume() // and when Home comes back the stale request does not fire either
+        advanceUntilIdle()
+        assertThat(stt.listenCalls).isEmpty()
+    }
+
     @Test fun onAssistLaunched_whenTheSwitchIsOff_doesNothing() = runTest(dispatcher) {
         val vm = viewModel() // another app could send the LISTEN action; the gate is checked again here
         advanceUntilIdle()

@@ -13,6 +13,7 @@ import com.kattappa.assistant.voice.wakeword.WakeWordDiagnostics
 import com.kattappa.assistant.voice.wakeword.WakeWordModelStore
 import com.kattappa.assistant.domain.feature.FeatureGate
 import com.kattappa.assistant.wakeword.AppVisibility
+import com.kattappa.assistant.wakeword.Foreground
 import com.kattappa.assistant.wakeword.WakeDetections
 import com.kattappa.assistant.wakeword.WakeWordDeps
 import com.kattappa.assistant.wakeword.WakeWordDepsProvider
@@ -71,7 +72,8 @@ class KattappaApp : Application(), Configuration.Provider, WakeWordDepsProvider 
         // once. It is never started from here, because the app may be in the background; Home starts it.
         appScope.launch {
             settings.settings.map { it.wakeWordOn }.distinctUntilChanged().collect {
-                featureSync.syncWakeWord(visible = false)
+                // Switched on while KATTAPPA is on screen (the setup ends in Settings): start it now, not at the next resume.
+                featureSync.syncWakeWord(visible = visibility.foreground() != Foreground.None)
             }
         }
         // Notification text is forgotten the moment the owner switches notification reading off.
