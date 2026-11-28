@@ -1,6 +1,6 @@
 # Phase 5a device check
 
-Status: **emulator checks pending the final pass; phone check pending.**
+Status: **emulator checks done 2026-11-28 (Android 15 image); phone check pending.**
 
 Phase 5a adds the wake word ("Hey Kattappa" / "Kattappa"), a listening overlay that also appears over the lock screen, one-microphone-owner-at-a-time, and the locked-phone safety rules. **The wake word is off until you turn it on** in Settings › Assistant features › Wake word. This guide checks that it works when on, that it is silent when off, and measures how well it hears you.
 
@@ -76,6 +76,15 @@ Settings › Wake word › **Teach** next to a phrase. Say the phrase when it sa
 - Whether Nothing OS keeps the microphone service alive with the screen off for long periods.
 - Detection rate and false triggers with a real voice and room noise.
 
-## Emulator checks
+## Emulator results
 
-See `docs/screenshots/phase5a/` for screenshots. Typed commands cannot exercise the microphone; the off-state checks (no service, no notification, no download) are repeated there.
+| Check | Result |
+|---|---|
+| Native detector on the emulator against recorded speech (instrumented `SherpaKeywordDetectorTest`, 9 tests) | Pass: both synthetic voices detected for "Hey Kattappa" and "Kattappa"; another sentence and silence never trigger at any sensitivity; the teach round trip (model transcribes a recording, the spelling is learned, the detector then finds it) passes |
+| Fresh debug install, wake word off: `dumpsys activity services`, `dumpsys notification`, `dumpsys jobscheduler` | Pass: no KATTAPPA service, no KATTAPPA notification, no scheduled job |
+| Settings › Wake word on a fresh install | Pass: switch off, explains the four steps, says nothing is downloaded until finished (`docs/screenshots/phase5a/02-wake-word-off.png`) |
+| Developer panel (debug build) | Pass: service not running, microphone not in use, 0 detections, simulate button (`03-developer-diagnostics.png`) |
+| Version | Pass: 0.5.0 in Updates and About |
+| Signed release build | Pass: signed with the pinned key (`f76e8492…0bf2`), versionCode 500, native libraries 16 KB aligned. APK size 31.7 MB (was 3.8 MB in 0.4.0): the sherpa-onnx and ONNX Runtime libraries are stored uncompressed |
+
+Not checkable on the emulator: the microphone path itself, the assistant-session overlay from the background and over a lock screen, the setup walk through real Android dialogs, and the 17 MB model download. They are covered by unit tests and by the phone checks above.
