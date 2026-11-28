@@ -509,6 +509,28 @@ class HomeViewModelTest {
         assertThat(stt.listenCalls).isEmpty()
     }
 
+    @Test fun listenRequest_withOnlyTheWakeWordEnabled_startsListening() = runTest(dispatcher) {
+        features.on += com.kattappa.assistant.domain.feature.AssistantFeature.WakeWord
+        val vm = viewModel()
+        advanceUntilIdle()
+        launchRequests.request(HomeRequest.Listen)
+        advanceUntilIdle()
+        assertThat(stt.listenCalls).hasSize(1)
+        assertThat(vm.state.value.coreState).isEqualTo(CoreState.Listening)
+    }
+
+    @Test fun listenRequest_whileAlreadyListening_doesNotCancelIt() = runTest(dispatcher) {
+        powerButtonOn()
+        val vm = viewModel()
+        vm.onCoreTap()
+        advanceUntilIdle()
+        assertThat(vm.state.value.coreState).isEqualTo(CoreState.Listening)
+        launchRequests.request(HomeRequest.Listen) // a detection that raced with the tap
+        advanceUntilIdle()
+        assertThat(vm.state.value.coreState).isEqualTo(CoreState.Listening)
+        assertThat(stt.listenCalls).hasSize(1)
+    }
+
     @Test fun onAssistLaunched_whenTheSwitchIsOff_doesNothing() = runTest(dispatcher) {
         val vm = viewModel() // another app could send the LISTEN action; the gate is checked again here
         advanceUntilIdle()

@@ -39,11 +39,6 @@
                 <category android:name="android.intent.category.HOME" />
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
-            <!-- Sent by the assistant session when the power button is held (only while that feature is on). -->
-            <intent-filter>
-                <action android:name="com.kattappa.assistant.LISTEN" />
-                <category android:name="android.intent.category.DEFAULT" />
-            </intent-filter>
             <!-- kattappa://briefing, used by the morning-briefing notification. -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
@@ -57,6 +52,21 @@
                 <data android:scheme="kattappa" android:host="settings" />
             </intent-filter>
         </activity>
+
+        <!--
+            The listening overlay: opened by the assistant session (power button or wake word), shown over any app and
+            over the lock screen, gone a moment after the conversation ends. Not exported: only KATTAPPA starts it.
+        -->
+        <activity
+            android:name=".AssistantOverlayActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:launchMode="singleTask"
+            android:showWhenLocked="true"
+            android:stateNotNeeded="true"
+            android:taskAffinity="com.kattappa.assistant.overlay"
+            android:theme="@style/Theme.Kattappa.Overlay"
+            android:turnScreenOn="true" />
 
         <service
             android:name=".wakeword.WakeWordService"

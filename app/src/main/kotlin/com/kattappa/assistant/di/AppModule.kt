@@ -17,7 +17,11 @@ import com.kattappa.assistant.briefing.BriefingNotifier
 import com.kattappa.assistant.briefing.BriefingScheduler
 import com.kattappa.assistant.briefing.FeatureSync
 import com.kattappa.assistant.voice.wakeword.WakeWordRunner
+import com.kattappa.assistant.wakeword.AppVisibility
+import com.kattappa.assistant.wakeword.DetectionRouter
 import com.kattappa.assistant.wakeword.WakeDetections
+import com.kattappa.assistant.feature.launcher.HomeLaunchRequests
+import com.kattappa.assistant.integration.assistant.SessionRegistry
 import com.kattappa.assistant.wakeword.WakeWordController
 import com.kattappa.assistant.domain.feature.FeatureResync
 import com.kattappa.assistant.briefing.WorkManagerBriefingWork
@@ -148,10 +152,18 @@ object AppModule {
     @Singleton
     fun wakeWordRunner(@ApplicationContext context: Context): WakeWordRunner = WakeWordController(context)
 
-    /** What happens when the wake word is heard; the detection router (Task 8) replaces this. */
     @Provides
     @Singleton
-    fun wakeDetections(): WakeDetections = WakeDetections { }
+    fun appVisibility(): AppVisibility = AppVisibility()
+
+    /** Heard while Home is up: Home listens. In the background: Android's assistant session opens the overlay. */
+    @Provides
+    @Singleton
+    fun detectionRouter(visibility: AppVisibility, requests: HomeLaunchRequests): DetectionRouter =
+        DetectionRouter(visibility::foreground, requests::request, SessionRegistry::show)
+
+    @Provides
+    fun wakeDetections(router: DetectionRouter): WakeDetections = WakeDetections { router.onDetected() }
 
     @Provides
     @Singleton

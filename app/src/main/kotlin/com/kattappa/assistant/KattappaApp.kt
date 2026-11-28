@@ -11,6 +11,7 @@ import com.kattappa.assistant.updater.UpdateConfig
 import com.kattappa.assistant.voice.wakeword.MicArbiter
 import com.kattappa.assistant.voice.wakeword.WakeWordModelStore
 import com.kattappa.assistant.domain.feature.FeatureGate
+import com.kattappa.assistant.wakeword.AppVisibility
 import com.kattappa.assistant.wakeword.WakeDetections
 import com.kattappa.assistant.wakeword.WakeWordDeps
 import com.kattappa.assistant.wakeword.WakeWordDepsProvider
@@ -38,6 +39,7 @@ class KattappaApp : Application(), Configuration.Provider, WakeWordDepsProvider 
     @Inject lateinit var micArbiter: MicArbiter
     @Inject lateinit var wakeWordModel: WakeWordModelStore
     @Inject lateinit var wakeDetections: WakeDetections
+    @Inject lateinit var visibility: AppVisibility
 
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
@@ -54,6 +56,7 @@ class KattappaApp : Application(), Configuration.Provider, WakeWordDepsProvider 
 
     override fun onCreate() {
         super.onCreate()
+        registerActivityLifecycleCallbacks(visibility)
         // The morning briefing job exists only while its switch is on and its permission is still granted.
         appScope.launch {
             settings.settings.map { it.briefingOn to it.briefingMinutes }.distinctUntilChanged().withIndex().collect { (index, _) ->

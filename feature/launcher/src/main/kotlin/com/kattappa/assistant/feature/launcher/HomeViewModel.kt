@@ -137,11 +137,13 @@ class HomeViewModel @Inject constructor(
     }
 
     /**
-     * The power button was held. Checked again here (not only where the session starts us) because the LISTEN
-     * action can reach Home from anywhere: with the switch off, nothing happens.
+     * The wake word was heard while Home is showing. Checked again here (not only where the detection is routed)
+     * because the request can come from anywhere: with both the wake word and the power button off, nothing
+     * happens. A detection that races with a tap must not cancel the listening that tap started.
      */
     private suspend fun onAssistLaunched() {
-        if (!features.gate.isEnabled(AssistantFeature.PowerButton)) return
+        if (!features.gate.isEnabled(AssistantFeature.PowerButton) && !features.gate.isEnabled(AssistantFeature.WakeWord)) return
+        if (conversation.state.value.phase == ConversationPhase.Listening) return
         conversation.onCoreTap()
     }
 
