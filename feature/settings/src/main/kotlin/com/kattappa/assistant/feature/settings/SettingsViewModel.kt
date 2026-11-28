@@ -108,7 +108,7 @@ class SettingsViewModel @Inject constructor(
         system.value = statusReader.read()
         refresh.value++
         settlePendingFeature()
-        viewModelScope.launch { resync.resync() }
+        viewModelScope.launch { resync.resync(visible = true) }
         installed.value = availableMessagingApps(packages::isInstalled)
         refreshSpeech()
     }

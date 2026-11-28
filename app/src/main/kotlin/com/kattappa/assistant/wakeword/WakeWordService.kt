@@ -1,0 +1,203 @@
+package com.kattappa.assistant.wakeword
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Service
+import android.content.Context
+import android.content.Intent
+import android.content.pm.ServiceInfo
+import android.media.AudioManager
+import android.os.IBinder
+import androidx.core.app.NotificationCompat
+import androidx.core.app.ServiceCompat
+import com.kattappa.assistant.HomeActivity
+import com.kattappa.assistant.core.common.AppLanguage
+import com.kattappa.assistant.core.data.SettingsRepository
+import com.kattappa.assistant.domain.Phrases
+import com.kattappa.assistant.domain.feature.AssistantFeature
+import com.kattappa.assistant.domain.feature.FeatureGate
+import com.kattappa.assistant.domain.feature.WakeWordSensitivity
+import com.kattappa.assistant.voice.wakeword.AndroidAudioSource
+import com.kattappa.assistant.voice.wakeword.AudioSource
+import com.kattappa.assistant.voice.wakeword.DownloadState
+import com.kattappa.assistant.voice.wakeword.KeywordDetectorFactory
+import com.kattappa.assistant.voice.wakeword.MicArbiter
+import com.kattappa.assistant.voice.wakeword.SherpaKeywordDetectorFactory
+import com.kattappa.assistant.voice.wakeword.WakeWordListener
+import com.kattappa.assistant.voice.wakeword.WakeWordModelStore
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
+
+/** Everything the wake-word service needs, handed over by the application (so the service itself needs no DI framework). */
+class WakeWordDeps(
+    val gate: FeatureGate,
+    val settings: SettingsRepository,
+    val arbiter: MicArbiter,
+    val modelStore: WakeWordModelStore,
+    /** Called with the phrase when the wake word is heard (the detection router opens KATTAPPA). */
+    val onDetected: (String) -> Unit,
+    val audioSource: (Context) -> AudioSource = { AndroidAudioSource(it) },
+    val detectorFactory: KeywordDetectorFactory = SherpaKeywordDetectorFactory(),
+    val dispatcher: CoroutineDispatcher = Dispatchers.Default,
+    val readDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    val chunkDelayMillis: Long = 0,
+)
+
+interface WakeWordDepsProvider {
+    fun wakeWordDeps(): WakeWordDeps
+}
+
+/** Settings store the sensitivity as a name; an unknown name falls back to the middle setting. */
+fun sensitivityOf(name: String): WakeWordSensitivity = WakeWordSensitivity.entries.firstOrNull { it.name == name } ?: WakeWordSensitivity.Medium
+
+/**
+ * Keeps the wake word listening while the screen is off or another app is open. It is a foreground service of type
+ * "microphone" with an ongoing notification (Android requires it) that has a button to switch the wake word off.
+ * It is started only while the feature is enabled and KATTAPPA is visible, and stops itself the moment the feature
+ * is disabled. If Android kills it, it is not restarted until Home is shown again (START_NOT_STICKY).
+ */
+class WakeWordService : Service() {
+
+    private lateinit var deps: WakeWordDeps
+    private lateinit var scope: CoroutineScope
+    private var listener: WakeWordListener? = null
+    private var begun = false
+
+    @Volatile private var phrases: List<String> = emptyList()
+    @Volatile private var sensitivity: WakeWordSensitivity = WakeWordSensitivity.Medium
+
+    override fun onCreate() {
+        super.onCreate()
+        deps = (application as WakeWordDepsProvider).wakeWordDeps()
+        scope = CoroutineScope(SupervisorJob() + deps.dispatcher)
+        running = true
+    }
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == ACTION_STOP) {
+            // The notification's button: switch the wake word off for good, then go away.
+            enterForeground(AppLanguage.ENGLISH)
+            scope.launch {
+                deps.settings.setFeatureOn(AssistantFeature.WakeWord.name, false)
+                stopSelf()
+            }
+            return START_NOT_STICKY
+        }
+        enterForeground(AppLanguage.ENGLISH)
+        if (!begun) {
+            begun = true
+            scope.launch {
+                // A start that raced with the switch being turned off (or the role/permission being lost) ends at once.
+                if (!deps.gate.isEnabled(AssistantFeature.WakeWord)) {
+                    stopSelf()
+                } else {
+                    begin()
+                }
+            }
+        }
+        return START_NOT_STICKY
+    }
+
+    private suspend fun begin() {
+        val first = deps.settings.settings.first()
+        phrases = first.wakeWordPhrases
+        sensitivity = sensitivityOf(first.wakeWordSensitivity)
+        val audio = getSystemService(AudioManager::class.java)
+        val wake = WakeWordListener(
+            sourceFactory = { deps.audioSource(this) },
+            detectorFactory = deps.detectorFactory,
+            modelDir = { deps.modelStore.modelDir() },
+            phrases = { phrases },
+            sensitivity = { sensitivity },
+            callGuard = { audio != null && audio.mode != AudioManager.MODE_NORMAL },
+            clock = System::currentTimeMillis,
+            onDetected = deps.onDetected,
+            modelPresent = { deps.modelStore.state.value is DownloadState.Installed },
+            readContext = deps.readDispatcher,
+            chunkDelayMillis = deps.chunkDelayMillis,
+        )
+        listener = wake
+        deps.arbiter.attach(wake)
+        scope.launch {
+            deps.settings.settings.map { Triple(it.wakeWordPhrases, it.wakeWordSensitivity, it.language) }.distinctUntilChanged().collect { (p, s, language) ->
+                phrases = p
+                sensitivity = sensitivityOf(s)
+                notify(notification(language))
+            }
+        }
+        scope.launch { wake.run() }
+    }
+
+    private fun enterForeground(language: AppLanguage) {
+        ensureChannel()
+        ServiceCompat.startForeground(this, NOTIFICATION_ID, notification(language), ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
+    }
+
+    private fun ensureChannel() {
+        val manager = getSystemService(NotificationManager::class.java)
+        if (manager.getNotificationChannel(CHANNEL_ID) == null) {
+            manager.createNotificationChannel(NotificationChannel(CHANNEL_ID, "Wake word", NotificationManager.IMPORTANCE_LOW))
+        }
+    }
+
+    private fun notification(language: AppLanguage): Notification {
+        val open = PendingIntent.getActivity(
+            this,
+            0,
+            Intent(this, HomeActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        val stop = PendingIntent.getService(
+            this,
+            1,
+            Intent(this, WakeWordService::class.java).setAction(ACTION_STOP),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        return NotificationCompat.Builder(this, CHANNEL_ID)
+            .setSmallIcon(android.R.drawable.ic_btn_speak_now)
+            .setContentTitle("KATTAPPA")
+            .setContentText(Phrases.wakeWordListening(language))
+            .setContentIntent(open)
+            .addAction(0, Phrases.wakeWordStop(language), stop)
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setSilent(true)
+            .setCategory(NotificationCompat.CATEGORY_SERVICE)
+            .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
+            .build()
+    }
+
+    private fun notify(notification: Notification) {
+        getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, notification)
+    }
+
+    override fun onDestroy() {
+        // The listener closes the microphone and the detector when its coroutine is cancelled.
+        deps.arbiter.attach(null)
+        listener = null
+        scope.cancel()
+        running = false
+        super.onDestroy()
+    }
+
+    companion object {
+        const val ACTION_STOP = "com.kattappa.assistant.wakeword.STOP"
+        const val CHANNEL_ID = "wakeword"
+        private const val NOTIFICATION_ID = 2002
+
+        /** True while the service exists in this process. */
+        @Volatile var running = false
+            private set
+    }
+}

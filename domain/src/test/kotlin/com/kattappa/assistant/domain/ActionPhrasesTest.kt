@@ -61,6 +61,8 @@ class ActionPhrasesTest {
         "noNotifications" to { l -> Phrases.noNotifications(l) },
         "noNotificationsFrom" to { l -> Phrases.noNotificationsFrom("Harsh", l) },
         "briefingReady" to { l -> Phrases.briefingReady(l) },
+        "wakeWordListening" to { l -> Phrases.wakeWordListening(l) },
+        "wakeWordStop" to { l -> Phrases.wakeWordStop(l) },
         "calendarEmpty" to { l -> Phrases.calendarEmpty(l) },
         "needUnlock" to { l -> Phrases.needUnlock(l) },
         "cancelled" to { l -> Phrases.cancelled(l) },

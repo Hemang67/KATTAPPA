@@ -422,6 +422,17 @@ object Phrases {
         "સુપ્રભાત, તમારી બ્રીફિંગ તૈયાર છે ▶",
     )
 
+    /** The always-visible notification while the wake word is listening. */
+    fun wakeWordListening(l: AppLanguage) = pick(
+        l,
+        "KATTAPPA is listening for “Hey Kattappa”",
+        "KATTAPPA “हे कट्टप्पा” सुनने के लिए तैयार है",
+        "KATTAPPA “હે કટ્ટપ્પા” સાંભળવા તૈયાર છે",
+    )
+
+    /** The notification's button that switches the wake word off. */
+    fun wakeWordStop(l: AppLanguage) = pick(l, "Turn off", "बंद करें", "બંધ કરો")
+
     /** One sentence naming a briefing source that was left out, and why. */
     fun briefingSkipped(source: BriefingSource, reason: SkipReason, l: AppLanguage): String {
         val what = when (source) {

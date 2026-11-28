@@ -124,7 +124,7 @@ class HomeViewModel @Inject constructor(
         status.value = statusReader.read()
         viewModelScope.launch {
             refreshCapabilities()
-            resync.resync()
+            resync.resync(visible = true)
             autoPresentBriefing()
         }
     }

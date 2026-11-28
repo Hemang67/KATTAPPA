@@ -13,9 +13,13 @@ fun nextBriefingTime(now: ZonedDateTime, minutesOfDay: Int): ZonedDateTime {
     return if (today.isAfter(now)) today else on(now.toLocalDate().plusDays(1))
 }
 
-/** Reconciles background work (the briefing job) with what is really enabled right now. */
+/**
+ * Reconciles background work (the briefing job, the wake-word service) with what is really enabled right now.
+ * [visible] is true when KATTAPPA is on screen: the wake-word service may only be started then (Android 14+
+ * refuses to start a microphone service from the background).
+ */
 fun interface FeatureResync {
-    suspend fun resync()
+    suspend fun resync(visible: Boolean)
 }
 
 /** The current moment in the phone's own time zone; injected so time-dependent code can be tested. */

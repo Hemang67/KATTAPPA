@@ -55,7 +55,7 @@ class HomeViewModelTest {
     @After fun tearDown() = Dispatchers.resetMain()
 
     private fun viewModel(startup: StartupInitializer = StartupInitializer(settings) { status }) =
-        HomeViewModel(settings, { status }, stt, tts, engine, executor, voice, { updateChecks++ }, features.services, guard, { now }, launchRequests, { resyncs++ }, startup, WakeWordPause.None)
+        HomeViewModel(settings, { status }, stt, tts, engine, executor, voice, { updateChecks++ }, features.services, guard, { now }, launchRequests, { visible -> if (visible) resyncs++ }, startup, WakeWordPause.None)
 
     @Test fun headlineAndHint_advertiseTapToSpeak() = runTest(dispatcher) {
         val vm = viewModel()

@@ -4,6 +4,10 @@
 
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- The wake word listens from a foreground service of type "microphone"; it exists only while the feature is on. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
 
     <application
         android:name=".KattappaApp"
@@ -53,6 +57,11 @@
                 <data android:scheme="kattappa" android:host="settings" />
             </intent-filter>
         </activity>
+
+        <service
+            android:name=".wakeword.WakeWordService"
+            android:exported="false"
+            android:foregroundServiceType="microphone" />
 
         <!-- WorkManager is initialised by KattappaApp (Hilt worker factory), not by App Startup. -->
         <provider

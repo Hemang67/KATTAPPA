@@ -3,11 +3,17 @@ package com.kattappa.assistant
 import android.app.Application
 import androidx.hilt.work.HiltWorkerFactory
 import androidx.work.Configuration
-import com.kattappa.assistant.briefing.BriefingSync
+import com.kattappa.assistant.briefing.FeatureSync
 import com.kattappa.assistant.core.data.SettingsRepository
 import com.kattappa.assistant.integration.notifications.NotificationListenerControl
 import com.kattappa.assistant.integration.notifications.NotificationRecorder
 import com.kattappa.assistant.updater.UpdateConfig
+import com.kattappa.assistant.voice.wakeword.MicArbiter
+import com.kattappa.assistant.voice.wakeword.WakeWordModelStore
+import com.kattappa.assistant.domain.feature.FeatureGate
+import com.kattappa.assistant.wakeword.WakeDetections
+import com.kattappa.assistant.wakeword.WakeWordDeps
+import com.kattappa.assistant.wakeword.WakeWordDepsProvider
 import com.kattappa.assistant.updater.cancelDailyUpdateCheck
 import com.kattappa.assistant.updater.scheduleDailyUpdateCheck
 import dagger.hilt.android.HiltAndroidApp
@@ -21,18 +27,30 @@ import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 @HiltAndroidApp
-class KattappaApp : Application(), Configuration.Provider {
+class KattappaApp : Application(), Configuration.Provider, WakeWordDepsProvider {
 
     @Inject lateinit var workerFactory: HiltWorkerFactory
     @Inject lateinit var settings: SettingsRepository
     @Inject lateinit var updateConfig: UpdateConfig
     @Inject lateinit var notificationRecorder: NotificationRecorder
-    @Inject lateinit var briefingSync: BriefingSync
+    @Inject lateinit var featureSync: FeatureSync
+    @Inject lateinit var gate: FeatureGate
+    @Inject lateinit var micArbiter: MicArbiter
+    @Inject lateinit var wakeWordModel: WakeWordModelStore
+    @Inject lateinit var wakeDetections: WakeDetections
 
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     override val workManagerConfiguration: Configuration
         get() = Configuration.Builder().setWorkerFactory(workerFactory).build()
+
+    override fun wakeWordDeps() = WakeWordDeps(
+        gate = gate,
+        settings = settings,
+        arbiter = micArbiter,
+        modelStore = wakeWordModel,
+        onDetected = wakeDetections::onDetected,
+    )
 
     override fun onCreate() {
         super.onCreate()
@@ -40,7 +58,14 @@ class KattappaApp : Application(), Configuration.Provider {
         appScope.launch {
             settings.settings.map { it.briefingOn to it.briefingMinutes }.distinctUntilChanged().withIndex().collect { (index, _) ->
                 // The first emission is just app start-up: keep any job that is already pending.
-                briefingSync.sync(replace = index > 0)
+                featureSync.syncBriefing(replace = index > 0)
+            }
+        }
+        // The wake-word service follows its switch: turned off (also from the notification's button) it stops at
+        // once. It is never started from here, because the app may be in the background; Home starts it.
+        appScope.launch {
+            settings.settings.map { it.wakeWordOn }.distinctUntilChanged().collect {
+                featureSync.syncWakeWord(visible = false)
             }
         }
         // Notification text is forgotten the moment the owner switches notification reading off.

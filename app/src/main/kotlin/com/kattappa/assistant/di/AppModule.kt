@@ -15,7 +15,10 @@ import android.content.Context
 import com.kattappa.assistant.briefing.BriefingNotice
 import com.kattappa.assistant.briefing.BriefingNotifier
 import com.kattappa.assistant.briefing.BriefingScheduler
-import com.kattappa.assistant.briefing.BriefingSync
+import com.kattappa.assistant.briefing.FeatureSync
+import com.kattappa.assistant.voice.wakeword.WakeWordRunner
+import com.kattappa.assistant.wakeword.WakeDetections
+import com.kattappa.assistant.wakeword.WakeWordController
 import com.kattappa.assistant.domain.feature.FeatureResync
 import com.kattappa.assistant.briefing.WorkManagerBriefingWork
 import com.kattappa.assistant.domain.feature.AssistantFeature
@@ -135,11 +138,20 @@ object AppModule {
 
     @Provides
     @Singleton
-    fun briefingSync(gate: FeatureGate, settings: SettingsRepository, scheduler: BriefingScheduler): BriefingSync =
-        BriefingSync(gate, settings, scheduler)
+    fun featureSync(gate: FeatureGate, settings: SettingsRepository, scheduler: BriefingScheduler, wakeWord: WakeWordRunner): FeatureSync =
+        FeatureSync(gate, settings, scheduler, wakeWord)
 
     @Provides
-    fun featureResync(sync: BriefingSync): FeatureResync = FeatureResync { sync.sync(replace = false) }
+    fun featureResync(sync: FeatureSync): FeatureResync = FeatureResync { visible -> sync.sync(replace = false, visible = visible) }
+
+    @Provides
+    @Singleton
+    fun wakeWordRunner(@ApplicationContext context: Context): WakeWordRunner = WakeWordController(context)
+
+    /** What happens when the wake word is heard; the detection router (Task 8) replaces this. */
+    @Provides
+    @Singleton
+    fun wakeDetections(): WakeDetections = WakeDetections { }
 
     @Provides
     @Singleton

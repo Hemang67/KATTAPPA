@@ -69,7 +69,7 @@ class AssistantFeaturesViewModelTest {
     private fun viewModel() = SettingsViewModel(
         settings, { status }, { false }, NoUpdates(), UpdateConfig("", "https://api.github.com", "0.4.0", 400, null),
         FakeSpeechToTextEngine(), FakeTextToSpeechEngine(), DeveloperTools(enabled = false),
-        settings.featureGate { it in met }, places, location, { resyncs++ },
+        settings.featureGate { it in met }, places, location, { visible -> if (visible) resyncs++ },
     )
 
     private fun SettingsViewModel.row(f: AssistantFeature) = state.value.features.single { it.feature == f }

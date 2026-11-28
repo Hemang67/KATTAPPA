@@ -2,6 +2,7 @@ package com.kattappa.assistant.integration.di
 
 import android.content.Context
 import com.kattappa.assistant.domain.ActionExecutor
+import com.kattappa.assistant.domain.feature.WakeWordModelStatus
 import com.kattappa.assistant.domain.command.AppCatalog
 import com.kattappa.assistant.domain.command.ContactDirectory
 import com.kattappa.assistant.domain.text.Transliterator
@@ -68,7 +69,8 @@ object IntegrationModule {
 
     @Provides
     @Singleton
-    fun featureRequirements(@ApplicationContext context: Context): FeatureRequirementsReader = FeatureRequirementsReader(context)
+    fun featureRequirements(@ApplicationContext context: Context, model: WakeWordModelStatus): FeatureRequirementsReader =
+        FeatureRequirementsReader(context, modelInstalled = model::isInstalled)
 
     @Provides
     @Singleton

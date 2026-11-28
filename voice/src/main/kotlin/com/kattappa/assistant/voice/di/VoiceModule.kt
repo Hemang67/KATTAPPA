@@ -1,12 +1,16 @@
 package com.kattappa.assistant.voice.di
 
 import android.content.Context
+import com.kattappa.assistant.domain.feature.WakeWordModelStatus
 import com.kattappa.assistant.domain.feature.WakeWordPause
 import com.kattappa.assistant.domain.speech.SpeechToTextEngine
 import com.kattappa.assistant.domain.speech.TextToSpeechEngine
 import com.kattappa.assistant.voice.stt.AndroidSpeechEngine
 import com.kattappa.assistant.voice.tts.AndroidTtsEngine
 import com.kattappa.assistant.voice.wakeword.MicArbiter
+import com.kattappa.assistant.voice.wakeword.WakeWordModelStore
+import okhttp3.OkHttpClient
+import java.io.File
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -29,6 +33,15 @@ object VoiceModule {
     @Provides
     @Singleton
     fun micArbiter(): MicArbiter = MicArbiter()
+
+    /** The downloaded wake-word model lives in app-private storage; nothing is fetched until the owner turns the wake word on. */
+    @Provides
+    @Singleton
+    fun wakeWordModelStore(@ApplicationContext context: Context, http: OkHttpClient): WakeWordModelStore =
+        WakeWordModelStore(File(context.filesDir, "wakeword"), http)
+
+    @Provides
+    fun wakeWordModelStatus(store: WakeWordModelStore): WakeWordModelStatus = WakeWordModelStatus(store::isInstalled)
 
     @Provides
     fun wakeWordPause(arbiter: MicArbiter): WakeWordPause = arbiter
