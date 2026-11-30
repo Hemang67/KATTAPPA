@@ -11,7 +11,19 @@ data class WakeWordSnapshot(
     val listener: ListenerState = ListenerState.Stopped,
     val detections: Int = 0,
     val lastDetectionMillis: Long? = null,
+    /** Detections the voice check turned away, checks that failed, and the last similarity (a number only). */
+    val rejected: Int = 0,
+    val verifyErrors: Int = 0,
+    val lastScore: Float? = null,
+    val voiceCheck: VoiceCheckState = VoiceCheckState.Off,
 )
+
+/** Whether "Only my voice" is in force in the running service, and if it is wanted but cannot be, why. */
+sealed interface VoiceCheckState {
+    data object Off : VoiceCheckState
+    data object On : VoiceCheckState
+    data class OffBecause(val reason: String) : VoiceCheckState
+}
 
 /** Where the service reports to and Settings reads from. Lives as long as the process. */
 class WakeWordDiagnostics {
@@ -21,10 +33,21 @@ class WakeWordDiagnostics {
     fun serviceStarted() = mutable.update { it.copy(serviceRunning = true) }
 
     /** The counts are kept (they are "since the app started"); the listener is no longer anything. */
-    fun serviceStopped() = mutable.update { it.copy(serviceRunning = false, listener = ListenerState.Stopped) }
+    fun serviceStopped() = mutable.update { it.copy(serviceRunning = false, listener = ListenerState.Stopped, voiceCheck = VoiceCheckState.Off) }
+
+    fun reportVoiceCheck(state: VoiceCheckState) = mutable.update { it.copy(voiceCheck = state) }
 
     fun report(listener: ListenerState, stats: WakeWordStats) =
-        mutable.update { it.copy(listener = listener, detections = stats.detections, lastDetectionMillis = stats.lastDetectionMillis) }
+        mutable.update {
+            it.copy(
+                listener = listener,
+                detections = stats.detections,
+                lastDetectionMillis = stats.lastDetectionMillis,
+                rejected = stats.rejected,
+                verifyErrors = stats.verifyErrors,
+                lastScore = stats.lastScore,
+            )
+        }
 }
 
 /** Pretends the wake word was just heard, so the whole path from detection to listening can be tried. Debug builds only. */

@@ -12,8 +12,13 @@ interface SpeakerEmbedder : AutoCloseable {
 
 /** The sherpa-onnx speaker-embedding extractor running the downloaded model on the phone. */
 class SherpaSpeakerEmbedder private constructor(private val extractor: SpeakerEmbeddingExtractor) : SpeakerEmbedder {
+    private var closed = false
+
     @Synchronized
     override fun embed(audio: FloatArray, sampleRate: Int): FloatArray? {
+        // A check that was already under way when the embedder was closed (the check was switched off or replaced)
+        // must not touch the released native object.
+        if (closed) return null
         val stream = extractor.createStream()
         return try {
             stream.acceptWaveform(audio, sampleRate)
@@ -25,7 +30,11 @@ class SherpaSpeakerEmbedder private constructor(private val extractor: SpeakerEm
     }
 
     @Synchronized
-    override fun close() = extractor.release()
+    override fun close() {
+        if (closed) return
+        closed = true
+        extractor.release()
+    }
 
     companion object {
         fun create(modelFile: File): Result<SherpaSpeakerEmbedder> = runCatching {

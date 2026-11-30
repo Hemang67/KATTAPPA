@@ -100,4 +100,14 @@ class VoicePrintStoreTest {
         assertThat(s.load()!!.values.toList()).isEqualTo(other.values.toList())
         assertThat(tmp.root.listFiles()!!.map { it.name }).containsExactly("voice.print")
     }
+
+    @Test fun versionChangesOnSaveAndDelete_soTheServiceCanReact() {
+        val s = store()
+        val v0 = s.version.value
+        s.save(print)
+        val v1 = s.version.value
+        assertThat(v1).isGreaterThan(v0)
+        s.delete()
+        assertThat(s.version.value).isGreaterThan(v1)
+    }
 }

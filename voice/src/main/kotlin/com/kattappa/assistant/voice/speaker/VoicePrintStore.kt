@@ -2,6 +2,10 @@ package com.kattappa.assistant.voice.speaker
 
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import java.io.File
 import java.nio.ByteBuffer
 import java.nio.file.Files
@@ -68,6 +72,9 @@ fun keystoreCipher(alias: String = "kattappa_voice_print"): PrintCipher = AesGcm
 }
 
 interface VoicePrintStore {
+    /** Changes every time the print is saved or deleted, so whoever uses it can react at once. */
+    val version: StateFlow<Int>
+
     fun load(): VoicePrint?
     fun save(p: VoicePrint)
     fun delete()
@@ -79,6 +86,8 @@ interface VoicePrintStore {
 /** The print as one encrypted file. Loading never throws: anything unreadable is "not enrolled". */
 class EncryptedVoicePrintStore(private val file: File, private val cipher: PrintCipher) : VoicePrintStore {
     private val temp = File(file.parentFile, file.name + ".tmp")
+    private val versions = MutableStateFlow(0)
+    override val version: StateFlow<Int> = versions.asStateFlow()
 
     override fun load(): VoicePrint? {
         return try {
@@ -106,11 +115,13 @@ class EncryptedVoicePrintStore(private val file: File, private val cipher: Print
         } catch (_: Exception) {
             Files.move(temp.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING)
         }
+        versions.update { it + 1 }
     }
 
     override fun delete() {
         file.delete()
         temp.delete()
+        versions.update { it + 1 }
     }
 
     override fun exists(): Boolean = load() != null
