@@ -7,6 +7,8 @@ import com.kattappa.assistant.domain.command.AppCatalog
 import com.kattappa.assistant.domain.command.ContactDirectory
 import com.kattappa.assistant.domain.text.Transliterator
 import com.kattappa.assistant.integration.actions.AndroidActionExecutor
+import com.kattappa.assistant.integration.apps.AndroidAppIconLoader
+import com.kattappa.assistant.integration.apps.AppIconLoader
 import com.kattappa.assistant.integration.apps.LauncherAppCatalog
 import com.kattappa.assistant.integration.contacts.AndroidContactDirectory
 import com.kattappa.assistant.domain.feature.CalendarSource
@@ -53,6 +55,10 @@ object IntegrationModule {
     @Provides
     @Singleton
     fun appCatalog(@ApplicationContext context: Context): AppCatalog = LauncherAppCatalog(context)
+
+    @Provides
+    @Singleton
+    fun appIconLoader(@ApplicationContext context: Context): AppIconLoader = AndroidAppIconLoader(context)
 
     @Provides
     @Singleton

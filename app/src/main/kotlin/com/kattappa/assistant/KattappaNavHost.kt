@@ -8,6 +8,7 @@ import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.navDeepLink
+import com.kattappa.assistant.feature.launcher.AppDrawerRoute
 import com.kattappa.assistant.feature.launcher.HomeRoute
 import com.kattappa.assistant.feature.onboarding.OnboardingRoute
 import com.kattappa.assistant.feature.settings.LicensesRoute
@@ -28,7 +29,10 @@ fun KattappaNavHost(navController: NavHostController, startDestination: Any) {
         composable<Home> {
             // A launcher has nowhere to go back to: Back on the home screen does nothing.
             BackHandler {}
-            HomeRoute(onOpenSettings = { navController.navigate(Settings) { launchSingleTop = true } })
+            HomeRoute(
+                onOpenSettings = { navController.navigate(Settings) { launchSingleTop = true } },
+                onOpenDrawer = { navController.navigate(AppDrawer) { launchSingleTop = true } },
+            )
         }
         composable<Settings>(deepLinks = listOf(navDeepLink<Settings>(basePath = SETTINGS_DEEP_LINK))) {
             SettingsRoute(
@@ -37,6 +41,9 @@ fun KattappaNavHost(navController: NavHostController, startDestination: Any) {
                 onOpenNames = { navController.navigate(Names) { launchSingleTop = true } },
                 onOpenPhraseTest = { navController.navigate(PhraseTest) { launchSingleTop = true } },
             )
+        }
+        composable<AppDrawer> {
+            AppDrawerRoute()
         }
         composable<Names> {
             NamesRoute(onBack = { navController.popBackStack() })
@@ -59,5 +66,6 @@ fun routeOf(destination: NavDestination?): Any? = when {
     destination.hasRoute<Licenses>() -> Licenses
     destination.hasRoute<Names>() -> Names
     destination.hasRoute<PhraseTest>() -> PhraseTest
+    destination.hasRoute<AppDrawer>() -> AppDrawer
     else -> null
 }

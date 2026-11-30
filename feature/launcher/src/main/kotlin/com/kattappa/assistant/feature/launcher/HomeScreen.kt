@@ -16,7 +16,12 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.testTag
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -72,7 +77,7 @@ import com.kattappa.assistant.integration.system.SystemIntents
 import com.kattappa.assistant.integration.system.rememberHomeRoleRequest
 
 @Composable
-fun HomeRoute(onOpenSettings: () -> Unit, viewModel: HomeViewModel = hiltViewModel()) {
+fun HomeRoute(onOpenSettings: () -> Unit, onOpenDrawer: () -> Unit = {}, viewModel: HomeViewModel = hiltViewModel()) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val splashStep by viewModel.splashStep.collectAsStateWithLifecycle()
     val requestHomeRole = rememberHomeRoleRequest(onResult = viewModel::onResume)
@@ -121,6 +126,7 @@ fun HomeRoute(onOpenSettings: () -> Unit, viewModel: HomeViewModel = hiltViewMod
             onStatusTap = viewModel::onStatusTap,
             onPromptAction = viewModel::onPromptAction,
             onPromptDismiss = viewModel::onPromptDismiss,
+            onFloorTripleTap = onOpenDrawer,
         )
     }
 }
@@ -136,6 +142,7 @@ fun HomeScreen(
     onStatusTap: () -> Unit,
     onPromptAction: () -> Unit = {},
     onPromptDismiss: () -> Unit = {},
+    onFloorTripleTap: () -> Unit = {},
 ) {
     HudBackground {
         Column(
@@ -209,6 +216,19 @@ fun HomeScreen(
             )
             Spacer(Modifier.weight(1.3f))
         }
+
+        // A quiet shortcut: three quick taps on the glowing ring at the very bottom. It has no label, no ripple and no
+        // click action, so nothing on screen or in the accessibility tree says it exists.
+        val tripleTap = remember { TripleTapDetector() }
+        val onTriple by rememberUpdatedState(onFloorTripleTap)
+        Box(
+            Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .fillMaxHeight(0.11f)
+                .testTag("floorZone")
+                .pointerInput(Unit) { detectTapGestures(onTap = { if (tripleTap.onTap()) onTriple() }) },
+        )
 
         if (state.typing) {
             TypingBar(

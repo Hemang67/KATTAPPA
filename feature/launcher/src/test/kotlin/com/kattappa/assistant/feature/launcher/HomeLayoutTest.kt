@@ -3,6 +3,8 @@ package com.kattappa.assistant.feature.launcher
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.onRoot
 import com.google.common.truth.Truth.assertThat
 import com.kattappa.assistant.core.common.AppLanguage
@@ -71,5 +73,54 @@ class HomeLayoutTest {
     @Test fun aShortReply_stillFitsWithoutScrolling() {
         compose.setContent { KattappaTheme { HomeScreen(state.copy(prompt = null, replyLine = "Opening WhatsApp."), {}, {}, {}, {}, {}) } }
         assertThat(textLayoutOf("Opening WhatsApp.").layoutInput.text.text).isEqualTo("Opening WhatsApp.")
+    }
+
+    // ---- the quiet shortcut at the bottom of Home (nothing on screen mentions it)
+
+    private fun tapFloor(times: Int) {
+        repeat(times) { compose.onNodeWithTag("floorZone").performClick() }
+    }
+
+    private fun screen(onFloor: () -> Unit) = compose.setContent {
+        KattappaTheme { HomeScreen(state.copy(prompt = null, replyLine = null), {}, {}, {}, {}, {}, onFloorTripleTap = onFloor) }
+    }
+
+    @Test fun threeQuickTapsOnTheFloorRing_triggerTheShortcut() {
+        var fired = 0
+        screen { fired++ }
+        tapFloor(3)
+        assertThat(fired).isEqualTo(1)
+    }
+
+    @Test fun oneOrTwoTaps_doNothing() {
+        var fired = 0
+        screen { fired++ }
+        tapFloor(2)
+        assertThat(fired).isEqualTo(0)
+    }
+
+    @Test fun theZoneHasNoLabelAndNoClickAction_soNothingAnnouncesIt() {
+        screen {}
+        val config = compose.onNodeWithTag("floorZone").fetchSemanticsNode().config
+        assertThat(config.contains(androidx.compose.ui.semantics.SemanticsProperties.ContentDescription)).isFalse()
+        assertThat(config.contains(androidx.compose.ui.semantics.SemanticsProperties.Text)).isFalse()
+        assertThat(config.contains(androidx.compose.ui.semantics.SemanticsActions.OnClick)).isFalse()
+    }
+
+    @Test fun theFloorZone_isAtTheBottomOfTheScreen_belowTheCore() {
+        screen {}
+        val zone = compose.onNodeWithTag("floorZone").getBoundsInRoot()
+        val core = compose.onNodeWithContentDescription("KATTAPPA core").getBoundsInRoot()
+        val root = compose.onRoot().getBoundsInRoot()
+        assertThat(zone.top.value).isGreaterThan(core.bottom.value)
+        assertThat(zone.bottom.value).isAtMost(root.bottom.value + 1f)
+        assertThat(zone.top.value).isAtLeast(root.bottom.value * 0.8f)
+    }
+
+    @Test fun tappingTheCoreThreeTimes_doesNotTriggerTheShortcut() {
+        var fired = 0
+        screen { fired++ }
+        repeat(3) { compose.onNodeWithContentDescription("KATTAPPA core").performClick() }
+        assertThat(fired).isEqualTo(0)
     }
 }
