@@ -44,7 +44,8 @@ class KattappaVoiceInteractionService : VoiceInteractionService() {
         super.onReady()
         SessionRegistry.register(host)
         // KATTAPPA uses neither the foreground app's assist data nor a screenshot of it, so Android is told not to send them.
-        setDisabledShowContext(VoiceInteractionSession.SHOW_WITH_ASSIST or VoiceInteractionSession.SHOW_WITH_SCREENSHOT)
+        // That is only a saving: if the system refuses (it can, on an unusual setup), the app must carry on, not crash.
+        runCatching { setDisabledShowContext(VoiceInteractionSession.SHOW_WITH_ASSIST or VoiceInteractionSession.SHOW_WITH_SCREENSHOT) }
     }
 
     override fun onShutdown() {
