@@ -88,6 +88,10 @@ class SettingsViewModelTest {
             object : com.kattappa.assistant.voice.speaker.VoiceEnroller {
                 override suspend fun recordOne(phrase: String) = com.kattappa.assistant.voice.speaker.EnrolSample.NoMicrophone
             },
+            object : com.kattappa.assistant.integration.wallpaper.WallpaperService {
+                override suspend fun apply() = com.kattappa.assistant.integration.wallpaper.WallpaperResult.Done
+                override suspend fun remove() = com.kattappa.assistant.integration.wallpaper.WallpaperResult.Done
+            },
         )
 
     @Test fun initialState_reflectsRepositoryAndSystem() = runTest(dispatcher) {

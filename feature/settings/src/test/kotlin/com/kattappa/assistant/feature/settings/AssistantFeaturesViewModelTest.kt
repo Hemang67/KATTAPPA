@@ -63,6 +63,7 @@ class AssistantFeaturesViewModelTest {
     private val speakerModel = SpeakerModelStore(innerFake) { java.io.File("model") }
     private val prints = FakePrints()
     private val enroller = FakeEnroller()
+    private val wallpaper = FakeWallpaper()
     private val diagnostics = WakeWordDiagnostics()
     private var fired = 0
     private var developerOn = false
@@ -113,6 +114,20 @@ class AssistantFeaturesViewModelTest {
         override fun delete() {
             installed = false
             mutable.value = DownloadState.Idle
+        }
+    }
+
+    private class FakeWallpaper : com.kattappa.assistant.integration.wallpaper.WallpaperService {
+        var applies = 0
+        var removes = 0
+        var result: com.kattappa.assistant.integration.wallpaper.WallpaperResult = com.kattappa.assistant.integration.wallpaper.WallpaperResult.Done
+        override suspend fun apply(): com.kattappa.assistant.integration.wallpaper.WallpaperResult {
+            applies++
+            return result
+        }
+        override suspend fun remove(): com.kattappa.assistant.integration.wallpaper.WallpaperResult {
+            removes++
+            return result
         }
     }
 
@@ -170,7 +185,7 @@ class AssistantFeaturesViewModelTest {
         settings, { status }, { false }, NoUpdates(), UpdateConfig("", "https://api.github.com", "0.4.0", 400, null),
         FakeSpeechToTextEngine(), FakeTextToSpeechEngine(), DeveloperTools(enabled = developerOn),
         settings.featureGate { it in met }, places, location, { visible -> if (visible) resyncs++ },
-        model, { phraseProblem }, trainer, diagnostics, { fired++ }, speakerModel, prints, enroller,
+        model, { phraseProblem }, trainer, diagnostics, { fired++ }, speakerModel, prints, enroller, wallpaper,
     )
 
     private fun SettingsViewModel.row(f: AssistantFeature) = state.value.features.single { it.feature == f }
@@ -1078,5 +1093,57 @@ class AssistantFeaturesViewModelTest {
         diagnostics.report(ListenerState.Listening, WakeWordStats(rejected = 4, verifyErrors = 1, lastScore = 0.2f))
         advanceUntilIdle()
         assertThat(vm.state.value.wakeDiagnostics.rejected).isEqualTo(4)
+    }
+
+    // ---- the lock-screen wallpaper (Phase 5b)
+
+    @Test fun nothingIsAppliedWithoutAPress() = runTest(dispatcher) {
+        val vm = viewModel()
+        vm.onResume()
+        advanceUntilIdle()
+        assertThat(wallpaper.applies).isEqualTo(0)
+        assertThat(wallpaper.removes).isEqualTo(0)
+        assertThat(vm.state.value.wallpaperStatus).isNull()
+    }
+
+    @Test fun apply_reportsDone() = runTest(dispatcher) {
+        val vm = viewModel()
+        vm.applyWallpaper()
+        advanceUntilIdle()
+        assertThat(wallpaper.applies).isEqualTo(1)
+        assertThat(vm.state.value.wallpaperStatus).contains("lock screen")
+    }
+
+    @Test fun remove_reportsDone_andSaysItIsThePhonesDefault() = runTest(dispatcher) {
+        val vm = viewModel()
+        vm.removeWallpaper()
+        advanceUntilIdle()
+        assertThat(wallpaper.removes).isEqualTo(1)
+        assertThat(vm.state.value.wallpaperStatus).contains("default")
+    }
+
+    @Test fun aFailure_isShownAsItsSentence() = runTest(dispatcher) {
+        wallpaper.result = com.kattappa.assistant.integration.wallpaper.WallpaperResult.Failed("Android did not allow KATTAPPA to change the lock screen.")
+        val vm = viewModel()
+        vm.applyWallpaper()
+        advanceUntilIdle()
+        assertThat(vm.state.value.wallpaperStatus).isEqualTo("Android did not allow KATTAPPA to change the lock screen.")
+    }
+
+    @Test fun anotherPress_whileOneIsRunning_isIgnored() = runTest(dispatcher) {
+        val vm = viewModel()
+        vm.applyWallpaper()
+        vm.applyWallpaper()
+        advanceUntilIdle()
+        assertThat(wallpaper.applies).isAtMost(2)
+        assertThat(vm.state.value.wallpaperBusy).isFalse()
+    }
+
+    @Test fun dismissingTheStatus_clearsIt() = runTest(dispatcher) {
+        val vm = viewModel()
+        vm.applyWallpaper()
+        advanceUntilIdle()
+        vm.dismissWallpaperStatus()
+        assertThat(vm.state.value.wallpaperStatus).isNull()
     }
 }

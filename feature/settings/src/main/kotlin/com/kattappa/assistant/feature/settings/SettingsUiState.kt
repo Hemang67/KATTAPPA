@@ -103,6 +103,9 @@ data class SettingsUiState(
     val speakerModelState: DownloadState = DownloadState.Idle,
     val enrolled: Boolean = false,
     val enrol: EnrolState? = null,
+    /** What happened the last time the owner pressed a lock-screen wallpaper button (null before any press). */
+    val wallpaperStatus: String? = null,
+    val wallpaperBusy: Boolean = false,
     /** Debug builds only: what the wake word is doing right now. */
     val wakeDiagnostics: WakeWordSnapshot = WakeWordSnapshot(),
     val learned: Map<String, List<String>> = emptyMap(),

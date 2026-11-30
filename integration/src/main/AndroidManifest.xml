@@ -23,6 +23,9 @@
     <!-- "What's on my calendar": read only when the owner has switched Calendar on in Settings and allowed it. -->
     <uses-permission android:name="android.permission.READ_CALENDAR" />
 
+    <!-- Only used when the owner presses "Set HUD lock-screen wallpaper" (or Remove) in Settings; never at install or update. -->
+    <uses-permission android:name="android.permission.SET_WALLPAPER" />
+
     <application>
         <!--
             Bound by Android only after the owner grants notification access (offered only when "Notification

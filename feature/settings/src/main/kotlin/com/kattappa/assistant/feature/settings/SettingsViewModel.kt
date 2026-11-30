@@ -20,6 +20,8 @@ import com.kattappa.assistant.domain.speech.SpeechToTextEngine
 import com.kattappa.assistant.domain.speech.TextToSpeechEngine
 import com.kattappa.assistant.domain.speech.VoiceOption
 import com.kattappa.assistant.integration.system.PackageChecker
+import com.kattappa.assistant.integration.wallpaper.WallpaperResult
+import com.kattappa.assistant.integration.wallpaper.WallpaperService
 import com.kattappa.assistant.integration.system.SystemStatus
 import com.kattappa.assistant.integration.system.SystemStatusReader
 import com.kattappa.assistant.integration.system.availableMessagingApps
@@ -86,6 +88,7 @@ class SettingsViewModel @Inject constructor(
     private val speakerModel: SpeakerModelStore,
     private val prints: VoicePrintStore,
     private val enroller: VoiceEnroller,
+    private val wallpaper: WallpaperService,
 ) : ViewModel() {
 
     private val system = MutableStateFlow(statusReader.read())
@@ -113,6 +116,7 @@ class SettingsViewModel @Inject constructor(
     private val wakeStep = MutableStateFlow<WakeWordStep?>(null)
     private val teach = MutableStateFlow<TeachState?>(null)
     private var teachJob: Job? = null
+    private val wallpaperUi = MutableStateFlow<Pair<String?, Boolean>>(null to false)
     private val enrolUi = MutableStateFlow<EnrolState?>(null)
     private var enrolJob: Job? = null
     private var voiceWalk = false
@@ -120,8 +124,8 @@ class SettingsViewModel @Inject constructor(
     private val wakeBase = combine(modelControl.state, wakeMessage, wakeStep, teach, diagnostics.snapshot) { model, message, step, teaching, diag ->
         WakeUi(model, message, step, teaching, diag)
     }
-    private val wakeParts = combine(wakeBase, voiceParts) { base, voice ->
-        base.copy(speakerModel = voice.first, enrol = voice.second, enrolled = voice.third)
+    private val wakeParts = combine(wakeBase, voiceParts, wallpaperUi) { base, voice, paper ->
+        base.copy(speakerModel = voice.first, enrol = voice.second, enrolled = voice.third, wallpaperStatus = paper.first, wallpaperBusy = paper.second)
     }
 
     private val featureParts = combine(featureRows, placeUi, wakeParts) { rows, place, wake -> Triple(rows, place, wake) }
@@ -275,6 +279,30 @@ class SettingsViewModel @Inject constructor(
         }
     }
 
+    // ---- the lock-screen wallpaper: only ever on a button press
+
+    fun applyWallpaper() = runWallpaper(set = true)
+
+    fun removeWallpaper() = runWallpaper(set = false)
+
+    private fun runWallpaper(set: Boolean) {
+        if (wallpaperUi.value.second) return
+        viewModelScope.launch {
+            wallpaperUi.value = null to true
+            val result = if (set) wallpaper.apply() else wallpaper.remove()
+            val message = when (result) {
+                WallpaperResult.Done ->
+                    if (set) "The HUD wallpaper is now on your lock screen." else "The lock screen is back to the phone's default picture."
+                is WallpaperResult.Failed -> result.reason
+            }
+            wallpaperUi.value = message to false
+        }
+    }
+
+    fun dismissWallpaperStatus() {
+        if (!wallpaperUi.value.second) wallpaperUi.value = null to false
+    }
+
     // ---- "Only my voice"
 
     private fun wakeWordEnabledIn(rows: List<FeatureRow>) = rows.firstOrNull { it.feature == AssistantFeature.WakeWord }?.state?.enabled == true
@@ -410,6 +438,8 @@ class SettingsViewModel @Inject constructor(
         val speakerModel: DownloadState = DownloadState.Idle,
         val enrol: EnrolState? = null,
         val enrolled: Boolean = false,
+        val wallpaperStatus: String? = null,
+        val wallpaperBusy: Boolean = false,
     )
 
     /**
@@ -754,6 +784,8 @@ class SettingsViewModel @Inject constructor(
         speakerModelState = wake.speakerModel,
         enrolled = wake.enrolled,
         enrol = wake.enrol,
+        wallpaperStatus = wake.wallpaperStatus,
+        wallpaperBusy = wake.wallpaperBusy,
         learned = s.wakeWordLearned,
         batteryExempt = sys.batteryExempt,
     )

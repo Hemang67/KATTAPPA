@@ -16,6 +16,10 @@ import com.kattappa.assistant.briefing.BriefingNotice
 import com.kattappa.assistant.briefing.BriefingNotifier
 import com.kattappa.assistant.briefing.BriefingScheduler
 import com.kattappa.assistant.briefing.FeatureSync
+import com.kattappa.assistant.integration.wallpaper.AndroidWallpaperService
+import com.kattappa.assistant.integration.wallpaper.AndroidWallpaperTarget
+import com.kattappa.assistant.integration.wallpaper.WallpaperService
+import com.kattappa.assistant.integration.wallpaper.screenSizeOf
 import com.kattappa.assistant.voice.speaker.SherpaSpeakerEmbedder
 import com.kattappa.assistant.voice.speaker.SpeakerModelStore
 import com.kattappa.assistant.voice.speaker.Strictness
@@ -192,6 +196,12 @@ object AppModule {
         embedderFactory = { SherpaSpeakerEmbedder.create(model.modelFile()) },
         diagnostics = diagnostics,
     )
+
+    /** The lock-screen picture: touched only when the owner presses its button in Settings. */
+    @Provides
+    @Singleton
+    fun wallpaperService(@ApplicationContext context: Context): WallpaperService =
+        AndroidWallpaperService(AndroidWallpaperTarget(context), { screenSizeOf(context) })
 
     @Provides
     fun wakeDetections(router: DetectionRouter): WakeDetections = WakeDetections { router.onDetected() }

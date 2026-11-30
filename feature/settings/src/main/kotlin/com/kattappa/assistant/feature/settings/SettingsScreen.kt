@@ -108,6 +108,9 @@ fun SettingsRoute(
         onDeleteModel = viewModel::deleteModel,
         onBatteryExemption = viewModel::requestBatteryExemption,
         onTeach = viewModel::teachPronunciation,
+        onApplyWallpaper = viewModel::applyWallpaper,
+        onRemoveWallpaper = viewModel::removeWallpaper,
+        onDismissWallpaper = viewModel::dismissWallpaperStatus,
         onOnlyMyVoice = viewModel::setOnlyMyVoice,
         onStrictness = viewModel::setOnlyMyVoiceStrictness,
         onReEnrol = viewModel::startEnrolment,
@@ -190,6 +193,7 @@ fun SettingsScreen(
                 item { ContactsPanel(state, contactActions) }
                 item { SectionLabel("ASSISTANT FEATURES · ALL OFF UNTIL YOU TURN THEM ON") }
                 items(state.features) { row -> AssistantFeaturePanel(state, row, featureActions) }
+                item { WallpaperPanel(state, featureActions) }
                 item { VoiceResponsePanel(state, voiceActions) }
                 item { SpeechPrivacyPanel(state, voiceActions) }
                 item { HomePanel(state.isDefaultHome, onSetHome) }
