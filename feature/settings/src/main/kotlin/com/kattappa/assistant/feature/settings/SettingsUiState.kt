@@ -8,6 +8,8 @@ import com.kattappa.assistant.domain.feature.AssistantFeature
 import com.kattappa.assistant.domain.feature.BriefingSource
 import com.kattappa.assistant.domain.feature.FeatureState
 import com.kattappa.assistant.domain.feature.WakeWordSensitivity
+import com.kattappa.assistant.voice.speaker.OnlyMyVoiceMissing
+import com.kattappa.assistant.voice.speaker.Strictness
 import com.kattappa.assistant.voice.wakeword.DownloadState
 import com.kattappa.assistant.voice.wakeword.WakeWordSnapshot
 import com.kattappa.assistant.domain.speech.SpeechAvailability
@@ -34,6 +36,17 @@ data class TeachState(
     val heard: List<String>,
     val listening: Boolean,
     val summary: String? = null,
+)
+
+/** Enrolling the owner's voice: five recordings, one at a time. */
+data class EnrolState(
+    /** 1-based number of the recording under way (or the last one). */
+    val round: Int,
+    val total: Int,
+    val listening: Boolean,
+    /** What to tell the owner about the last recording (refused as too quiet, too loud...). */
+    val message: String? = null,
+    val done: Boolean = false,
 )
 
 /** What the screen must do to finish turning a feature on. */
@@ -82,6 +95,14 @@ data class SettingsUiState(
     /** A sentence about the last phrase the owner tried to add or remove. */
     val wakeWordMessage: String? = null,
     val teach: TeachState? = null,
+    /** "Only my voice": the owner's stored preference, whether it is really in force, and what it still waits for. */
+    val onlyMyVoiceOn: Boolean = false,
+    val onlyMyVoiceEnabled: Boolean = false,
+    val onlyMyVoiceMissing: OnlyMyVoiceMissing? = null,
+    val onlyMyVoiceStrictness: Strictness = Strictness.Medium,
+    val speakerModelState: DownloadState = DownloadState.Idle,
+    val enrolled: Boolean = false,
+    val enrol: EnrolState? = null,
     /** Debug builds only: what the wake word is doing right now. */
     val wakeDiagnostics: WakeWordSnapshot = WakeWordSnapshot(),
     val learned: Map<String, List<String>> = emptyMap(),

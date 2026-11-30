@@ -62,7 +62,7 @@ object VoiceModule {
     @Provides
     @Singleton
     fun speakerModelStore(@ApplicationContext context: Context, http: OkHttpClient): SpeakerModelStore =
-        SpeakerModelStore(WakeWordModelStore(File(context.filesDir, "speaker"), http, SpeakerModel.spec))
+        WakeWordModelStore(File(context.filesDir, "speaker"), http, SpeakerModel.spec).let { SpeakerModelStore(it, it::modelDir) }
 
     /** The enrolled voice: one encrypted file, key in the Android Keystore. Nothing exists until the owner enrols. */
     @Provides

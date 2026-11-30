@@ -43,6 +43,7 @@ import com.kattappa.assistant.core.designsystem.theme.KattappaColors
 import com.kattappa.assistant.domain.feature.AssistantFeature
 import com.kattappa.assistant.domain.feature.BriefingSource
 import com.kattappa.assistant.domain.feature.WakeWordSensitivity
+import com.kattappa.assistant.voice.speaker.Strictness
 
 /** Everything the five opt-in feature panels can ask the screen to do. */
 data class FeatureActions(
@@ -63,6 +64,13 @@ data class FeatureActions(
     val onDeleteModel: () -> Unit = {},
     val onBatteryExemption: () -> Unit = {},
     val onTeach: (String) -> Unit = {},
+    val onOnlyMyVoice: (Boolean) -> Unit = {},
+    val onStrictness: (Strictness) -> Unit = {},
+    val onReEnrol: () -> Unit = {},
+    val onDeleteMyVoice: () -> Unit = {},
+    val onCancelEnrolment: () -> Unit = {},
+    val onDismissEnrolment: () -> Unit = {},
+    val onCancelSpeakerDownload: () -> Unit = {},
     val onSimulateWakeWord: () -> Unit = {},
     val onCancelTeaching: () -> Unit = {},
     val onDismissTeaching: () -> Unit = {},

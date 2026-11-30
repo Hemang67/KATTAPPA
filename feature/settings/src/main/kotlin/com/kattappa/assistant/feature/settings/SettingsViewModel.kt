@@ -27,6 +27,14 @@ import com.kattappa.assistant.integration.weather.DeviceLocation
 import com.kattappa.assistant.integration.weather.PlaceSearch
 import com.kattappa.assistant.updater.UpdateConfig
 import com.kattappa.assistant.updater.UpdateController
+import com.kattappa.assistant.voice.speaker.EnrolSample
+import com.kattappa.assistant.voice.speaker.Enrolment
+import com.kattappa.assistant.voice.speaker.SpeakerModelStore
+import com.kattappa.assistant.voice.speaker.Strictness
+import com.kattappa.assistant.voice.speaker.VoiceEnroller
+import com.kattappa.assistant.voice.speaker.VoicePrintStore
+import com.kattappa.assistant.voice.speaker.onlyMyVoiceEnabled
+import com.kattappa.assistant.voice.speaker.onlyMyVoiceMissing
 import com.kattappa.assistant.voice.wakeword.DownloadState
 import com.kattappa.assistant.voice.wakeword.HearResult
 import com.kattappa.assistant.voice.wakeword.PhraseChecker
@@ -75,6 +83,9 @@ class SettingsViewModel @Inject constructor(
     private val trainer: PronunciationListener,
     private val diagnostics: WakeWordDiagnostics,
     private val trigger: WakeWordTrigger,
+    private val speakerModel: SpeakerModelStore,
+    private val prints: VoicePrintStore,
+    private val enroller: VoiceEnroller,
 ) : ViewModel() {
 
     private val system = MutableStateFlow(statusReader.read())
@@ -102,7 +113,16 @@ class SettingsViewModel @Inject constructor(
     private val wakeStep = MutableStateFlow<WakeWordStep?>(null)
     private val teach = MutableStateFlow<TeachState?>(null)
     private var teachJob: Job? = null
-    private val wakeParts = combine(modelControl.state, wakeMessage, wakeStep, teach, diagnostics.snapshot) { model, message, step, teaching, diag -> WakeUi(model, message, step, teaching, diag) }
+    private val enrolUi = MutableStateFlow<EnrolState?>(null)
+    private var enrolJob: Job? = null
+    private var voiceWalk = false
+    private val voiceParts = combine(speakerModel.state, enrolUi, prints.version) { model, enrol, _ -> Triple(model, enrol, prints.exists()) }
+    private val wakeBase = combine(modelControl.state, wakeMessage, wakeStep, teach, diagnostics.snapshot) { model, message, step, teaching, diag ->
+        WakeUi(model, message, step, teaching, diag)
+    }
+    private val wakeParts = combine(wakeBase, voiceParts) { base, voice ->
+        base.copy(speakerModel = voice.first, enrol = voice.second, enrolled = voice.third)
+    }
 
     private val featureParts = combine(featureRows, placeUi, wakeParts) { rows, place, wake -> Triple(rows, place, wake) }
 
@@ -122,6 +142,17 @@ class SettingsViewModel @Inject constructor(
             settings.settings.map { it.language }.distinctUntilChanged().collect { voices.value = tts.voices(it) }
         }
         refreshSpeech()
+        // The voice model's download: finishing carries the walk on to enrolment; a failure or a cancel ends it.
+        viewModelScope.launch {
+            speakerModel.state.collect { st ->
+                if (!voiceWalk || enrolJob?.isActive == true) return@collect
+                when (st) {
+                    DownloadState.Installed -> advanceVoice()
+                    is DownloadState.Failed, DownloadState.Idle -> voiceWalk = false
+                    else -> Unit
+                }
+            }
+        }
         // The wake word's model step: a finished download carries the setup on; a failure or a cancel ends it.
         viewModelScope.launch {
             modelControl.state.collect { st ->
@@ -244,6 +275,130 @@ class SettingsViewModel @Inject constructor(
         }
     }
 
+    // ---- "Only my voice"
+
+    private fun wakeWordEnabledIn(rows: List<FeatureRow>) = rows.firstOrNull { it.feature == AssistantFeature.WakeWord }?.state?.enabled == true
+
+    private fun voiceEnabled(s: AssistantSettings, rows: List<FeatureRow>, wake: WakeUi) =
+        onlyMyVoiceEnabled(s.onlyMyVoiceOn, wakeWordEnabledIn(rows), wake.speakerModel is DownloadState.Installed, wake.enrolled)
+
+    /**
+     * Off is always immediate. On needs the wake word first, then walks: the voice model (download), then five
+     * recordings of the first phrase; the preference is stored only when that is done.
+     */
+    fun setOnlyMyVoice(on: Boolean) {
+        viewModelScope.launch {
+            wakeMessage.value = null
+            if (!on) {
+                if (voiceWalk) speakerModel.cancel()
+                voiceWalk = false
+                enrolJob?.cancel()
+                enrolUi.value = null
+                settings.setOnlyMyVoiceOn(false)
+                return@launch
+            }
+            if (!gate.state(AssistantFeature.WakeWord).enabled) {
+                wakeMessage.value = "Turn on the wake word first, then Only my voice."
+                return@launch
+            }
+            voiceWalk = true
+            advanceVoice()
+        }
+    }
+
+    private suspend fun advanceVoice() {
+        if (!speakerModel.isInstalled()) {
+            speakerModel.startDownload()
+            return
+        }
+        if (!prints.exists()) {
+            startEnrolment()
+            return
+        }
+        voiceWalk = false
+        settings.setOnlyMyVoiceOn(true)
+    }
+
+    /** Five recordings of the first wake phrase. Also the "Re-enrol" button: it needs the model but not the walk. */
+    fun startEnrolment() {
+        if (enrolJob?.isActive == true) return
+        enrolJob = viewModelScope.launch {
+            wakeMessage.value = null
+            if (!speakerModel.isInstalled()) {
+                wakeMessage.value = "Download the voice model first (turn on Only my voice)."
+                return@launch
+            }
+            if (!statusReader.read().microphoneGranted) {
+                wakeMessage.value = "Allow the microphone first."
+                return@launch
+            }
+            val phrase = settings.settings.first().wakeWordPhrases.firstOrNull() ?: "HEY KATTAPPA"
+            val good = mutableListOf<FloatArray>()
+            var tries = 0
+            var note: String? = null
+            try {
+                while (good.size < Enrolment.ROUNDS) {
+                    if (++tries > MAX_ENROL_TRIES) {
+                        wakeMessage.value = "That was too hard to hear. Try again in a quiet place, holding the phone about an arm's length away."
+                        return@launch
+                    }
+                    enrolUi.value = EnrolState(good.size + 1, Enrolment.ROUNDS, listening = true, message = note)
+                    when (val r = enroller.recordOne(phrase)) {
+                        is EnrolSample.Good -> {
+                            good += r.embedding
+                            note = null
+                        }
+                        EnrolSample.TooQuiet -> note = "Too quiet. Speak up a little and try this one again."
+                        EnrolSample.TooLoud -> note = "Too loud or too close. Move the phone back a little and try this one again."
+                        EnrolSample.NoMicrophone -> {
+                            wakeMessage.value = "The microphone is busy or not allowed. Close other apps that use it and try again."
+                            return@launch
+                        }
+                        is EnrolSample.Failed -> {
+                            wakeMessage.value = r.reason
+                            return@launch
+                        }
+                    }
+                }
+                prints.save(Enrolment.build(good))
+                enrolUi.value = EnrolState(Enrolment.ROUNDS, Enrolment.ROUNDS, listening = false, message = "Done. KATTAPPA now knows your voice.", done = true)
+                if (voiceWalk) advanceVoice()
+            } finally {
+                if (enrolUi.value?.done != true) enrolUi.value = null
+            }
+        }
+    }
+
+    fun cancelEnrolment() {
+        voiceWalk = false
+        enrolJob?.cancel()
+        enrolUi.value = null
+    }
+
+    fun dismissEnrolment() {
+        if (enrolJob?.isActive != true) enrolUi.value = null
+    }
+
+    /** Stops a voice-model download in progress; the walk ends and the switch stays off. */
+    fun cancelSpeakerDownload() {
+        voiceWalk = false
+        speakerModel.cancel()
+    }
+
+    /** Removes the enrolled voice. The preference stays, so the switch comes back by itself after re-enrolling. */
+    fun deleteMyVoice() {
+        viewModelScope.launch {
+            enrolJob?.cancel()
+            enrolUi.value = null
+            voiceWalk = false
+            prints.delete()
+        }
+    }
+
+    fun setOnlyMyVoiceStrictness(level: Strictness) {
+        viewModelScope.launch { settings.setOnlyMyVoiceStrictness(level.name) }
+    }
+
     // ---- wake word
 
     private data class WakeUi(
@@ -252,6 +407,9 @@ class SettingsViewModel @Inject constructor(
         val step: WakeWordStep? = null,
         val teach: TeachState? = null,
         val diagnostics: WakeWordSnapshot = WakeWordSnapshot(),
+        val speakerModel: DownloadState = DownloadState.Idle,
+        val enrol: EnrolState? = null,
+        val enrolled: Boolean = false,
     )
 
     /**
@@ -589,11 +747,19 @@ class SettingsViewModel @Inject constructor(
         wakeWordStep = wake.step,
         teach = wake.teach,
         wakeDiagnostics = wake.diagnostics,
+        onlyMyVoiceOn = s.onlyMyVoiceOn,
+        onlyMyVoiceEnabled = voiceEnabled(s, featureRows, wake),
+        onlyMyVoiceMissing = onlyMyVoiceMissing(s.onlyMyVoiceOn, wakeWordEnabledIn(featureRows), wake.speakerModel is DownloadState.Installed, wake.enrolled),
+        onlyMyVoiceStrictness = Strictness.entries.firstOrNull { it.name == s.onlyMyVoiceStrictness } ?: Strictness.Medium,
+        speakerModelState = wake.speakerModel,
+        enrolled = wake.enrolled,
+        enrol = wake.enrol,
         learned = s.wakeWordLearned,
         batteryExempt = sys.batteryExempt,
     )
 
     private companion object {
         const val TEACH_ROUNDS = 3
+        const val MAX_ENROL_TRIES = 12
     }
 }

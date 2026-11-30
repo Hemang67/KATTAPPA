@@ -11,7 +11,7 @@ import org.junit.rules.TemporaryFolder
 class SpeakerModelStoreTest {
     @get:Rule val tmp = TemporaryFolder()
 
-    private fun store() = SpeakerModelStore(WakeWordModelStore(tmp.newFolder(), OkHttpClient(), SpeakerModel.spec))
+    private fun store() = WakeWordModelStore(tmp.newFolder(), OkHttpClient(), SpeakerModel.spec).let { SpeakerModelStore(it, it::modelDir) }
 
     @Test fun modelFileIsTheSingleFileInsideTheModelFolder() {
         val s = store()

@@ -2,6 +2,7 @@ package com.kattappa.assistant.feature.settings
 
 import com.kattappa.assistant.voice.wakeword.ListenerState
 import com.kattappa.assistant.voice.wakeword.PauseReason
+import com.kattappa.assistant.voice.wakeword.VoiceCheckState
 import com.kattappa.assistant.voice.wakeword.WakeWordSnapshot
 import java.text.DateFormat
 import java.util.Date
@@ -23,4 +24,16 @@ fun wakeWordDiagnosticsLines(s: WakeWordSnapshot, formatTime: (Long) -> String =
     },
     "Detections since start: ${s.detections}",
     "Last detection: " + (s.lastDetectionMillis?.let(formatTime) ?: "none"),
-)
+    when (val v = s.voiceCheck) {
+        VoiceCheckState.Off -> "Voice check: off"
+        VoiceCheckState.On -> "Voice check: on"
+        is VoiceCheckState.OffBecause -> "Voice check: off (${v.reason})"
+    },
+) + if (s.voiceCheck == VoiceCheckState.On || s.rejected > 0 || s.verifyErrors > 0) {
+    listOfNotNull(
+        "Accepted ${s.detections}, turned away ${s.rejected}, check errors ${s.verifyErrors} since start",
+        s.lastScore?.let { "Last voice score: %.2f".format(it) },
+    )
+} else {
+    emptyList()
+}

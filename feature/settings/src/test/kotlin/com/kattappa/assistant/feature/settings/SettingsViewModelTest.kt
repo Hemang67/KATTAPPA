@@ -68,6 +68,26 @@ class SettingsViewModelTest {
             },
             com.kattappa.assistant.voice.wakeword.WakeWordDiagnostics(),
             { },
+            com.kattappa.assistant.voice.speaker.SpeakerModelStore(
+                object : com.kattappa.assistant.voice.wakeword.WakeWordModelControl {
+                    override val state = kotlinx.coroutines.flow.MutableStateFlow<com.kattappa.assistant.voice.wakeword.DownloadState>(com.kattappa.assistant.voice.wakeword.DownloadState.Idle)
+                    override fun isInstalled() = false
+                    override fun startDownload() = Unit
+                    override fun cancel() = Unit
+                    override fun delete() = Unit
+                },
+                { java.io.File("model") },
+            ),
+            object : com.kattappa.assistant.voice.speaker.VoicePrintStore {
+                override val version = kotlinx.coroutines.flow.MutableStateFlow(0)
+                override fun load() = null
+                override fun save(p: com.kattappa.assistant.voice.speaker.VoicePrint) = Unit
+                override fun delete() = Unit
+                override fun exists() = false
+            },
+            object : com.kattappa.assistant.voice.speaker.VoiceEnroller {
+                override suspend fun recordOne(phrase: String) = com.kattappa.assistant.voice.speaker.EnrolSample.NoMicrophone
+            },
         )
 
     @Test fun initialState_reflectsRepositoryAndSystem() = runTest(dispatcher) {
