@@ -11,7 +11,6 @@ import java.nio.ByteBuffer
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 import java.security.KeyStore
-import java.security.SecureRandom
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
@@ -29,12 +28,12 @@ interface PrintCipher {
 
 /** AES-GCM with a fresh random 12-byte nonce for every encryption. */
 class AesGcmCipher(private val keyProvider: () -> SecretKey) : PrintCipher {
-    private val random = SecureRandom()
-
     override fun encrypt(plain: ByteArray): ByteArray {
-        val nonce = ByteArray(NONCE_BYTES).also(random::nextBytes)
         val cipher = Cipher.getInstance(TRANSFORMATION)
-        cipher.init(Cipher.ENCRYPT_MODE, keyProvider(), GCMParameterSpec(TAG_BITS, nonce))
+        // The cipher picks the nonce itself: the Android Keystore refuses a nonce chosen by the caller.
+        cipher.init(Cipher.ENCRYPT_MODE, keyProvider())
+        val nonce = cipher.iv
+        check(nonce.size == NONCE_BYTES) { "Unexpected nonce length" }
         return nonce + cipher.doFinal(plain)
     }
 

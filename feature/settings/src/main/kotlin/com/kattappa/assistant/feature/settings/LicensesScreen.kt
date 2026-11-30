@@ -24,6 +24,8 @@ private val LIBRARIES = listOf(
     "OkHttp" to "Apache License 2.0",
     "sherpa-onnx (wake-word detection)" to "Apache License 2.0",
     "ONNX Runtime" to "MIT License",
+    "Speaker model for Only my voice (3D-Speaker ERes2Net, downloaded when you turn the option on, not part of KATTAPPA)" to
+        "Apache License 2.0 per its model card; its training data (VoxCeleb) is research-licensed",
     "Wake-word model (downloaded when you turn the wake word on, not part of KATTAPPA)" to
         "Model card says Apache License 2.0; the licence of its training data (GigaSpeech) is not confirmed upstream",
 )

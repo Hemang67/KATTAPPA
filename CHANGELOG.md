@@ -2,6 +2,19 @@
 
 All notable changes to KATTAPPA. Each version's section becomes its GitHub release notes, which the app shows before you install the update.
 
+## [0.6.0] - 2026-11-30
+
+Phase 5b: "Only my voice", and an optional lock-screen wallpaper. **Both are off / untouched until you ask.**
+
+- **Only my voice** (Settings › Wake word): off by default. While it is off, anyone who says "Hey Kattappa" or "Kattappa" starts KATTAPPA, as before. Turn it on and only your voice does: when the wake word is heard, the couple of seconds just before it are compared with your enrolled voice and, if they do not match, the detection is ignored silently.
+  - Setup: a one-time download of a small voice model (about 26 MB, checked against a fixed fingerprint before use), then you say the wake phrase 5 times. Recordings that are too quiet or too loud are redone.
+  - Your voice print is a few hundred numbers, stored encrypted on the phone (the key lives in Android's Keystore). No recording is ever saved, and nothing is sent anywhere. While the check is on, KATTAPPA keeps the last ~3 seconds of microphone audio in memory only; while it is off, nothing is kept.
+  - Strictness Low / Medium / High, **Re-enrol** and **Delete my voice**. If the voice model or your enrolment goes missing, the switch reads off and says so, and anyone can wake KATTAPPA until it is fixed (it never locks you out); it returns by itself once you re-enrol.
+  - It checks the wake word only. Tapping the core, the power button and typing always work, and the command you speak afterwards is taken from whoever is speaking.
+  - **It is not a lock:** a recording of your voice can fool it, and it will sometimes miss you.
+- **Lock-screen wallpaper** (Settings): "Set HUD lock-screen wallpaper" draws KATTAPPA's artwork at your screen size and puts it on the lock screen only, when you press the button. "Remove" puts the lock screen back to the phone's default picture, not the one you had before. Nothing changes at install or update.
+- The debug panel shows the voice check's state, how many detections it accepted and turned away, and the last similarity score.
+
 ## [0.5.0] - 2026-11-28
 
 Phase 5a, the wake word. **Off until you turn it on** in Settings › Assistant features › Wake word: nothing listens, nothing is downloaded and no permission is asked before that.

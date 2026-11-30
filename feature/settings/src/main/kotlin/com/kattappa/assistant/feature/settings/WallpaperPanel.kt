@@ -1,7 +1,7 @@
 package com.kattappa.assistant.feature.settings
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -29,7 +29,8 @@ internal fun WallpaperPanel(state: SettingsUiState, actions: FeatureActions) {
             color = KattappaColors.muted,
         )
         Spacer(Modifier.height(8.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        // Stacked: side by side, the long label squeezes "Remove" into a thin strip on a narrow screen.
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             HudButton("Set HUD lock-screen wallpaper", actions.onApplyWallpaper)
             HudButton("Remove", actions.onRemoveWallpaper, warning = true)
         }
