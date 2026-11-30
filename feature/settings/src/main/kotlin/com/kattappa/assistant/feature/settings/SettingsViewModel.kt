@@ -31,6 +31,7 @@ import com.kattappa.assistant.updater.UpdateConfig
 import com.kattappa.assistant.updater.UpdateController
 import com.kattappa.assistant.voice.speaker.EnrolSample
 import com.kattappa.assistant.voice.speaker.Enrolment
+import com.kattappa.assistant.voice.speaker.OnlyMyVoiceMissing
 import com.kattappa.assistant.voice.speaker.SpeakerModelStore
 import com.kattappa.assistant.voice.speaker.Strictness
 import com.kattappa.assistant.voice.speaker.VoiceEnroller
@@ -40,6 +41,7 @@ import com.kattappa.assistant.voice.speaker.onlyMyVoiceMissing
 import com.kattappa.assistant.voice.wakeword.DownloadState
 import com.kattappa.assistant.voice.wakeword.HearResult
 import com.kattappa.assistant.voice.wakeword.PhraseChecker
+import com.kattappa.assistant.voice.wakeword.VoiceCheckState
 import com.kattappa.assistant.voice.wakeword.PronunciationListener
 import com.kattappa.assistant.voice.wakeword.WakeWordDiagnostics
 import com.kattappa.assistant.voice.wakeword.WakeWordTrigger
@@ -307,6 +309,9 @@ class SettingsViewModel @Inject constructor(
 
     private fun wakeWordEnabledIn(rows: List<FeatureRow>) = rows.firstOrNull { it.feature == AssistantFeature.WakeWord }?.state?.enabled == true
 
+    /** The running service could not load the voice model, so it is accepting anyone: the switch must not read "on". */
+    private fun voiceUnusable(wake: WakeUi) = wake.diagnostics.voiceCheck is VoiceCheckState.Unusable
+
     private fun voiceEnabled(s: AssistantSettings, rows: List<FeatureRow>, wake: WakeUi) =
         onlyMyVoiceEnabled(s.onlyMyVoiceOn, wakeWordEnabledIn(rows), wake.speakerModel is DownloadState.Installed, wake.enrolled)
 
@@ -344,6 +349,10 @@ class SettingsViewModel @Inject constructor(
             return
         }
         voiceWalk = false
+        if (!gate.state(AssistantFeature.WakeWord).enabled) {
+            wakeMessage.value = "The wake word was turned off, so Only my voice stays off. Turn the wake word back on first."
+            return
+        }
         settings.setOnlyMyVoiceOn(true)
     }
 
@@ -388,11 +397,18 @@ class SettingsViewModel @Inject constructor(
                         }
                     }
                 }
-                prints.save(Enrolment.build(good))
+                try {
+                    prints.save(Enrolment.build(good))
+                } catch (e: Exception) {
+                    voiceWalk = false
+                    wakeMessage.value = "Could not save your voice. Please try again."
+                    return@launch
+                }
                 enrolUi.value = EnrolState(Enrolment.ROUNDS, Enrolment.ROUNDS, listening = false, message = "Done. KATTAPPA now knows your voice.", done = true)
                 if (voiceWalk) advanceVoice()
             } finally {
                 if (enrolUi.value?.done != true) enrolUi.value = null
+                enroller.close()
             }
         }
     }
@@ -401,6 +417,7 @@ class SettingsViewModel @Inject constructor(
         voiceWalk = false
         enrolJob?.cancel()
         enrolUi.value = null
+        enroller.close()
     }
 
     fun dismissEnrolment() {
@@ -420,6 +437,9 @@ class SettingsViewModel @Inject constructor(
             enrolUi.value = null
             voiceWalk = false
             prints.delete()
+            // Deleting the voice also switches the check off: otherwise the owner could never turn it off again.
+            settings.setOnlyMyVoiceOn(false)
+            enroller.close()
         }
     }
 
@@ -778,8 +798,12 @@ class SettingsViewModel @Inject constructor(
         teach = wake.teach,
         wakeDiagnostics = wake.diagnostics,
         onlyMyVoiceOn = s.onlyMyVoiceOn,
-        onlyMyVoiceEnabled = voiceEnabled(s, featureRows, wake),
-        onlyMyVoiceMissing = onlyMyVoiceMissing(s.onlyMyVoiceOn, wakeWordEnabledIn(featureRows), wake.speakerModel is DownloadState.Installed, wake.enrolled),
+        onlyMyVoiceEnabled = voiceEnabled(s, featureRows, wake) && !voiceUnusable(wake),
+        onlyMyVoiceMissing = if (voiceEnabled(s, featureRows, wake) && voiceUnusable(wake)) {
+            OnlyMyVoiceMissing.ModelUnusable
+        } else {
+            onlyMyVoiceMissing(s.onlyMyVoiceOn, wakeWordEnabledIn(featureRows), wake.speakerModel is DownloadState.Installed, wake.enrolled)
+        },
         onlyMyVoiceStrictness = Strictness.entries.firstOrNull { it.name == s.onlyMyVoiceStrictness } ?: Strictness.Medium,
         speakerModelState = wake.speakerModel,
         enrolled = wake.enrolled,

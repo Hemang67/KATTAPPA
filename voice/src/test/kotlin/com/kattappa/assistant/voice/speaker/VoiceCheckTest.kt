@@ -16,9 +16,11 @@ import kotlin.math.sin
 
 private class FakeEmbedder(var result: FloatArray? = floatArrayOf(1f, 0f, 0f), var fail: Boolean = false) : SpeakerEmbedder {
     val heard = mutableListOf<FloatArray>()
+    var thread: Thread? = null
     var closed = false
     override fun embed(audio: FloatArray, sampleRate: Int): FloatArray? {
         heard += audio
+        thread = Thread.currentThread()
         if (fail) throw IllegalStateException("native failure")
         return result
     }
@@ -79,6 +81,13 @@ class EmbeddingVerifierTest {
         assertThat(verifier.verify(window)).isEqualTo(VerifyResult.Error)
     }
 
+    @Test fun theModelRunsOffTheCallingThread_soATimeoutCanDiscardIt() = runTest {
+        val caller = Thread.currentThread()
+        verifier.verify(window)
+        assertThat(embedder.thread).isNotNull()
+        assertThat(embedder.thread).isNotSameInstanceAs(caller)
+    }
+
     @Test fun closingTheVerifier_closesTheEmbedder() {
         verifier.close()
         assertThat(embedder.closed).isTrue()
@@ -126,12 +135,45 @@ class VoiceEnrollerTest {
     )
 
     @Test fun goodRecording_returnsAnEmbedding_andResumesTheWakeWord() = runTest {
-        val r = enroller().recordOne("HEY KATTAPPA")
+        val e = enroller()
+        val r = e.recordOne("HEY KATTAPPA")
+        e.close()
         assertThat(r).isInstanceOf(EnrolSample.Good::class.java)
         assertThat((r as EnrolSample.Good).embedding.toList()).containsExactly(0.6f, 0.8f).inOrder()
         assertThat(log).containsExactly("pause", "resume").inOrder()
         assertThat(source.closed).isTrue()
         assertThat(embedder.closed).isTrue()
+    }
+
+    @Test fun theModelIsLoadedOnceForAWalk_notOncePerRound_andClosedAtTheEnd() = runTest {
+        var loads = 0
+        val e = RecordingVoiceEnroller(
+            sourceFactory = { SignalSource(speech()) },
+            embedder = { loads++; Result.success(embedder) },
+            pause = pause,
+            modelPresent = { modelThere },
+        )
+        repeat(3) { e.recordOne("HEY KATTAPPA") }
+        assertThat(loads).isEqualTo(1)
+        assertThat(embedder.closed).isFalse()
+        e.close()
+        assertThat(embedder.closed).isTrue()
+        e.close() // harmless twice
+    }
+
+    @Test fun theModelLoadAndTheRecordingRunOffTheCallingThread() = runTest {
+        val caller = Thread.currentThread()
+        var loadThread: Thread? = null
+        val e = RecordingVoiceEnroller(
+            sourceFactory = { SignalSource(speech()) },
+            embedder = { loadThread = Thread.currentThread(); Result.success(embedder) },
+            pause = pause,
+            modelPresent = { modelThere },
+            readContext = kotlinx.coroutines.Dispatchers.IO,
+        )
+        e.recordOne("HEY KATTAPPA")
+        e.close()
+        assertThat(loadThread).isNotSameInstanceAs(caller)
     }
 
     @Test fun quietRecording_isTooQuiet_andNothingIsEmbedded() = runTest {

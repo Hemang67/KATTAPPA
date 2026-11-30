@@ -23,6 +23,9 @@ sealed interface VoiceCheckState {
     data object Off : VoiceCheckState
     data object On : VoiceCheckState
     data class OffBecause(val reason: String) : VoiceCheckState
+
+    /** Wanted and otherwise ready, but the check cannot run (the voice model will not load): anyone is accepted until it does. */
+    data class Unusable(val reason: String) : VoiceCheckState
 }
 
 /** Where the service reports to and Settings reads from. Lives as long as the process. */

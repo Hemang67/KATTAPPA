@@ -67,6 +67,10 @@ internal fun WakeWordDetails(state: SettingsUiState, row: FeatureRow, actions: F
         if (state.modelState is DownloadState.Installed || row.state.switchOn) {
             HudButton("Delete the model", actions.onDeleteModel, warning = true)
         }
+        if (state.enrolled && !row.state.switchOn) {
+            // The voice print can always be deleted, even while the wake word itself is off.
+            HudButton("Delete my voice", actions.onDeleteMyVoice, warning = true)
+        }
         Info("The wake word is a convenience, not a lock: while Only my voice is off, anyone nearby can say it.")
     }
 }
@@ -166,11 +170,13 @@ private fun OnlyMyVoice(state: SettingsUiState, actions: FeatureActions) {
                     OnlyMyVoiceMissing.WakeWord -> "the wake word is off. Anyone can wake KATTAPPA until it is back."
                     OnlyMyVoiceMissing.Model -> "the voice model is missing. Anyone can wake KATTAPPA until it is downloaded."
                     OnlyMyVoiceMissing.Enrolment -> "your voice is not enrolled. Anyone can wake KATTAPPA until you re-enrol."
+                    OnlyMyVoiceMissing.ModelUnusable -> "the voice model could not be loaded. Anyone can wake KATTAPPA until it works again (try deleting the voice and enrolling again)."
                     null -> "getting ready."
                 },
                 style = MaterialTheme.typography.bodyMedium,
                 color = KattappaColors.warning,
             )
+            TextButton(onClick = { actions.onOnlyMyVoice(false) }) { Text("Turn Only my voice off", color = KattappaColors.muted) }
         }
         when (val model = state.speakerModelState) {
             is DownloadState.Downloading -> {

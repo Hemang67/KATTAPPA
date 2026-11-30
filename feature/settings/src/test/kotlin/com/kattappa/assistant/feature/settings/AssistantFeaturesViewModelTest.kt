@@ -135,8 +135,10 @@ class AssistantFeaturesViewModelTest {
         private val versions = MutableStateFlow(0)
         override val version: StateFlow<Int> = versions
         var print: VoicePrint? = null
+        var failSave = false
         override fun load() = print
         override fun save(p: VoicePrint) {
+            if (failSave) throw IllegalStateException("keystore said no")
             print = p
             versions.value++
         }
@@ -151,8 +153,14 @@ class AssistantFeaturesViewModelTest {
         val results = ArrayDeque<EnrolSample>()
         val asked = mutableListOf<String>()
         var hang = false
+        var onRecord: (Int) -> Unit = {}
+        var closes = 0
+        override fun close() {
+            closes++
+        }
         override suspend fun recordOne(phrase: String): EnrolSample {
             asked += phrase
+            onRecord(asked.size)
             if (hang) kotlinx.coroutines.awaitCancellation()
             return results.removeFirstOrNull() ?: EnrolSample.Good(floatArrayOf(1f, 0f, 0f))
         }
@@ -1010,7 +1018,7 @@ class AssistantFeaturesViewModelTest {
         assertThat(settings.current.onlyMyVoiceOn).isFalse()
     }
 
-    @Test fun deleteMyVoice_removesThePrint_andTheSwitchReadsOff_butThePreferenceStays() = runTest(dispatcher) {
+    @Test fun deleteMyVoice_removesThePrint_andSwitchesTheCheckOff() = runTest(dispatcher) {
         wakeWordReady()
         inner.installed = true
         inner.mutable.value = DownloadState.Installed
@@ -1021,9 +1029,9 @@ class AssistantFeaturesViewModelTest {
         vm.deleteMyVoice()
         advanceUntilIdle()
         assertThat(prints.exists()).isFalse()
-        assertThat(settings.current.onlyMyVoiceOn).isTrue() // the owner's preference is kept
+        assertThat(settings.current.onlyMyVoiceOn).isFalse() // deleting the voice also switches the check off
         assertThat(vm.state.value.onlyMyVoiceEnabled).isFalse()
-        assertThat(vm.state.value.onlyMyVoiceMissing).isEqualTo(OnlyMyVoiceMissing.Enrolment)
+        assertThat(vm.state.value.onlyMyVoiceMissing).isNull() // nothing is wanted any more, so nothing is "missing"
     }
 
     @Test fun deleteWorks_evenWithTheModelMissing() = runTest(dispatcher) {
@@ -1145,5 +1153,76 @@ class AssistantFeaturesViewModelTest {
         advanceUntilIdle()
         vm.dismissWallpaperStatus()
         assertThat(vm.state.value.wallpaperStatus).isNull()
+    }
+
+    // ---- review fixes
+
+    @Test fun turningOff_whilePartsAreMissing_clearsTheStoredPreference() = runTest(dispatcher) {
+        wakeWordReady()
+        settings.setOnlyMyVoiceOn(true) // wanted, but the model and the print are missing
+        val vm = viewModel()
+        assertThat(vm.state.value.onlyMyVoiceMissing).isEqualTo(OnlyMyVoiceMissing.Model)
+        vm.setOnlyMyVoice(false)
+        advanceUntilIdle()
+        assertThat(settings.current.onlyMyVoiceOn).isFalse()
+        assertThat(vm.state.value.onlyMyVoiceMissing).isNull()
+    }
+
+    @Test fun aModelThatCannotLoad_makesTheSwitchReadOff_withTheReason() = runTest(dispatcher) {
+        wakeWordReady()
+        inner.installed = true
+        inner.mutable.value = DownloadState.Installed
+        prints.save(VoicePrint(floatArrayOf(1f, 0f, 0f)))
+        settings.setOnlyMyVoiceOn(true)
+        val vm = viewModel()
+        assertThat(vm.state.value.onlyMyVoiceEnabled).isTrue()
+        diagnostics.reportVoiceCheck(com.kattappa.assistant.voice.wakeword.VoiceCheckState.Unusable("the voice model could not be loaded"))
+        advanceUntilIdle()
+        assertThat(vm.state.value.onlyMyVoiceEnabled).isFalse()
+        assertThat(vm.state.value.onlyMyVoiceMissing).isEqualTo(OnlyMyVoiceMissing.ModelUnusable)
+    }
+
+    @Test fun aFailedSave_isShownAsAMessage_notACrash() = runTest(dispatcher) {
+        wakeWordReady()
+        inner.installed = true
+        inner.mutable.value = DownloadState.Installed
+        prints.failSave = true
+        val vm = viewModel()
+        vm.setOnlyMyVoice(true)
+        advanceUntilIdle()
+        assertThat(prints.exists()).isFalse()
+        assertThat(settings.current.onlyMyVoiceOn).isFalse()
+        assertThat(vm.state.value.wakeWordMessage).contains("Could not save")
+        assertThat(vm.state.value.enrol).isNull()
+    }
+
+    @Test fun theVoiceModelIsLetGoOfWhenTheWalkEnds() = runTest(dispatcher) {
+        wakeWordReady()
+        inner.installed = true
+        inner.mutable.value = DownloadState.Installed
+        val vm = viewModel()
+        vm.setOnlyMyVoice(true)
+        advanceUntilIdle()
+        assertThat(enroller.closes).isAtLeast(1)
+        enroller.hang = true
+        vm.deleteMyVoice()
+        vm.startEnrolment()
+        advanceUntilIdle()
+        val before = enroller.closes
+        vm.cancelEnrolment()
+        advanceUntilIdle()
+        assertThat(enroller.closes).isGreaterThan(before)
+    }
+
+    @Test fun wakeWordTurnedOffMidWalk_doesNotStoreThePreference() = runTest(dispatcher) {
+        wakeWordReady()
+        inner.installed = true
+        inner.mutable.value = DownloadState.Installed
+        enroller.onRecord = { n -> if (n == 3) met = emptySet() } // the wake word is lost while the owner is speaking
+        val vm = viewModel()
+        vm.setOnlyMyVoice(true)
+        advanceUntilIdle()
+        assertThat(settings.current.onlyMyVoiceOn).isFalse()
+        assertThat(vm.state.value.wakeWordMessage).contains("wake word")
     }
 }

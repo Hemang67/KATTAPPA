@@ -1,7 +1,7 @@
 package com.kattappa.assistant.voice.speaker
 
 /** What "Only my voice" is still waiting for, in the order the owner is walked through them. */
-enum class OnlyMyVoiceMissing { WakeWord, Model, Enrolment }
+enum class OnlyMyVoiceMissing { WakeWord, Model, Enrolment, ModelUnusable }
 
 /**
  * Whether the voice check is really in force: the owner's switch is on AND the wake word is enabled AND the speaker

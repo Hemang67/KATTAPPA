@@ -22,19 +22,25 @@ interface WallpaperService {
 
 /** The one place that touches the system's wallpaper, so everything else is tested without it. */
 interface WallpaperTarget {
-    fun setLockScreen(bitmap: Bitmap)
-    fun clearLockScreen()
+    /** False when the system quietly said no (device policy, an unsupported phone). */
+    fun setLockScreen(bitmap: Bitmap): Boolean
+    fun clearLockScreen(): Boolean
 }
 
 class AndroidWallpaperTarget(context: Context) : WallpaperTarget {
     private val manager = WallpaperManager.getInstance(context)
 
-    override fun setLockScreen(bitmap: Bitmap) {
-        manager.setBitmap(bitmap, null, true, WallpaperManager.FLAG_LOCK)
+    private fun allowed() = manager.isWallpaperSupported && manager.isSetWallpaperAllowed
+
+    override fun setLockScreen(bitmap: Bitmap): Boolean {
+        if (!allowed()) return false
+        return manager.setBitmap(bitmap, null, true, WallpaperManager.FLAG_LOCK) != 0
     }
 
-    override fun clearLockScreen() {
+    override fun clearLockScreen(): Boolean {
+        if (!allowed()) return false
         manager.clear(WallpaperManager.FLAG_LOCK)
+        return true
     }
 }
 
@@ -60,8 +66,7 @@ class AndroidWallpaperService(
         try {
             val (w, h) = screenSize()
             bitmap = render(w, h)
-            target.setLockScreen(bitmap)
-            WallpaperResult.Done
+            if (target.setLockScreen(bitmap)) WallpaperResult.Done else REFUSED
         } catch (e: SecurityException) {
             WallpaperResult.Failed("Android did not allow KATTAPPA to change the lock screen.")
         } catch (e: IOException) {
@@ -77,8 +82,7 @@ class AndroidWallpaperService(
 
     override suspend fun remove(): WallpaperResult = withContext(dispatcher) {
         try {
-            target.clearLockScreen()
-            WallpaperResult.Done
+            if (target.clearLockScreen()) WallpaperResult.Done else REFUSED
         } catch (e: SecurityException) {
             WallpaperResult.Failed("Android did not allow KATTAPPA to change the lock screen.")
         } catch (e: IOException) {
@@ -88,3 +92,5 @@ class AndroidWallpaperService(
         }
     }
 }
+
+private val REFUSED = WallpaperResult.Failed("Android did not allow KATTAPPA to change the lock screen.")

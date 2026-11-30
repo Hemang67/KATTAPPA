@@ -32,6 +32,7 @@ class VoiceCheckSupervisorTest {
     private val diagnostics = WakeWordDiagnostics()
     private val embedders = mutableListOf<CountingEmbedder>()
     private var factoryFails = false
+    private var duringBuild: (() -> Unit)? = null
     private val window = FloatArray(32_000) { 0.1f }
 
     private val store: VoicePrintStore by lazy {
@@ -46,6 +47,7 @@ class VoiceCheckSupervisorTest {
         modelInstalled = modelInstalled,
         prints = store,
         embedderFactory = {
+            duringBuild?.invoke()
             if (factoryFails) Result.failure(IllegalStateException("no model")) else Result.success(CountingEmbedder().also { embedders += it })
         },
         diagnostics = diagnostics,
@@ -104,7 +106,7 @@ class VoiceCheckSupervisorTest {
         enrol()
         val s = running()
         assertThat(s.current()).isNull()
-        assertThat((diagnostics.snapshot.value.voiceCheck as VoiceCheckState.OffBecause).reason).contains("could not be loaded")
+        assertThat((diagnostics.snapshot.value.voiceCheck as VoiceCheckState.Unusable).reason).contains("could not be loaded")
     }
 
     @Test fun deletingThePrint_dropsTheVerifier_andClosesTheModel() = runTest {
@@ -166,5 +168,41 @@ class VoiceCheckSupervisorTest {
         runCurrent()
         assertThat(embedders.single().closed).isTrue()
         assertThat(s.current()).isNull()
+    }
+
+    @Test fun rebuilding_keepsTheOldVerifier_untilTheNewOneIsReady_soNoStrangerWindowOpens() = runTest {
+        enrol()
+        val s = running()
+        val first = s.current()
+        var seen: DetectionVerifier? = null
+        duringBuild = { seen = s.current() }
+        store.save(VoicePrint(floatArrayOf(0f, 1f, 0f))) // re-enrol: the new verifier is being built...
+        runCurrent()
+        assertThat(seen).isSameInstanceAs(first) // ...and the old one was still in force while it was
+        assertThat(s.current()).isNotSameInstanceAs(first)
+        assertThat(embedders[0].closed).isTrue() // closed only after the swap
+    }
+
+    @Test fun anOlderRunEndingAfterANewerOneStarted_doesNotDropTheNewVerifier() = runTest {
+        enrol()
+        val s = supervisor()
+        val older = launch { s.run() }
+        runCurrent()
+        val newer = backgroundScope.launch { s.run() } // a new service instance starts using the same supervisor
+        runCurrent()
+        val current = s.current()
+        assertThat(current).isNotNull()
+        older.cancel() // the old service goes away afterwards
+        runCurrent()
+        assertThat(s.current()).isSameInstanceAs(current)
+        assertThat(embedders.last().closed).isFalse()
+        newer.cancel()
+    }
+
+    @Test fun aModelThatWillNotLoad_isReportedAsUnusable_notJustOff() = runTest {
+        factoryFails = true
+        enrol()
+        running()
+        assertThat(diagnostics.snapshot.value.voiceCheck).isInstanceOf(VoiceCheckState.Unusable::class.java)
     }
 }

@@ -51,6 +51,7 @@ class WakeWordListenerVerifierTest {
     private val detections = mutableListOf<String>()
     private var verifier: DetectionVerifier? = null
     private val sources = mutableListOf<CountingSource>()
+    private var skew = 0L // moves the listener's clock without suspending, like a blocking native call
 
     private fun TestScope.listener() = WakeWordListener(
         sourceFactory = { CountingSource().also { sources += it } },
@@ -59,7 +60,7 @@ class WakeWordListenerVerifierTest {
         phrases = { listOf("KATTAPPA") },
         sensitivity = { WakeWordSensitivity.Medium },
         callGuard = { false },
-        clock = { currentTime },
+        clock = { currentTime + skew },
         onDetected = { detections += it },
         verifier = { verifier },
         ringSamples = 4_800,
@@ -254,5 +255,23 @@ class WakeWordListenerVerifierTest {
         advanceTimeBy(300)
         assertThat(detections).containsExactly("KATTAPPA")
         assertThat(l.ringAllocations).isEqualTo(1) // allocated once, never again
+    }
+
+    @Test fun aBlockingVerifierThatOverruns_isIgnored_evenThoughItNeverSuspended() = runTest {
+        // A native call cannot be interrupted by the timeout, so the time it took is measured instead.
+        verifier = ScriptedVerifier { skew += 3_000; VerifyResult.Accepted(0.9f) }
+        hit = { if (it == 1) "KATTAPPA" else null }
+        val (l, _) = start()
+        advanceTimeBy(1_000)
+        assertThat(detections).isEmpty()
+        assertThat(l.stats.value.verifyErrors).isEqualTo(1)
+    }
+
+    @Test fun aVerifierThatTakesJustUnderTheLimit_isStillAccepted() = runTest {
+        verifier = ScriptedVerifier { skew += 900; VerifyResult.Accepted(0.9f) }
+        hit = { if (it == 1) "KATTAPPA" else null }
+        start()
+        advanceTimeBy(1_000)
+        assertThat(detections).containsExactly("KATTAPPA")
     }
 }

@@ -198,6 +198,7 @@ class WakeWordListener(
         val window = audio.last(verifyWindowSamples)
         val moment = epoch.get()
         verifying = checkScope?.launch(verifyContext) {
+            val started = clock()
             val result = try {
                 withTimeoutOrNull(verifyTimeoutMillis) { v.verify(window) } ?: VerifyResult.Error
             } catch (e: CancellationException) {
@@ -207,12 +208,14 @@ class WakeWordListener(
             }
             // The microphone was handed over, the wake word stopped or the verifier changed meanwhile: that moment is over.
             if (epoch.get() != moment || conversationPause) return@launch
-            when (result) {
+            // A blocking call cannot be interrupted by the timeout, so what it took is measured: late means ignored.
+            val checked = if (result !is VerifyResult.Error && clock() - started > verifyTimeoutMillis) VerifyResult.Error else result
+            when (checked) {
                 is VerifyResult.Accepted -> {
-                    mutableStats.update { it.copy(lastScore = result.score) }
+                    mutableStats.update { it.copy(lastScore = checked.score) }
                     register(phrase)
                 }
-                is VerifyResult.Rejected -> mutableStats.update { it.copy(rejected = it.rejected + 1, lastScore = result.score) }
+                is VerifyResult.Rejected -> mutableStats.update { it.copy(rejected = it.rejected + 1, lastScore = checked.score) }
                 VerifyResult.Error -> mutableStats.update { it.copy(verifyErrors = it.verifyErrors + 1) }
             }
         }

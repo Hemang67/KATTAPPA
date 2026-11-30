@@ -24,6 +24,9 @@ sealed interface EnrolSample {
 /** What Settings needs to enrol the owner: one recording at a time. */
 interface VoiceEnroller {
     suspend fun recordOne(phrase: String): EnrolSample
+
+    /** Ends a walk: lets go of the voice model that was loaded for it. Safe to call twice. */
+    fun close() {}
 }
 
 /** Five good recordings become one voice print. */
@@ -44,29 +47,38 @@ class RecordingVoiceEnroller(
     private val modelPresent: () -> Boolean,
     private val readContext: CoroutineContext = EmptyCoroutineContext,
 ) : VoiceEnroller {
+    /** Loaded on the first recording of a walk and kept for the rest of it (loading takes a moment). */
+    private var loaded: SpeakerEmbedder? = null
+
+    override fun close() {
+        loaded?.close()
+        loaded = null
+    }
 
     override suspend fun recordOne(phrase: String): EnrolSample {
         if (!modelPresent()) return EnrolSample.Failed("Download the voice model first.")
         pause.pause()
         val source = sourceFactory()
-        var engine: SpeakerEmbedder? = null
         try {
-            if (!source.start()) return EnrolSample.NoMicrophone
-            engine = embedder().getOrNull() ?: return EnrolSample.Failed("The voice model could not be loaded.")
-            val recording = withContext(readContext) { source.readSamples(RECORD_SAMPLES) }
-            val window = loudestWindow(recording, WINDOW_SAMPLES)
-            if (clippedFraction(window) > MAX_CLIPPED_FRACTION) return EnrolSample.TooLoud
-            if (rms(window) < MIN_RMS) return EnrolSample.TooQuiet
-            val embedding = withContext(readContext) { engine.embed(window, WakeWordAudio.SAMPLE_RATE) }
-                ?: return EnrolSample.Failed("The voice model could not read that recording.")
-            return EnrolSample.Good(VoiceMatch.normalise(embedding))
+            // All of it off the calling (main) thread: opening the microphone and loading the model both take a moment.
+            return withContext(readContext) {
+                if (!source.start()) return@withContext EnrolSample.NoMicrophone
+                val engine = loaded ?: embedder().getOrNull()?.also { loaded = it }
+                    ?: return@withContext EnrolSample.Failed("The voice model could not be loaded.")
+                val recording = source.readSamples(RECORD_SAMPLES)
+                val window = loudestWindow(recording, WINDOW_SAMPLES)
+                if (clippedFraction(window) > MAX_CLIPPED_FRACTION) return@withContext EnrolSample.TooLoud
+                if (rms(window) < MIN_RMS) return@withContext EnrolSample.TooQuiet
+                val embedding = engine.embed(window, WakeWordAudio.SAMPLE_RATE)
+                    ?: return@withContext EnrolSample.Failed("The voice model could not read that recording.")
+                EnrolSample.Good(VoiceMatch.normalise(embedding))
+            }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             return EnrolSample.Failed("The microphone or the voice model stopped working. Please try again.")
         } finally {
             source.close()
-            engine?.close()
             pause.resume()
         }
     }

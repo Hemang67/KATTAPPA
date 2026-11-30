@@ -12,6 +12,10 @@ import kotlinx.coroutines.launch
  * owner's switch is on, the speaker model is on the phone and a readable print exists, and drops it (closing the model)
  * the moment any of those goes away. Switching it off never loads the model at all. Nothing here keeps audio.
  *
+ * A new verifier is built BEFORE the old one is let go, so re-enrolling never opens a window in which anyone is
+ * accepted. Only one [run] owns the verifier at a time: a service that is shutting down cannot drop the verifier a
+ * newer service has just built.
+ *
  * The wake word is by definition enabled while the service runs, so only the model and the enrolment can be missing.
  */
 class VoiceCheckSupervisor(
@@ -22,45 +26,61 @@ class VoiceCheckSupervisor(
     private val embedderFactory: () -> Result<SpeakerEmbedder>,
     private val diagnostics: WakeWordDiagnostics,
 ) {
+    private val lock = Any()
     @Volatile private var verifier: DetectionVerifier? = null
+    @Volatile private var owner: Any? = null
     @Volatile private var live = Strictness.Medium
 
     /** The verifier to use right now, or null for "anyone" (read by the listener on every audio chunk). */
     fun current(): DetectionVerifier? = verifier
 
-    /** Runs until cancelled; the verifier is closed on the way out. */
+    /** Runs until cancelled; the verifier it owns is closed on the way out. */
     suspend fun run() = coroutineScope {
+        val me = Any()
+        synchronized(lock) { owner = me }
         launch { strictness.collect { live = it } }
         try {
             combine(switchOn, modelInstalled, prints.version) { on, installed, _ -> on to installed }
-                .collect { (on, installed) -> rebuild(on, installed) }
+                .collect { (on, installed) -> rebuild(me, on, installed) }
         } finally {
-            drop()
+            synchronized(lock) {
+                if (owner === me) {
+                    owner = null
+                    swap(null)
+                }
+            }
         }
     }
 
-    private fun rebuild(on: Boolean, installed: Boolean) {
-        drop()
-        if (!on) {
-            diagnostics.reportVoiceCheck(VoiceCheckState.Off)
-            return
-        }
+    private fun rebuild(me: Any, on: Boolean, installed: Boolean) {
+        if (!on) return settle(me, null, VoiceCheckState.Off)
         val print = prints.load()
         when (onlyMyVoiceMissing(switchOn = true, wakeWordEnabled = true, modelInstalled = installed, enrolled = print != null)) {
-            OnlyMyVoiceMissing.Model -> return report("the voice model is not downloaded")
-            OnlyMyVoiceMissing.Enrolment -> return report("your voice is not enrolled yet")
-            OnlyMyVoiceMissing.WakeWord, null -> Unit
+            OnlyMyVoiceMissing.Model -> return settle(me, null, VoiceCheckState.OffBecause("the voice model is not downloaded"))
+            OnlyMyVoiceMissing.Enrolment -> return settle(me, null, VoiceCheckState.OffBecause("your voice is not enrolled yet"))
+            OnlyMyVoiceMissing.WakeWord, OnlyMyVoiceMissing.ModelUnusable, null -> Unit
         }
-        val embedder = embedderFactory().getOrNull() ?: return report("the voice model could not be loaded")
-        verifier = EmbeddingVerifier(embedder, print!!) { live }
-        diagnostics.reportVoiceCheck(VoiceCheckState.On)
+        // Built first (it takes a moment), swapped in afterwards.
+        val embedder = embedderFactory().getOrNull()
+            ?: return settle(me, null, VoiceCheckState.Unusable("the voice model could not be loaded"))
+        settle(me, EmbeddingVerifier(embedder, print!!, strictness = { live }), VoiceCheckState.On)
     }
 
-    private fun report(reason: String) = diagnostics.reportVoiceCheck(VoiceCheckState.OffBecause(reason))
+    /** Applies the result only if this run still owns the verifier; otherwise the result is thrown away. */
+    private fun settle(me: Any, next: DetectionVerifier?, state: VoiceCheckState) {
+        synchronized(lock) {
+            if (owner !== me) {
+                next?.close()
+                return
+            }
+            swap(next)
+            diagnostics.reportVoiceCheck(state)
+        }
+    }
 
-    private fun drop() {
+    private fun swap(next: DetectionVerifier?) {
         val old = verifier
-        verifier = null
+        verifier = next
         old?.close()
     }
 }

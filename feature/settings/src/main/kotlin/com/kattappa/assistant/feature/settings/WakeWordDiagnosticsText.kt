@@ -28,6 +28,7 @@ fun wakeWordDiagnosticsLines(s: WakeWordSnapshot, formatTime: (Long) -> String =
         VoiceCheckState.Off -> "Voice check: off"
         VoiceCheckState.On -> "Voice check: on"
         is VoiceCheckState.OffBecause -> "Voice check: off (${v.reason})"
+        is VoiceCheckState.Unusable -> "Voice check: NOT WORKING (${v.reason}); anyone can wake KATTAPPA"
     },
 ) + if (s.voiceCheck == VoiceCheckState.On || s.rejected > 0 || s.verifyErrors > 0) {
     listOfNotNull(

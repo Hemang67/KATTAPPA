@@ -13,13 +13,16 @@ private class FakeTarget : WallpaperTarget {
     var lockBitmaps = mutableListOf<Bitmap>()
     var clears = 0
     var failWith: Exception? = null
-    override fun setLockScreen(bitmap: Bitmap) {
+    var accepts = true
+    override fun setLockScreen(bitmap: Bitmap): Boolean {
         failWith?.let { throw it }
         lockBitmaps += bitmap
+        return accepts
     }
-    override fun clearLockScreen() {
+    override fun clearLockScreen(): Boolean {
         failWith?.let { throw it }
         clears++
+        return accepts
     }
 }
 
@@ -83,5 +86,14 @@ class WallpaperServiceTest {
         assertThat(target.lockBitmaps).isEmpty()
         assertThat(target.clears).isEqualTo(0)
         assertThat(rendered).isEmpty()
+    }
+
+    @Test fun aSystemThatRefusesQuietly_isNotReportedAsSuccess() = runTest {
+        target.accepts = false // device policy or an unsupported phone: no exception, just a "no"
+        val applied = service.apply()
+        assertThat(applied).isInstanceOf(WallpaperResult.Failed::class.java)
+        assertThat((applied as WallpaperResult.Failed).reason).contains("not allow")
+        val removed = service.remove()
+        assertThat(removed).isInstanceOf(WallpaperResult.Failed::class.java)
     }
 }
