@@ -9,6 +9,9 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.material3.MaterialTheme
@@ -89,12 +92,15 @@ fun OverlayScreen(state: OverlayUiState, onCoreTap: () -> Unit, onDismiss: () ->
 
 @Composable
 private fun Subtitles(userLine: String?, replyLine: String?) {
-    Column(Modifier.fillMaxWidth().padding(top = 24.dp).height(96.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+    Column(
+        Modifier.fillMaxWidth().padding(top = 24.dp).heightIn(min = 96.dp, max = 240.dp).verticalScroll(rememberScrollState()),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
         if (userLine != null) {
             Text("“$userLine”", style = MaterialTheme.typography.bodyMedium, color = KattappaColors.muted, textAlign = TextAlign.Center, maxLines = 2)
         }
         if (replyLine != null) {
-            Text(replyLine, style = MaterialTheme.typography.bodyLarge, color = KattappaColors.text, textAlign = TextAlign.Center, maxLines = 3)
+            Text(replyLine, style = MaterialTheme.typography.bodyLarge, color = KattappaColors.text, textAlign = TextAlign.Center)
         }
     }
 }

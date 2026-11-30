@@ -19,6 +19,9 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -219,11 +222,14 @@ fun HomeScreen(
 
 @Composable
 private fun Subtitles(userLine: String?, replyLine: String?) {
+    // A reply can be long (the morning briefing is several sentences): it is shown in full and scrolls inside this
+    // area instead of being cut off after two lines.
     Column(
         Modifier
             .fillMaxWidth()
             .padding(top = 10.dp)
-            .height(84.dp),
+            .heightIn(min = 84.dp, max = 220.dp)
+            .verticalScroll(rememberScrollState()),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         if (userLine != null) {
@@ -241,8 +247,6 @@ private fun Subtitles(userLine: String?, replyLine: String?) {
                 replyLine,
                 style = MaterialTheme.typography.bodyLarge,
                 color = KattappaColors.text,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
                 textAlign = TextAlign.Center,
             )
         }

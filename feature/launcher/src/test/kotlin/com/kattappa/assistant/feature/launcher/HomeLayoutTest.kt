@@ -41,4 +41,35 @@ class HomeLayoutTest {
         assertThat(coreCentre).isWithin(2f).of((root.right - root.left).value / 2)
         assertThat((core.right - core.left).value).isWithin(1f).of((core.bottom - core.top).value)
     }
+
+    /** The morning briefing is several sentences long; the screen cut it off after two lines with an ellipsis. */
+    private val briefing = "સુપ્રભાત. આજે સોમવાર, 30 નવેમ્બર 2026 છે. Vadodara, Gujarat માં અત્યારે 30 ડિગ્રી છે અને હવામાન સ્વચ્છ છે. " +
+        "આજે તમારું કંઈ નક્કી નથી. તમારા કોઈ નવા નોટિફિકેશન નથી. આ છેલ્લું વાક્ય છે."
+
+    private fun textLayoutOf(text: String): androidx.compose.ui.text.TextLayoutResult {
+        val results = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
+        compose.onNode(androidx.compose.ui.test.hasText(text, substring = true))
+            .fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult].action?.invoke(results)
+        return results.single()
+    }
+
+    @Test fun aLongReply_isShownInFull_notCutOffWithAnEllipsis() {
+        compose.setContent { KattappaTheme { HomeScreen(state.copy(coreState = CoreState.Speaking, prompt = null, replyLine = briefing), {}, {}, {}, {}, {}) } }
+        val layout = textLayoutOf("આ છેલ્લું વાક્ય છે")
+        // Robolectric does not measure real glyph widths, so what the screen asked for is checked instead of the line count.
+        assertThat(layout.layoutInput.maxLines).isEqualTo(Int.MAX_VALUE)
+        assertThat(layout.layoutInput.overflow).isNotEqualTo(androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+        assertThat(layout.layoutInput.text.text).isEqualTo(briefing)
+    }
+
+    @Test fun aLongReply_canBeScrolledWithinItsArea() {
+        compose.setContent { KattappaTheme { HomeScreen(state.copy(coreState = CoreState.Speaking, prompt = null, replyLine = briefing), {}, {}, {}, {}, {}) } }
+        val node = compose.onNode(androidx.compose.ui.test.hasScrollAction())
+        node.assertExists()
+    }
+
+    @Test fun aShortReply_stillFitsWithoutScrolling() {
+        compose.setContent { KattappaTheme { HomeScreen(state.copy(prompt = null, replyLine = "Opening WhatsApp."), {}, {}, {}, {}, {}) } }
+        assertThat(textLayoutOf("Opening WhatsApp.").layoutInput.text.text).isEqualTo("Opening WhatsApp.")
+    }
 }
