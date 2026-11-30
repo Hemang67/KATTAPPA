@@ -18,5 +18,9 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v5
 
+      # The sherpa-onnx native libraries are not committed: fetch the pinned, checksum-verified copy.
+      - name: Fetch the voice libraries
+        run: bash tools/fetch-sherpa.sh
+
       - name: Unit tests, lint and debug build
         run: ./gradlew testDebugUnitTest :core:common:test :domain:test lintDebug assembleDebug --console=plain

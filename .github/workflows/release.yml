@@ -23,6 +23,10 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v5
 
+      # The sherpa-onnx native libraries are not committed: fetch the pinned, checksum-verified copy.
+      - name: Fetch the voice libraries
+        run: bash tools/fetch-sherpa.sh
+
       - name: Check the tag matches the app version
         run: |
           TAG_VERSION="${GITHUB_REF_NAME#v}"
