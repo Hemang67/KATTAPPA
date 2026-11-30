@@ -18,6 +18,8 @@ gh secret set KATTAPPA_KEY_ALIAS --body kattappa
 grep '^keyPassword=' keystore.properties | cut -d= -f2- | tr -d '\n' | gh secret set KATTAPPA_KEY_PASSWORD
 ```
 
+Both workflows first run `bash tools/fetch-sherpa.sh`, which downloads the pinned sherpa-onnx libraries and refuses them if the checksum differs.
+
 The release workflow builds with `-Pkattappa.updateRepo=<this repository>`, so released apps check the repository that built them. Nothing needs editing.
 
 ## Each release

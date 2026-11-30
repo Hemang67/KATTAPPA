@@ -14,8 +14,8 @@ It is a personal project, installed from this repository's GitHub Releases, and 
 | 2 | Voice: speech recognition and spoken replies (EN/HI/GU) | Built and unit-tested; on-phone check pending |
 | 3 | Phone actions: apps, contacts, calls, SMS/WhatsApp/Telegram handoff | Built and unit-tested; on-phone check pending |
 | 4 | Assistant: power-button activation, notifications, calendar, weather, morning briefing (each opt-in, off by default) | Built and unit-tested; on-phone check pending |
-| 5 | "Hey Kattappa" wake word, "Only my voice", lock-screen wallpaper | Planned |
-| 6 | First public release (v1.0.0) | Planned |
+| 5 | "Hey Kattappa" wake word, "Only my voice", lock-screen wallpaper | Built and unit-tested; on-phone check pending |
+| 6 | First public release (v1.0.0) | Released; see the changelog |
 
 KATTAPPA listens, understands and acts in English, Hindi and Gujarati: open apps, call, message (WhatsApp, WhatsApp Business, Telegram, SMS), search, flashlight, volume, alarms and timers, the time and date. It never sends a message for you (you tap send), opens the dialler for calls unless you turn on direct calling, reads back any number you say, and tells you plainly when something didn't work. Phase 4 adds weather, today's calendar, reading your latest messages, a morning briefing and a power-button shortcut. **All five are off until you turn them on** in Settings › Assistant features; each asks for its permission only then and does nothing while off. Notification text lives in memory only. Phase 5a adds an opt-in wake word ("Hey Kattappa"), a listening overlay that also works over the lock screen, and safe-while-locked rules. Phase 5b adds an optional "Only my voice" check on the wake word (off by default) and an optional HUD lock-screen wallpaper. Long-press the core to type instead of speaking.
 
@@ -29,7 +29,15 @@ Android 12 or newer is required. Updates are installed only if they are signed w
 
 ## Build
 
-Requirements: JDK 17 or 21, and the Android SDK with platform 37.2. The Gradle wrapper downloads Gradle 9.8.1.
+Requirements: JDK 17 or 21, bash, curl, and the Android SDK with platform 37.2. The Gradle wrapper downloads Gradle 9.8.1.
+
+The wake-word libraries (sherpa-onnx, pinned and checksum-verified) are not stored in git. Fetch them once before the first build:
+
+```bash
+bash tools/fetch-sherpa.sh
+```
+
+Then:
 
 ```bash
 ./gradlew testDebugUnitTest :core:common:test :domain:test   # all unit tests

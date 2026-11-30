@@ -2,6 +2,16 @@
 
 All notable changes to KATTAPPA. Each version's section becomes its GitHub release notes, which the app shows before you install the update.
 
+## [1.0.0] - 2026-11-30
+
+The first public release. Everything from the earlier builds, in one app: a voice-first home screen you talk to in English, Hindi or Gujarati.
+
+- **Speak or type** to open apps, call, message (WhatsApp, WhatsApp Business, Telegram, SMS; you always tap send), search, and use the flashlight, volume, alarms, timers, the time and the date. It tells you plainly when something did not work.
+- **Optional extras, all off until you switch them on:** weather, today's calendar, reading your latest messages, a morning briefing, the power-button shortcut, the "Hey Kattappa" wake word with a lock-screen overlay, "Only my voice" for the wake word, and a HUD lock-screen wallpaper. Each asks for its permission only when you turn it on.
+- **Local first.** Speech recognition and replies use Android's own services; no account, no paid keys, no analytics. Nothing is backed up to the cloud.
+- **Updates itself** from this repository's releases: it checks the download's fingerprint, package name, version and signing key before installing.
+- Fixes since 0.6.0: a long reply such as the morning briefing is now shown in full and scrolls, instead of being cut off after two lines; the release build now keeps the speech libraries intact.
+
 ## [0.6.0] - 2026-11-30
 
 Phase 5b: "Only my voice", and an optional lock-screen wallpaper. **Both are off / untouched until you ask.**
