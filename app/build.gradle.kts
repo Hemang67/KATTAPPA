@@ -68,6 +68,12 @@ android {
     buildTypes {
         debug {
             applicationIdSuffix = ".debug"
+            // `-Pkattappa.minifyDebug=true` runs the release shrinker on a debug build (it has the emulator's x86_64
+            // libraries), so shrinker mistakes can be found on the emulator; the release build only runs on an arm64 phone.
+            if (project.findProperty("kattappa.minifyDebug") == "true") {
+                isMinifyEnabled = true
+                proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            }
             // Debug builds are signed with the per-machine debug key: no pin (the installed-key check still applies).
             buildConfigField("String", "UPDATE_CERT_SHA256", quoted(""))
         }

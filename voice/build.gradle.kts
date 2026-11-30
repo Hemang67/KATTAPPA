@@ -7,6 +7,7 @@ android {
     namespace = "com.kattappa.assistant.voice"
     defaultConfig {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        consumerProguardFiles("consumer-rules.pro")
     }
 }
 
