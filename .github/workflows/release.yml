@@ -54,7 +54,7 @@ jobs:
           KATTAPPA_KEY_ALIAS: ${{ secrets.KATTAPPA_KEY_ALIAS }}
           KATTAPPA_KEY_PASSWORD: ${{ secrets.KATTAPPA_KEY_PASSWORD }}
         # The updater checks the repository that built it.
-        run: ./gradlew testReleaseUnitTest assembleRelease -Pkattappa.updateRepo="$GITHUB_REPOSITORY" --console=plain
+        run: ./gradlew testDebugUnitTest :core:common:test :domain:test assembleRelease -Pkattappa.updateRepo="$GITHUB_REPOSITORY" --console=plain
 
       - name: Refuse to publish an APK signed with any other key
         run: |

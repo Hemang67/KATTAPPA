@@ -724,7 +724,7 @@ Steps:
   - on push tags `v*.*.*`, with `permissions: contents: write`
   - fail unless `${GITHUB_REF_NAME#v}` equals the `kattappa.versionName` in `gradle.properties`
   - decode `KATTAPPA_KEYSTORE_BASE64` to `$RUNNER_TEMP/release.jks`
-  - `./gradlew testReleaseUnitTest assembleRelease`
+  - `./gradlew testDebugUnitTest :core:common:test :domain:test assembleRelease`
   - copy the APK to `kattappa-X.Y.Z.apk`; `sha256sum kattappa-X.Y.Z.apk > kattappa-X.Y.Z.apk.sha256`
   - extract the `## [X.Y.Z]` section of `CHANGELOG.md` to notes
   - `gh release create vX.Y.Z kattappa-X.Y.Z.apk kattappa-X.Y.Z.apk.sha256 --title "KATTAPPA X.Y.Z" --notes-file notes.md`
