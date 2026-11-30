@@ -7,6 +7,14 @@ import com.kattappa.assistant.domain.speech.SpeechToTextEngine
 import com.kattappa.assistant.domain.speech.TextToSpeechEngine
 import com.kattappa.assistant.voice.stt.AndroidSpeechEngine
 import com.kattappa.assistant.voice.tts.AndroidTtsEngine
+import com.kattappa.assistant.voice.speaker.EncryptedVoicePrintStore
+import com.kattappa.assistant.voice.speaker.RecordingVoiceEnroller
+import com.kattappa.assistant.voice.speaker.SherpaSpeakerEmbedder
+import com.kattappa.assistant.voice.speaker.SpeakerModel
+import com.kattappa.assistant.voice.speaker.SpeakerModelStore
+import com.kattappa.assistant.voice.speaker.VoiceEnroller
+import com.kattappa.assistant.voice.speaker.VoicePrintStore
+import com.kattappa.assistant.voice.speaker.keystoreCipher
 import com.kattappa.assistant.voice.wakeword.AndroidAudioSource
 import com.kattappa.assistant.voice.wakeword.MicArbiter
 import com.kattappa.assistant.voice.wakeword.PronunciationListener
@@ -49,6 +57,32 @@ object VoiceModule {
     @Singleton
     fun wakeWordModelStore(@ApplicationContext context: Context, http: OkHttpClient): WakeWordModelStore =
         WakeWordModelStore(File(context.filesDir, "wakeword"), http)
+
+    /** The speaker model for "Only my voice": its own folder, downloaded only when the owner turns that option on. */
+    @Provides
+    @Singleton
+    fun speakerModelStore(@ApplicationContext context: Context, http: OkHttpClient): SpeakerModelStore =
+        SpeakerModelStore(WakeWordModelStore(File(context.filesDir, "speaker"), http, SpeakerModel.spec))
+
+    /** The enrolled voice: one encrypted file, key in the Android Keystore. Nothing exists until the owner enrols. */
+    @Provides
+    @Singleton
+    fun voicePrintStore(@ApplicationContext context: Context): VoicePrintStore =
+        EncryptedVoicePrintStore(File(File(context.filesDir, "speaker"), "voice.print"), keystoreCipher())
+
+    @Provides
+    @Singleton
+    fun voiceEnroller(
+        @ApplicationContext context: Context,
+        model: SpeakerModelStore,
+        arbiter: MicArbiter,
+    ): VoiceEnroller = RecordingVoiceEnroller(
+        sourceFactory = { AndroidAudioSource(context) },
+        embedder = { SherpaSpeakerEmbedder.create(model.modelFile()) },
+        pause = arbiter,
+        modelPresent = model::isInstalled,
+        readContext = Dispatchers.IO,
+    )
 
     @Provides
     fun wakeWordModelControl(store: WakeWordModelStore): WakeWordModelControl = store

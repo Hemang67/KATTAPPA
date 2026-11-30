@@ -16,6 +16,13 @@ import com.kattappa.assistant.briefing.BriefingNotice
 import com.kattappa.assistant.briefing.BriefingNotifier
 import com.kattappa.assistant.briefing.BriefingScheduler
 import com.kattappa.assistant.briefing.FeatureSync
+import com.kattappa.assistant.voice.speaker.SherpaSpeakerEmbedder
+import com.kattappa.assistant.voice.speaker.SpeakerModelStore
+import com.kattappa.assistant.voice.speaker.Strictness
+import com.kattappa.assistant.voice.speaker.VoiceCheckSupervisor
+import com.kattappa.assistant.voice.speaker.VoicePrintStore
+import com.kattappa.assistant.voice.wakeword.DownloadState
+import com.kattappa.assistant.voice.wakeword.WakeWordDiagnostics
 import com.kattappa.assistant.voice.wakeword.WakeWordRunner
 import com.kattappa.assistant.voice.wakeword.WakeWordTrigger
 import com.kattappa.assistant.wakeword.AppVisibility
@@ -53,7 +60,9 @@ import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import java.time.LocalDateTime
 import javax.inject.Singleton
 
@@ -166,6 +175,23 @@ object AppModule {
     /** The diagnostics "simulate a detection" button goes through the same router as a real detection. */
     @Provides
     fun wakeWordTrigger(router: DetectionRouter): WakeWordTrigger = WakeWordTrigger { router.onDetected() }
+
+    /** Keeps "Only my voice" in step with the switch, the speaker model and the enrolment while the service runs. */
+    @Provides
+    @Singleton
+    fun voiceCheckSupervisor(
+        settings: SettingsRepository,
+        model: SpeakerModelStore,
+        prints: VoicePrintStore,
+        diagnostics: WakeWordDiagnostics,
+    ): VoiceCheckSupervisor = VoiceCheckSupervisor(
+        switchOn = settings.settings.map { it.onlyMyVoiceOn }.distinctUntilChanged(),
+        strictness = settings.settings.map { s -> Strictness.entries.firstOrNull { it.name == s.onlyMyVoiceStrictness } ?: Strictness.Medium }.distinctUntilChanged(),
+        modelInstalled = model.state.map { it is DownloadState.Installed }.distinctUntilChanged(),
+        prints = prints,
+        embedderFactory = { SherpaSpeakerEmbedder.create(model.modelFile()) },
+        diagnostics = diagnostics,
+    )
 
     @Provides
     fun wakeDetections(router: DetectionRouter): WakeDetections = WakeDetections { router.onDetected() }

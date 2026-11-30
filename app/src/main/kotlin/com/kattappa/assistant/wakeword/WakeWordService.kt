@@ -19,6 +19,7 @@ import com.kattappa.assistant.domain.Phrases
 import com.kattappa.assistant.domain.feature.AssistantFeature
 import com.kattappa.assistant.domain.feature.FeatureGate
 import com.kattappa.assistant.domain.feature.WakeWordSensitivity
+import com.kattappa.assistant.voice.speaker.VoiceCheckSupervisor
 import com.kattappa.assistant.voice.wakeword.AndroidAudioSource
 import com.kattappa.assistant.voice.wakeword.AudioSource
 import com.kattappa.assistant.voice.wakeword.DownloadState
@@ -54,6 +55,8 @@ class WakeWordDeps(
     val readDispatcher: CoroutineDispatcher = Dispatchers.IO,
     val chunkDelayMillis: Long = 0,
     val diagnostics: WakeWordDiagnostics = WakeWordDiagnostics(),
+    /** "Only my voice": null (or a supervisor that is off) means anyone's wake word is accepted. */
+    val voiceCheck: VoiceCheckSupervisor? = null,
 )
 
 interface WakeWordDepsProvider {
@@ -134,6 +137,8 @@ class WakeWordService : Service() {
             onDetected = deps.onDetected,
             modelPresent = { deps.modelStore.state.value is DownloadState.Installed },
             learned = { learned },
+            verifier = { deps.voiceCheck?.current() },
+            verifyContext = deps.readDispatcher,
             readContext = deps.readDispatcher,
             chunkDelayMillis = deps.chunkDelayMillis,
         )
@@ -148,6 +153,7 @@ class WakeWordService : Service() {
             }
         }
         scope.launch { combine(wake.state, wake.stats) { s, st -> s to st }.collect { (s, st) -> deps.diagnostics.report(s, st) } }
+        deps.voiceCheck?.let { check -> scope.launch { check.run() } }
         scope.launch { wake.run() }
         scope.launch {
             // Losing the assistant role (or anything else the gate needs) while KATTAPPA is in the background must not

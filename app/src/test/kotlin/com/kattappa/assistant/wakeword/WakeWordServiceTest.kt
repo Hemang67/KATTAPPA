@@ -16,6 +16,16 @@ import com.kattappa.assistant.voice.wakeword.KeywordDetector
 import com.kattappa.assistant.voice.wakeword.KeywordDetectorFactory
 import com.kattappa.assistant.voice.wakeword.MicArbiter
 import com.kattappa.assistant.voice.wakeword.WakeWordModel
+import com.kattappa.assistant.voice.wakeword.WakeWordDiagnostics
+import com.kattappa.assistant.voice.wakeword.VoiceCheckState
+import com.kattappa.assistant.voice.speaker.AesGcmCipher
+import com.kattappa.assistant.voice.speaker.EncryptedVoicePrintStore
+import com.kattappa.assistant.voice.speaker.SpeakerEmbedder
+import com.kattappa.assistant.voice.speaker.Strictness
+import com.kattappa.assistant.voice.speaker.VoiceCheckSupervisor
+import com.kattappa.assistant.voice.speaker.VoicePrint
+import kotlinx.coroutines.flow.MutableStateFlow
+import javax.crypto.spec.SecretKeySpec
 import com.kattappa.assistant.voice.wakeword.WakeWordModelStore
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
@@ -57,9 +67,10 @@ private class FakeSource : AudioSource {
     }
 }
 
-private class FakeDetector : KeywordDetector {
+private class FakeDetector(private val hit: (Int) -> String? = { null }) : KeywordDetector {
     var closed = false
-    override fun accept(samples: FloatArray, sampleRate: Int): String? = null
+    private var calls = 0
+    override fun accept(samples: FloatArray, sampleRate: Int): String? = hit(calls++)
     override fun close() {
         closed = true
     }
@@ -77,6 +88,9 @@ class WakeWordServiceTest {
     private var gateOpen = true
     private val detections = mutableListOf<String>()
     private lateinit var arbiter: MicArbiter
+    private var detectorHit: (Int) -> String? = { null }
+    private var voiceCheck: VoiceCheckSupervisor? = null
+    private val diagnostics = WakeWordDiagnostics()
 
     @Before fun setUp() {
         val dir = Files.createTempDirectory("wakeword-test").toFile()
@@ -93,10 +107,12 @@ class WakeWordServiceTest {
             modelStore = store,
             onDetected = { detections += it },
             audioSource = { FakeSource().also { sources += it } },
-            detectorFactory = KeywordDetectorFactory { _, _, _, _ -> Result.success(FakeDetector().also { detectors += it }) },
+            detectorFactory = KeywordDetectorFactory { _, _, _, _ -> Result.success(FakeDetector(detectorHit).also { detectors += it }) },
             dispatcher = StandardTestDispatcher(scheduler),
             readDispatcher = StandardTestDispatcher(scheduler),
             chunkDelayMillis = 100,
+            diagnostics = diagnostics,
+            voiceCheck = voiceCheck,
         )
     }
 
@@ -210,5 +226,85 @@ class WakeWordServiceTest {
         scheduler.advanceTimeBy(WakeWordService.GATE_RECHECK_MILLIS + 1_000)
         scheduler.runCurrent()
         assertThat(shadowOf(controller.get()).isStoppedBySelf).isTrue()
+    }
+
+    // ---- "Only my voice" in the running service
+
+    private class FixedEmbedder(val vector: FloatArray) : SpeakerEmbedder {
+        override fun embed(audio: FloatArray, sampleRate: Int): FloatArray = vector
+        override fun close() = Unit
+    }
+
+    private fun voiceCheckWith(embedding: FloatArray, switchOn: Boolean = true, enrolled: Boolean = true): VoiceCheckSupervisor {
+        val store = EncryptedVoicePrintStore(java.io.File(Files.createTempDirectory("print").toFile(), "p"), AesGcmCipher { SecretKeySpec(ByteArray(32) { 5 }, "AES") })
+        if (enrolled) store.save(VoicePrint(floatArrayOf(1f, 0f, 0f)))
+        return VoiceCheckSupervisor(
+            switchOn = MutableStateFlow(switchOn),
+            strictness = MutableStateFlow(Strictness.Medium),
+            modelInstalled = MutableStateFlow(true),
+            prints = store,
+            embedderFactory = { Result.success(FixedEmbedder(embedding)) },
+            diagnostics = diagnostics,
+        )
+    }
+
+    private fun reinstall() = install(settings, WakeWordModelStore(Files.createTempDirectory("wakeword-test").toFile().also(::installFakeModel), OkHttpClient()))
+
+    @Test fun anotherVoice_isTurnedAway_andCounted() {
+        detectorHit = { if (it == 12) "KATTAPPA" else null }
+        voiceCheck = voiceCheckWith(floatArrayOf(0f, 1f, 0f))
+        reinstall()
+        val controller = build().create().startCommand(0, 1)
+        scheduler.advanceTimeBy(2_500)
+        scheduler.runCurrent()
+        assertThat(detections).isEmpty()
+        assertThat(diagnostics.snapshot.value.rejected).isEqualTo(1)
+        controller.destroy()
+    }
+
+    @Test fun theOwnersVoice_isAccepted() {
+        detectorHit = { if (it == 12) "KATTAPPA" else null }
+        voiceCheck = voiceCheckWith(floatArrayOf(1f, 0f, 0f))
+        reinstall()
+        val controller = build().create().startCommand(0, 1)
+        scheduler.advanceTimeBy(2_500)
+        scheduler.runCurrent()
+        assertThat(detections).containsExactly("KATTAPPA")
+        controller.destroy()
+    }
+
+    @Test fun whenTheCheckIsOff_anyoneIsAccepted() {
+        detectorHit = { if (it == 12) "KATTAPPA" else null }
+        voiceCheck = voiceCheckWith(floatArrayOf(0f, 1f, 0f), switchOn = false) // a voice that would be rejected
+        reinstall()
+        val controller = build().create().startCommand(0, 1)
+        scheduler.advanceTimeBy(2_500)
+        scheduler.runCurrent()
+        assertThat(detections).containsExactly("KATTAPPA")
+        assertThat(diagnostics.snapshot.value.voiceCheck).isEqualTo(VoiceCheckState.Off)
+        controller.destroy()
+    }
+
+    @Test fun notEnrolled_anyoneIsAccepted_andItIsReported() {
+        detectorHit = { if (it == 12) "KATTAPPA" else null }
+        voiceCheck = voiceCheckWith(floatArrayOf(0f, 1f, 0f), enrolled = false)
+        reinstall()
+        val controller = build().create().startCommand(0, 1)
+        scheduler.advanceTimeBy(2_500)
+        scheduler.runCurrent()
+        assertThat(detections).containsExactly("KATTAPPA")
+        assertThat(diagnostics.snapshot.value.voiceCheck).isInstanceOf(VoiceCheckState.OffBecause::class.java)
+        controller.destroy()
+    }
+
+    @Test fun noVoiceCheckAtAll_behavesAsBefore() {
+        detectorHit = { if (it == 12) "KATTAPPA" else null }
+        voiceCheck = null
+        reinstall()
+        val controller = build().create().startCommand(0, 1)
+        scheduler.advanceTimeBy(2_500)
+        scheduler.runCurrent()
+        assertThat(detections).containsExactly("KATTAPPA")
+        controller.destroy()
     }
 }
