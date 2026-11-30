@@ -2,6 +2,10 @@
 
 All notable changes to KATTAPPA. Each version's section becomes its GitHub release notes, which the app shows before you install the update.
 
+## [1.0.1] - 2026-11-30
+
+A small maintenance release. It changes nothing you will notice; it confirms that updating from 1.0.0 works end to end (download, fingerprint check, install).
+
 ## [1.0.0] - 2026-11-30
 
 The first public release. Everything from the earlier builds, in one app: a voice-first home screen you talk to in English, Hindi or Gujarati.
