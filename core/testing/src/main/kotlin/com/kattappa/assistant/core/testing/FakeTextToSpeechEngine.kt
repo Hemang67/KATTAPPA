@@ -6,7 +6,7 @@ import com.kattappa.assistant.domain.speech.TextToSpeechEngine
 import com.kattappa.assistant.domain.speech.VoiceOption
 import kotlinx.coroutines.CompletableDeferred
 
-data class Spoken(val text: String, val language: AppLanguage, val voiceId: String?, val pitch: Float)
+data class Spoken(val text: String, val language: AppLanguage, val voiceId: String?, val pitch: Float, val loud: Boolean = false)
 
 /** Records what was spoken. With [hang], speak() lasts until stop() and then reports Interrupted. */
 class FakeTextToSpeechEngine(
@@ -21,8 +21,8 @@ class FakeTextToSpeechEngine(
 
     override suspend fun voices(language: AppLanguage): List<VoiceOption> = voices[language].orEmpty()
 
-    override suspend fun speak(text: String, language: AppLanguage, voiceId: String?, pitch: Float): SpeakResult {
-        spoken += Spoken(text, language, voiceId, pitch)
+    override suspend fun speak(text: String, language: AppLanguage, voiceId: String?, pitch: Float, loud: Boolean): SpeakResult {
+        spoken += Spoken(text, language, voiceId, pitch, loud)
         if (!hang) return result
         val done = CompletableDeferred<Unit>().also { speaking = it }
         done.await()

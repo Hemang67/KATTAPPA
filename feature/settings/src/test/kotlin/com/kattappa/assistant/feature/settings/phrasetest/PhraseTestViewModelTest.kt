@@ -43,12 +43,12 @@ class PhraseTestViewModelTest {
     private fun viewModel() = PhraseTestViewModel(stt, settings, writer)
 
     @Test fun startsAtTheFirstPhraseOfTheSelectedLanguage() = runTest(dispatcher) {
-        settings = InMemorySettingsRepository(AssistantSettings(language = AppLanguage.GUJARATI))
+        settings = InMemorySettingsRepository(AssistantSettings(language = AppLanguage.ENGLISH))
         val s = viewModel().state.value
-        assertThat(s.language).isEqualTo(AppLanguage.GUJARATI)
+        assertThat(s.language).isEqualTo(AppLanguage.ENGLISH)
         assertThat(s.index).isEqualTo(0)
         assertThat(s.total).isEqualTo(30)
-        assertThat(s.phrase).isEqualTo(PhraseTestSet.gu.first())
+        assertThat(s.phrase).isEqualTo(PhraseTestSet.en.first())
     }
 
     @Test fun listen_scores_writes_andNextAdvances() = runTest(dispatcher) {
@@ -86,9 +86,9 @@ class PhraseTestViewModelTest {
         stt.script += listOf(SttEvent.Final(listOf("open WhatsApp"), null))
         val vm = viewModel()
         vm.listen()
-        vm.selectLanguage(AppLanguage.HINDI)
+        vm.selectLanguage(AppLanguage.ENGLISH)
         assertThat(vm.state.value.index).isEqualTo(0)
-        assertThat(vm.state.value.phrase).isEqualTo(PhraseTestSet.hi.first())
+        assertThat(vm.state.value.phrase).isEqualTo(PhraseTestSet.en.first())
         assertThat(vm.state.value.summary.attempted).isEqualTo(0)
     }
 
@@ -106,10 +106,10 @@ class PhraseTestViewModelTest {
 
     @Test fun csvWriter_writesHeaderOnceAndAppends() {
         val writer = CsvPhraseResultWriter(tmp.root)
-        writer.append(AppLanguage.HINDI, score("हाँ", listOf("हां")))
-        writer.append(AppLanguage.HINDI, score("नहीं", listOf("नहीं")))
-        val file = java.io.File(writer.location(AppLanguage.HINDI)!!)
-        assertThat(file.name).matches("""hi-IN-\d{8}-\d{4}\.csv""")
+        writer.append(AppLanguage.ENGLISH, score("हाँ", listOf("हां")))
+        writer.append(AppLanguage.ENGLISH, score("नहीं", listOf("नहीं")))
+        val file = java.io.File(writer.location(AppLanguage.ENGLISH)!!)
+        assertThat(file.name).matches("""en-IN-\d{8}-\d{4}\.csv""")
         val lines = file.readLines()
         assertThat(lines.first()).isEqualTo("expected,heard_1,heard_2,heard_3,exact,similarity")
         assertThat(lines).hasSize(3)

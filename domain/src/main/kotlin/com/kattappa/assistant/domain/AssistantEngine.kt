@@ -25,6 +25,10 @@ sealed interface AssistantAction {
     data class WebSearch(val query: String) : AssistantAction
     data class Flashlight(val on: Boolean) : AssistantAction
     data class Volume(val change: VolumeChange) : AssistantAction
+    data class Brightness(val change: com.kattappa.assistant.domain.command.BrightnessChange) : AssistantAction
+    data class Media(val key: com.kattappa.assistant.domain.command.MediaKey) : AssistantAction
+    data object BatteryLevel : AssistantAction
+    data class PhoneAction(val action: com.kattappa.assistant.domain.command.GlobalPhoneAction) : AssistantAction
     data class SetAlarm(val time: ClockTime) : AssistantAction
     data class SetTimer(val seconds: Int) : AssistantAction
     data class OpenSystemSettings(val panel: SystemPanel) : AssistantAction
@@ -37,6 +41,9 @@ sealed interface AssistantAction {
 /** What really happened when an action was carried out. */
 sealed interface ActionResult {
     data object Done : ActionResult
+
+    /** Done, with something to say (the battery level). */
+    data class Value(val text: String) : ActionResult
 
     /** Another app was opened with the request; what happens next is up to the owner or that app. */
     data object HandedOff : ActionResult
@@ -65,6 +72,8 @@ data class EngineReply(
     val action: AssistantAction = AssistantAction.None,
     val listenAgain: Boolean = false,
     val prompt: ConversationPrompt? = null,
+    /** Spoken at a raised volume: the owner asked for it to be heard (notifications, for one). */
+    val loud: Boolean = false,
 )
 
 /** Understands what was said and decides what to do and say. Returns null for blank input. */

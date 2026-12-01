@@ -2,6 +2,7 @@ package com.kattappa.assistant.feature.launcher
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.kattappa.assistant.core.common.HomeTheme
 import com.kattappa.assistant.core.data.SettingsRepository
 import com.kattappa.assistant.core.designsystem.motion.CoreState
 import com.kattappa.assistant.domain.ActionExecutor
@@ -22,6 +23,7 @@ import com.kattappa.assistant.domain.feature.briefingDue
 import com.kattappa.assistant.domain.feature.WakeWordPause
 import com.kattappa.assistant.domain.speech.SpeechToTextEngine
 import com.kattappa.assistant.domain.speech.TextToSpeechEngine
+import com.kattappa.assistant.integration.system.Haptics
 import com.kattappa.assistant.integration.system.SystemStatus
 import com.kattappa.assistant.integration.system.SystemStatusReader
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -32,6 +34,9 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
@@ -58,6 +63,8 @@ class HomeViewModel @Inject constructor(
     private val resync: FeatureResync,
     private val startup: StartupInitializer,
     wakeWord: WakeWordPause,
+    private val haptics: Haptics,
+    private val phone: com.kattappa.assistant.integration.phone.PhoneControl,
 ) : ViewModel() {
 
     private val conversation = ConversationController(
@@ -80,8 +87,10 @@ class HomeViewModel @Inject constructor(
     /** What can wake KATTAPPA right now: the wake word and the power button follow their real gate state. */
     private val liveCapabilities = MutableStateFlow(capabilities)
 
-    val state: StateFlow<HomeUiState> = combine(conversation.state, status, typing, liveCapabilities, ::toUiState)
-        .stateIn(viewModelScope, SharingStarted.Eagerly, toUiState(ConversationState(), status.value, false, capabilities))
+    private val theme = settings.settings.map { it.homeTheme }.distinctUntilChanged()
+
+    val state: StateFlow<HomeUiState> = combine(conversation.state, status, typing, liveCapabilities, theme, ::toUiState)
+        .stateIn(viewModelScope, SharingStarted.Eagerly, toUiState(ConversationState(), status.value, false, capabilities, HomeTheme.ReactorCore))
 
     private val eventChannel = Channel<HomeEvent>(Channel.BUFFERED)
     val events: Flow<HomeEvent> = eventChannel.receiveAsFlow()
@@ -99,6 +108,27 @@ class HomeViewModel @Inject constructor(
             }
         }
         viewModelScope.launch { settings.settings.collect { refreshCapabilities() } }
+        // Home has no buttons: a missing permission opens Android's own dialog straight away.
+        viewModelScope.launch {
+            conversation.state.map { it.prompt }.distinctUntilChanged().collect { prompt ->
+                when (prompt) {
+                    ConversationPrompt.MicPermission -> eventChannel.send(HomeEvent.RequestMicPermission)
+                    ConversationPrompt.ContactsPermission -> eventChannel.send(HomeEvent.RequestContactsPermission)
+                    ConversationPrompt.CallPermission -> eventChannel.send(HomeEvent.RequestCallPermission)
+                    else -> Unit
+                }
+            }
+        }
+        // Wordless feedback: a tick when listening or speaking starts, a double tick when something needs attention.
+        viewModelScope.launch {
+            state.map { it.coreState }.distinctUntilChanged().drop(1).collect { core ->
+                when (core) {
+                    CoreState.Listening, CoreState.Speaking -> haptics.tick()
+                    CoreState.Attention -> haptics.double()
+                    else -> Unit
+                }
+            }
+        }
         viewModelScope.launch {
             launchRequests.requests.collect { request ->
                 when (request) {
@@ -192,9 +222,29 @@ class HomeViewModel @Inject constructor(
 
     fun onCoreTap() = conversation.onCoreTap()
 
-    fun onCoreLongPress() {
-        conversation.cancel()
-        typing.value = true
+    /**
+     * The owner's way to start (or stop) listening by hand. When voice input is not available the same gesture opens
+     * the typing bar instead.
+     */
+    fun onOwnerListen() {
+        if (liveCapabilities.value.voiceInput) {
+            conversation.onCoreTap()
+        } else {
+            conversation.cancel()
+            typing.value = true
+        }
+    }
+
+    /**
+     * Two quick taps on Home lock the phone, but only while "Phone lock" is on and its accessibility service is running
+     * (the gate checks both, every time). Listening stops first so the microphone is never left open behind a locked screen.
+     */
+    fun onDoubleTapLock() {
+        viewModelScope.launch {
+            if (!features.gate.isEnabled(AssistantFeature.PhoneLock)) return@launch
+            conversation.cancel()
+            phone.lockScreen()
+        }
     }
 
     fun onTypingDismiss() {
@@ -206,39 +256,6 @@ class HomeViewModel @Inject constructor(
         typing.value = false
         conversation.onTyped(text)
     }
-
-    fun onStatusTap() {
-        when (statusLine(status.value).fix) {
-            StatusFix.HomeRole -> eventChannel.trySend(HomeEvent.FixHomeRole)
-            StatusFix.Microphone -> eventChannel.trySend(HomeEvent.RequestMicPermission)
-            null -> Unit
-        }
-    }
-
-    fun onPromptAction() {
-        when (val prompt = state.value.prompt) {
-            ConversationPrompt.MicPermission -> eventChannel.trySend(HomeEvent.RequestMicPermission)
-            is ConversationPrompt.Download -> {
-                stt.requestOfflineDownload(prompt.language)
-                conversation.dismissPrompt()
-            }
-            is ConversationPrompt.OnlineConsent -> viewModelScope.launch {
-                settings.setOnlineSpeechConsent(prompt.language, allowed = true)
-                conversation.dismissPrompt()
-                conversation.onCoreTap()
-            }
-            is ConversationPrompt.VoiceMissing -> {
-                eventChannel.trySend(HomeEvent.InstallVoiceData)
-                conversation.dismissPrompt()
-            }
-            ConversationPrompt.ContactsPermission -> eventChannel.trySend(HomeEvent.RequestContactsPermission)
-            ConversationPrompt.CallPermission -> eventChannel.trySend(HomeEvent.RequestCallPermission)
-            ConversationPrompt.RecognizerMissing -> conversation.dismissPrompt()
-            null -> Unit
-        }
-    }
-
-    fun onPromptDismiss() = conversation.dismissPrompt()
 
     /** [canAskAgain] is false once Android stops showing the permission dialog (denied for good). */
     fun onMicPermissionResult(granted: Boolean, canAskAgain: Boolean) {
@@ -264,25 +281,21 @@ class HomeViewModel @Inject constructor(
         if (granted) conversation.onCoreTap()
     }
 
-    private fun toUiState(c: ConversationState, s: SystemStatus, isTyping: Boolean, capabilities: Capabilities): HomeUiState {
-        val line = statusLine(s)
+    private fun toUiState(c: ConversationState, s: SystemStatus, isTyping: Boolean, capabilities: Capabilities, theme: HomeTheme): HomeUiState {
+        val needsFixing = statusLine(s).warning || c.prompt != null
         return HomeUiState(
             coreState = when {
                 c.prompt != null -> CoreState.Attention
                 c.phase == ConversationPhase.Listening -> CoreState.Listening
                 c.phase == ConversationPhase.Understanding -> CoreState.Understanding
                 c.phase == ConversationPhase.Speaking -> CoreState.Speaking
+                needsFixing -> CoreState.Attention
                 else -> CoreState.Idle
             },
-            headline = homeHeadline(capabilities),
-            hint = homeHint(capabilities),
-            status = line.text,
-            statusWarning = line.warning,
+            theme = theme,
             typing = isTyping,
-            userLine = c.userLine,
-            replyLine = c.replyLine,
             level = c.level,
-            prompt = c.prompt,
+            attention = needsFixing,
         )
     }
 

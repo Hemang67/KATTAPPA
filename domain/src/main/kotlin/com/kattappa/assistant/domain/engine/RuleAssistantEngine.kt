@@ -193,7 +193,7 @@ class RuleAssistantEngine(
             is Command.OpenApp -> resolveApp(command.name, l)
             Command.OpenKattappaSettings -> EngineReply("", AssistantAction.OpenSettings)
             is Command.OpenSystemSettings -> EngineReply("", AssistantAction.OpenSystemSettings(command.panel))
-            is Command.Call -> withContact(command.target, Goal.Call, l)
+            is Command.Call -> callOrApp(command.target, l)
             is Command.CallNumber -> {
                 val number = e164India(command.digits) ?: command.digits
                 ask(Kind.ConfirmNumber(number), Phrases.confirmNumber(spokenDigits(number), l), Phrases.sayYesOrNo(l))
@@ -203,6 +203,10 @@ class RuleAssistantEngine(
             is Command.Message -> message(command, l)
             is Command.Flashlight -> EngineReply("", AssistantAction.Flashlight(command.on))
             is Command.Volume -> EngineReply("", AssistantAction.Volume(command.change))
+            is Command.Brightness -> EngineReply("", AssistantAction.Brightness(command.change))
+            is Command.Media -> EngineReply("", AssistantAction.Media(command.key))
+            Command.BatteryLevel -> EngineReply("", AssistantAction.BatteryLevel)
+            is Command.PhoneAction -> phoneAction(command.action, l)
             is Command.SetAlarm -> EngineReply("", AssistantAction.SetAlarm(command.time))
             is Command.SetTimer -> EngineReply("", AssistantAction.SetTimer(command.seconds))
             Command.TimeNow -> EngineReply(Phrases.timeNow(ClockTime(now.hour, now.minute), l))
@@ -219,6 +223,12 @@ class RuleAssistantEngine(
         }
     }
 
+    /** Pressing the lock button, taking a screenshot and the like need the Phone lock switch (and its accessibility service). */
+    private suspend fun phoneAction(action: com.kattappa.assistant.domain.command.GlobalPhoneAction, l: AppLanguage): EngineReply {
+        if (!features.gate.isEnabled(AssistantFeature.PhoneLock)) return EngineReply(Phrases.featureOff(AssistantFeature.PhoneLock, l))
+        return EngineReply("", AssistantAction.PhoneAction(action))
+    }
+
     private suspend fun weather(l: AppLanguage): EngineReply {
         if (!features.gate.isEnabled(AssistantFeature.Weather)) return EngineReply(Phrases.featureOff(AssistantFeature.Weather, l))
         return EngineReply(
@@ -230,10 +240,13 @@ class RuleAssistantEngine(
         )
     }
 
-    private suspend fun briefing(l: AppLanguage, now: LocalDateTime): EngineReply {
-        if (!features.gate.isEnabled(AssistantFeature.Briefing)) return EngineReply(Phrases.featureOff(AssistantFeature.Briefing, l))
-        return EngineReply(BriefingBuilder(features, { now }, features.zone).build(l))
-    }
+    /**
+     * "Today's briefing": the date, the weather and today's calendar, whenever it is asked for. It needs no briefing
+     * switch (that one is for the scheduled morning briefing); weather and calendar each follow their own switch, and a
+     * source that is off or locked is named, never skipped silently.
+     */
+    private suspend fun briefing(l: AppLanguage, now: LocalDateTime): EngineReply =
+        EngineReply(BriefingBuilder(features, { now }, features.zone).build(l, TODAYS_BRIEFING))
 
     private suspend fun readNotifications(from: String?, l: AppLanguage): EngineReply {
         if (!features.gate.isEnabled(AssistantFeature.Notifications)) return EngineReply(Phrases.featureOff(AssistantFeature.Notifications, l))
@@ -241,12 +254,12 @@ class RuleAssistantEngine(
         if (features.lock.isLocked()) return EngineReply(Phrases.needUnlock(l))
         val items = features.notifications.recent() // newest first
         if (from == null) {
-            return EngineReply(if (items.isEmpty()) Phrases.noNotifications(l) else Phrases.notificationsSummary(items, l))
+            return if (items.isEmpty()) EngineReply(Phrases.noNotifications(l)) else EngineReply(Phrases.notificationsSummary(items, l), loud = true)
         }
         val theirs = items.filter { item -> item.sender?.let { sameSender(from, it) } == true }
         if (theirs.isEmpty()) return EngineReply(Phrases.noNotificationsFrom(from, l))
         val latest = theirs.take(MAX_NOTIFICATIONS_READ).reversed() // oldest first reads naturally
-        return EngineReply(Phrases.notificationsFrom(theirs.first().sender!!, latest.map { it.text }, l))
+        return EngineReply(Phrases.notificationsFrom(theirs.first().sender!!, latest.map { it.text }, l), loud = true)
     }
 
     /** "harsh", "हर्ष" or "harsj" all find "Harsh Patel": the whole name or any single word of it, same rule as contacts. */
@@ -295,6 +308,20 @@ class RuleAssistantEngine(
     }
 
     // ---- people
+
+    /**
+     * "call of duty" is a call to "of duty" only when there is such a contact. When nobody by that name exists and the
+     * whole phrase is (or closely matches) an installed app's name, it is that app, not a contact search.
+     */
+    private suspend fun callOrApp(target: String, l: AppLanguage): EngineReply {
+        val phrase = "call $target"
+        val asApp = apps.resolve(phrase)
+        if (asApp is AppResolution.Found || asApp is AppResolution.Suggest) {
+            val asContact = contacts.resolve(target)
+            if (asContact is ContactResolution.NotFound || asContact == ContactResolution.NoPermission) return resolveApp(phrase, l)
+        }
+        return withContact(target, Goal.Call, l)
+    }
 
     private suspend fun withContact(target: String, goal: Goal, l: AppLanguage): EngineReply = when (val r = contacts.resolve(target)) {
         ContactResolution.NoPermission ->
@@ -416,6 +443,24 @@ class RuleAssistantEngine(
                 else -> EngineReply(Phrases.flashlight(action.on, l))
             }
             is AssistantAction.Volume -> EngineReply(Phrases.volume(action.change, l))
+            is AssistantAction.Brightness -> when (result) {
+                is ActionResult.NeedsPermission -> EngineReply(Phrases.brightnessNeedsAccess(l))
+                is ActionResult.Done, is ActionResult.HandedOff, is ActionResult.Value -> EngineReply(Phrases.brightness(action.change, l))
+                else -> EngineReply(Phrases.failed(l))
+            }
+            is AssistantAction.Media -> when (result) {
+                is ActionResult.Done, is ActionResult.HandedOff -> EngineReply(Phrases.media(action.key, l))
+                else -> EngineReply(Phrases.failed(l))
+            }
+            AssistantAction.BatteryLevel -> when (result) {
+                is ActionResult.Value -> EngineReply(Phrases.batteryLevel(result.text, l))
+                else -> EngineReply(Phrases.failed(l))
+            }
+            is AssistantAction.PhoneAction -> when (result) {
+                is ActionResult.Done, is ActionResult.HandedOff -> EngineReply(Phrases.phoneAction(action.action, l))
+                ActionResult.Unavailable -> EngineReply(Phrases.phoneLockUnavailable(l))
+                else -> EngineReply(Phrases.failed(l))
+            }
             is AssistantAction.SetAlarm -> when (result) {
                 is ActionResult.Done, is ActionResult.HandedOff -> EngineReply(Phrases.alarmSet(action.time, l))
                 else -> EngineReply(Phrases.failed(l))
@@ -424,7 +469,8 @@ class RuleAssistantEngine(
                 is ActionResult.Done, is ActionResult.HandedOff -> EngineReply(Phrases.timerSet(action.seconds, l))
                 else -> EngineReply(Phrases.failed(l))
             }
-            AssistantAction.OpenSettings, is AssistantAction.OpenSystemSettings -> EngineReply(Phrases.openingSettings(l))
+            AssistantAction.OpenSettings -> EngineReply(Phrases.openingSettings(l))
+            is AssistantAction.OpenSystemSettings -> EngineReply(Phrases.openingPanel(action.panel, l))
             AssistantAction.CheckUpdates -> EngineReply(Phrases.checkingUpdates(l))
             is AssistantAction.SetLanguage -> EngineReply(Phrases.languageChanged(action.language))
         }
@@ -436,6 +482,7 @@ class RuleAssistantEngine(
     private companion object {
         const val PENDING_TTL_MILLIS = 30_000L
         const val MAX_NOTIFICATIONS_READ = 3
+        val TODAYS_BRIEFING = setOf(com.kattappa.assistant.domain.feature.BriefingSource.Weather, com.kattappa.assistant.domain.feature.BriefingSource.Calendar)
 
         /** The same slightly-under-0.85 threshold the contact resolver uses. */
         const val NAME_THRESHOLD = 0.85 - 1e-9

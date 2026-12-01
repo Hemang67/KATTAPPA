@@ -52,7 +52,6 @@ class LauncherAppCatalog(
         cache?.takeIf { now - cachedAt < TTL_MILLIS }?.let { return@withContext it }
         val launcher = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
         val found = context.packageManager.launcherActivities(launcher)
-            .filter { it.activityInfo.packageName != context.packageName }
             .map { AppEntry(it.loadLabel(context.packageManager).toString(), it.activityInfo.packageName, it.activityInfo.name) }
             .distinctBy { it.packageName to it.activity }
             .sortedBy { it.label.lowercase() }

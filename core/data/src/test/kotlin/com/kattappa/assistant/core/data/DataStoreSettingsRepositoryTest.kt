@@ -6,6 +6,8 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import com.google.common.truth.Truth.assertThat
 import com.kattappa.assistant.core.common.AppLanguage
+import com.kattappa.assistant.core.common.HomeTheme
+import com.kattappa.assistant.core.common.LockTheme
 import com.kattappa.assistant.core.common.MessagingApp
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -47,13 +49,22 @@ class DataStoreSettingsRepositoryTest {
     }
 
     @Test fun setLanguage_persistsAcrossReopen() = runTest {
-        withRepository { repo, _ -> repo.setLanguage(AppLanguage.HINDI) }
-        withRepository { repo, _ -> assertThat(repo.settings.first().language).isEqualTo(AppLanguage.HINDI) }
+        withRepository { repo, _ -> repo.setLanguage(AppLanguage.ENGLISH) }
+        withRepository { repo, _ -> assertThat(repo.settings.first().language).isEqualTo(AppLanguage.ENGLISH) }
+    }
+
+    @Test fun storedHindiOrGujarati_readsAsEnglish() = runTest {
+        withRepository { repo, store ->
+            store.edit { it[stringPreferencesKey("language")] = "hi-IN" }
+            assertThat(repo.settings.first().language).isEqualTo(AppLanguage.ENGLISH)
+            store.edit { it[stringPreferencesKey("language")] = "gu-IN" }
+            assertThat(repo.settings.first().language).isEqualTo(AppLanguage.ENGLISH)
+        }
     }
 
     @Test fun allFields_roundTrip() = runTest {
         withRepository { repo, _ ->
-            repo.setLanguage(AppLanguage.GUJARATI)
+            repo.setLanguage(AppLanguage.ENGLISH)
             repo.setMessagingApp(MessagingApp.TELEGRAM)
             repo.setOnboardingCompleted(true)
             repo.setUpdateAutoCheck(false)
@@ -61,7 +72,7 @@ class DataStoreSettingsRepositoryTest {
         withRepository { repo, _ ->
             assertThat(repo.settings.first()).isEqualTo(
                 AssistantSettings(
-                    language = AppLanguage.GUJARATI,
+                    language = AppLanguage.ENGLISH,
                     messagingApp = MessagingApp.TELEGRAM,
                     onboardingCompleted = true,
                     updateAutoCheck = false,
@@ -84,13 +95,11 @@ class DataStoreSettingsRepositoryTest {
 
     @Test fun voices_roundTripPerLanguage() = runTest {
         withRepository { repo, _ ->
-            repo.setVoice(AppLanguage.HINDI, "hi-in-x-hie-local")
-            repo.setVoice(AppLanguage.GUJARATI, "gu-in-x-guf-local")
+            repo.setVoice(AppLanguage.ENGLISH, "en-in-x-ena-local")
         }
         withRepository { repo, _ ->
             assertThat(repo.settings.first().voiceIds).containsExactly(
-                AppLanguage.HINDI, "hi-in-x-hie-local",
-                AppLanguage.GUJARATI, "gu-in-x-guf-local",
+                AppLanguage.ENGLISH, "en-in-x-ena-local",
             )
         }
     }
@@ -117,18 +126,17 @@ class DataStoreSettingsRepositoryTest {
 
     @Test fun onlineConsent_addAndRemove() = runTest {
         withRepository { repo, _ ->
-            repo.setOnlineSpeechConsent(AppLanguage.GUJARATI, true)
-            repo.setOnlineSpeechConsent(AppLanguage.HINDI, true)
-            assertThat(repo.settings.first().onlineSpeechConsent).containsExactly(AppLanguage.GUJARATI, AppLanguage.HINDI)
-            repo.setOnlineSpeechConsent(AppLanguage.HINDI, false)
-            assertThat(repo.settings.first().onlineSpeechConsent).containsExactly(AppLanguage.GUJARATI)
+            repo.setOnlineSpeechConsent(AppLanguage.ENGLISH, true)
+            assertThat(repo.settings.first().onlineSpeechConsent).containsExactly(AppLanguage.ENGLISH)
+            repo.setOnlineSpeechConsent(AppLanguage.ENGLISH, false)
+            assertThat(repo.settings.first().onlineSpeechConsent).isEmpty()
         }
     }
 
     @Test fun unknownConsentTag_isIgnored() = runTest {
         withRepository { repo, store ->
             store.edit { it[stringSetPreferencesKey("online_speech")] = setOf("xx", "gu-IN") }
-            assertThat(repo.settings.first().onlineSpeechConsent).containsExactly(AppLanguage.GUJARATI)
+            assertThat(repo.settings.first().onlineSpeechConsent).isEmpty()
         }
     }
 
@@ -142,16 +150,79 @@ class DataStoreSettingsRepositoryTest {
 
     @Test fun inMemoryRepository_behavesTheSame() = runTest {
         val repo = InMemorySettingsRepository()
-        repo.setVoice(AppLanguage.HINDI, "v1")
+        repo.setVoice(AppLanguage.ENGLISH, "v1")
         repo.setVoiceDepth(2f)
-        repo.setOnlineSpeechConsent(AppLanguage.GUJARATI, true)
-        repo.setLanguage(AppLanguage.GUJARATI)
+        repo.setOnlineSpeechConsent(AppLanguage.ENGLISH, true)
+        repo.setLanguage(AppLanguage.ENGLISH)
         repo.setDirectCall(true)
         val s = repo.settings.first()
         assertThat(s.directCall).isTrue()
-        assertThat(s.voiceIds).containsExactly(AppLanguage.HINDI, "v1")
+        assertThat(s.voiceIds).containsExactly(AppLanguage.ENGLISH, "v1")
         assertThat(s.voiceDepth).isEqualTo(1.0f)
-        assertThat(s.onlineSpeechConsent).containsExactly(AppLanguage.GUJARATI)
-        assertThat(repo.current.language).isEqualTo(AppLanguage.GUJARATI)
+        assertThat(s.onlineSpeechConsent).containsExactly(AppLanguage.ENGLISH)
+        assertThat(repo.current.language).isEqualTo(AppLanguage.ENGLISH)
+    }
+
+    @Test fun homeTheme_defaultsToReactorCore() = runTest {
+        withRepository { repo, _ -> assertThat(repo.settings.first().homeTheme).isEqualTo(HomeTheme.ReactorCore) }
+    }
+
+    @Test fun setHomeTheme_persistsAcrossReopen() = runTest {
+        withRepository { repo, _ -> repo.setHomeTheme(HomeTheme.DoubleHelix) }
+        withRepository { repo, _ -> assertThat(repo.settings.first().homeTheme).isEqualTo(HomeTheme.DoubleHelix) }
+    }
+
+    @Test fun unknownStoredTheme_readsAsReactorCore() = runTest {
+        withRepository { repo, store ->
+            store.edit { it[stringPreferencesKey("home_theme")] = "Gone" }
+            assertThat(repo.settings.first().homeTheme).isEqualTo(HomeTheme.ReactorCore)
+        }
+    }
+
+    @Test fun inMemoryRepository_homeTheme_behavesTheSame() = runTest {
+        val repo = InMemorySettingsRepository()
+        repo.setHomeTheme(HomeTheme.VoiceRing)
+        assertThat(repo.settings.first().homeTheme).isEqualTo(HomeTheme.VoiceRing)
+    }
+
+    @Test fun lockTheme_defaultsToRadarSweep() = runTest {
+        withRepository { repo, _ -> assertThat(repo.settings.first().lockTheme).isEqualTo(LockTheme.RadarSweep) }
+    }
+
+    @Test fun setLockTheme_persistsAcrossReopen() = runTest {
+        withRepository { repo, _ -> repo.setLockTheme(LockTheme.PlanetHorizon) }
+        withRepository { repo, _ -> assertThat(repo.settings.first().lockTheme).isEqualTo(LockTheme.PlanetHorizon) }
+    }
+
+    @Test fun unknownStoredLockTheme_readsAsRadarSweep() = runTest {
+        withRepository { repo, store ->
+            store.edit { it[stringPreferencesKey("lock_theme")] = "Gone" }
+            assertThat(repo.settings.first().lockTheme).isEqualTo(LockTheme.RadarSweep)
+        }
+    }
+
+    @Test fun inMemoryRepository_lockTheme_behavesTheSame() = runTest {
+        val repo = InMemorySettingsRepository()
+        repo.setLockTheme(LockTheme.TargetLock)
+        assertThat(repo.settings.first().lockTheme).isEqualTo(LockTheme.TargetLock)
+    }
+
+    @Test fun phoneLock_isOffByDefault_persists_andJoinsTheSwitchedOnFeatures() = runTest {
+        withRepository { repo, _ ->
+            assertThat(repo.settings.first().phoneLockOn).isFalse()
+            repo.setFeatureOn("PhoneLock", true)
+        }
+        withRepository { repo, _ ->
+            val s = repo.settings.first()
+            assertThat(s.phoneLockOn).isTrue()
+            assertThat(s.switchedOnFeatures()).contains(com.kattappa.assistant.domain.feature.AssistantFeature.PhoneLock)
+        }
+    }
+
+    @Test fun inMemoryRepository_phoneLock_behavesTheSame() = runTest {
+        val repo = InMemorySettingsRepository()
+        repo.setFeatureOn("PhoneLock", true)
+        assertThat(repo.settings.first().phoneLockOn).isTrue()
+        assertThat(repo.settings.first().wakeWordOn).isFalse()
     }
 }

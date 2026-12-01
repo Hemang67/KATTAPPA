@@ -89,15 +89,15 @@ class SettingsViewModelTest {
                 override suspend fun recordOne(phrase: String) = com.kattappa.assistant.voice.speaker.EnrolSample.NoMicrophone
             },
             object : com.kattappa.assistant.integration.wallpaper.WallpaperService {
-                override suspend fun apply() = com.kattappa.assistant.integration.wallpaper.WallpaperResult.Done
+                override suspend fun apply(picture: ((Int, Int) -> android.graphics.Bitmap)?) = com.kattappa.assistant.integration.wallpaper.WallpaperResult.Done
                 override suspend fun remove() = com.kattappa.assistant.integration.wallpaper.WallpaperResult.Done
             },
         )
 
     @Test fun initialState_reflectsRepositoryAndSystem() = runTest(dispatcher) {
-        settings = InMemorySettingsRepository(AssistantSettings(language = AppLanguage.HINDI, messagingApp = MessagingApp.SMS))
+        settings = InMemorySettingsRepository(AssistantSettings(language = AppLanguage.ENGLISH, messagingApp = MessagingApp.SMS))
         val s = viewModel().state.value
-        assertThat(s.language).isEqualTo(AppLanguage.HINDI)
+        assertThat(s.language).isEqualTo(AppLanguage.ENGLISH)
         assertThat(s.messagingApp).isEqualTo(MessagingApp.SMS)
         assertThat(s.isDefaultHome).isTrue()
         assertThat(s.versionName).isEqualTo("0.1.0")
@@ -107,10 +107,31 @@ class SettingsViewModelTest {
 
     @Test fun setLanguage_persists() = runTest(dispatcher) {
         val vm = viewModel()
-        vm.setLanguage(AppLanguage.GUJARATI)
+        vm.setLanguage(AppLanguage.ENGLISH)
         advanceUntilIdle()
-        assertThat(settings.current.language).isEqualTo(AppLanguage.GUJARATI)
-        assertThat(vm.state.value.language).isEqualTo(AppLanguage.GUJARATI)
+        assertThat(settings.current.language).isEqualTo(AppLanguage.ENGLISH)
+        assertThat(vm.state.value.language).isEqualTo(AppLanguage.ENGLISH)
+    }
+
+    @Test fun setHomeTheme_persists_andTheStateFollows() = runTest(dispatcher) {
+        val vm = viewModel()
+        advanceUntilIdle()
+        assertThat(vm.state.value.homeTheme).isEqualTo(com.kattappa.assistant.core.common.HomeTheme.ReactorCore)
+        vm.setHomeTheme(com.kattappa.assistant.core.common.HomeTheme.DoubleHelix)
+        advanceUntilIdle()
+        assertThat(settings.current.homeTheme).isEqualTo(com.kattappa.assistant.core.common.HomeTheme.DoubleHelix)
+        assertThat(vm.state.value.homeTheme).isEqualTo(com.kattappa.assistant.core.common.HomeTheme.DoubleHelix)
+    }
+
+    @Test fun microphoneGranted_followsTheSystemStatus() = runTest(dispatcher) {
+        status = status.copy(microphoneGranted = false)
+        val vm = viewModel()
+        advanceUntilIdle()
+        assertThat(vm.state.value.microphoneGranted).isFalse()
+        status = status.copy(microphoneGranted = true)
+        vm.onResume()
+        advanceUntilIdle()
+        assertThat(vm.state.value.microphoneGranted).isTrue()
     }
 
     @Test fun setAutoCheck_persists() = runTest(dispatcher) {
@@ -225,21 +246,13 @@ class SettingsViewModelTest {
         VoiceOption(id, "Voice $n", l, offline = true)
 
     @Test fun voices_listedForSelectedLanguage_andSelectionPersists() = runTest(dispatcher) {
-        settings = InMemorySettingsRepository(AssistantSettings(language = AppLanguage.HINDI))
-        tts.voices = mapOf(AppLanguage.HINDI to listOf(voice("h1", AppLanguage.HINDI, 1), voice("h2", AppLanguage.HINDI, 2)))
+        settings = InMemorySettingsRepository(AssistantSettings(language = AppLanguage.ENGLISH))
+        tts.voices = mapOf(AppLanguage.ENGLISH to listOf(voice("h1", AppLanguage.ENGLISH, 1), voice("h2", AppLanguage.ENGLISH, 2)))
         val vm = viewModel()
         assertThat(vm.state.value.voiceOptions.map { it.id }).containsExactly("h1", "h2").inOrder()
         vm.selectVoice("h2")
-        assertThat(settings.current.voiceIds[AppLanguage.HINDI]).isEqualTo("h2")
+        assertThat(settings.current.voiceIds[AppLanguage.ENGLISH]).isEqualTo("h2")
         assertThat(vm.state.value.selectedVoiceId).isEqualTo("h2")
-    }
-
-    @Test fun voices_followTheLanguage() = runTest(dispatcher) {
-        tts.voices = mapOf(AppLanguage.GUJARATI to listOf(voice("g1", AppLanguage.GUJARATI, 1)))
-        val vm = viewModel()
-        assertThat(vm.state.value.voiceOptions).isEmpty()
-        vm.setLanguage(AppLanguage.GUJARATI)
-        assertThat(vm.state.value.voiceOptions.map { it.id }).containsExactly("g1")
     }
 
     @Test fun depth_persists() = runTest(dispatcher) {
@@ -251,42 +264,25 @@ class SettingsViewModelTest {
 
     @Test fun preview_speaksSampleWithChosenVoiceAndDepth() = runTest(dispatcher) {
         settings = InMemorySettingsRepository(
-            AssistantSettings(language = AppLanguage.GUJARATI, voiceIds = mapOf(AppLanguage.GUJARATI to "g1"), voiceDepth = 0.8f),
+            AssistantSettings(language = AppLanguage.ENGLISH, voiceIds = mapOf(AppLanguage.ENGLISH to "g1"), voiceDepth = 0.8f),
         )
         val vm = viewModel()
         vm.previewVoice()
-        assertThat(tts.spoken).containsExactly(Spoken(Phrases.sample(AppLanguage.GUJARATI), AppLanguage.GUJARATI, "g1", 0.8f))
-    }
-
-    @Test fun speechStatus_readForAllThreeLanguages() = runTest(dispatcher) {
-        stt.availabilityOf = {
-            when (it) {
-                AppLanguage.ENGLISH -> SpeechAvailability.InstalledOffline
-                AppLanguage.HINDI -> SpeechAvailability.DownloadableOffline
-                AppLanguage.GUJARATI -> SpeechAvailability.OnlineOnly
-            }
-        }
-        val vm = viewModel()
-        vm.onResume()
-        assertThat(vm.state.value.speech).containsExactly(
-            LanguageSpeech(AppLanguage.ENGLISH, SpeechAvailability.InstalledOffline, onlineConsent = false),
-            LanguageSpeech(AppLanguage.HINDI, SpeechAvailability.DownloadableOffline, onlineConsent = false),
-            LanguageSpeech(AppLanguage.GUJARATI, SpeechAvailability.OnlineOnly, onlineConsent = false),
-        ).inOrder()
+        assertThat(tts.spoken).containsExactly(Spoken(Phrases.sample(AppLanguage.ENGLISH), AppLanguage.ENGLISH, "g1", 0.8f))
     }
 
     @Test fun onlineConsent_toggles() = runTest(dispatcher) {
         val vm = viewModel()
-        vm.setOnlineConsent(AppLanguage.GUJARATI, allowed = true)
-        assertThat(vm.state.value.speech.single { it.language == AppLanguage.GUJARATI }.onlineConsent).isTrue()
-        vm.setOnlineConsent(AppLanguage.GUJARATI, allowed = false)
+        vm.setOnlineConsent(AppLanguage.ENGLISH, allowed = true)
+        assertThat(vm.state.value.speech.single { it.language == AppLanguage.ENGLISH }.onlineConsent).isTrue()
+        vm.setOnlineConsent(AppLanguage.ENGLISH, allowed = false)
         assertThat(settings.current.onlineSpeechConsent).isEmpty()
     }
 
     @Test fun downloadSpeech_requestsThePack() = runTest(dispatcher) {
         val vm = viewModel()
-        vm.downloadSpeech(AppLanguage.HINDI)
-        assertThat(stt.downloads).containsExactly(AppLanguage.HINDI)
+        vm.downloadSpeech(AppLanguage.ENGLISH)
+        assertThat(stt.downloads).containsExactly(AppLanguage.ENGLISH)
     }
 
     @Test fun availabilityText_everyValue() {

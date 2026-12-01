@@ -39,6 +39,8 @@ class FeatureRequirementsReader(
         AssistantFeature.Briefing -> Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU || granted(Manifest.permission.POST_NOTIFICATIONS)
         // The weather needs a saved place, which lives in settings; the gate wiring checks it there.
         AssistantFeature.Weather -> true
+        // Phone lock presses buttons through KATTAPPA's accessibility service, which the owner must switch on in Android.
+        AssistantFeature.PhoneLock -> com.kattappa.assistant.integration.phone.isAccessibilityServiceEnabled(context)
     }
 
     private fun assistantRoleHeld() = context.getSystemService(RoleManager::class.java)?.isRoleHeld(RoleManager.ROLE_ASSISTANT) == true

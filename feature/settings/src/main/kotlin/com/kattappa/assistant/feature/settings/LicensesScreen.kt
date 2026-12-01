@@ -31,6 +31,7 @@ private val LIBRARIES = listOf(
 )
 
 private val FONTS = listOf(
+    "Zen Dots" to "licenses/OFL-ZenDots.txt",
     "Orbitron" to "licenses/OFL-Orbitron.txt",
     "Exo 2" to "licenses/OFL-Exo2.txt",
 )

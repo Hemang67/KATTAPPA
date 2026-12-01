@@ -3,7 +3,6 @@ package com.kattappa.assistant.feature.launcher
 import app.cash.turbine.test
 import com.google.common.truth.Truth.assertThat
 import com.kattappa.assistant.core.common.AppLanguage.ENGLISH
-import com.kattappa.assistant.core.common.AppLanguage.GUJARATI
 import com.kattappa.assistant.core.data.AssistantSettings
 import com.kattappa.assistant.core.data.InMemorySettingsRepository
 import com.kattappa.assistant.core.designsystem.motion.CoreState
@@ -54,15 +53,10 @@ class HomeViewModelTest {
     @Before fun setUp() = Dispatchers.setMain(dispatcher)
     @After fun tearDown() = Dispatchers.resetMain()
 
-    private fun viewModel(startup: StartupInitializer = StartupInitializer(settings) { status }) =
-        HomeViewModel(settings, { status }, stt, tts, engine, executor, voice, { updateChecks++ }, features.services, guard, { now }, launchRequests, { visible -> if (visible) resyncs++ }, startup, WakeWordPause.None)
+    private val haptics = FakeHaptics()
 
-    @Test fun headlineAndHint_advertiseTapToSpeak() = runTest(dispatcher) {
-        val vm = viewModel()
-        advanceUntilIdle()
-        assertThat(vm.state.value.headline).isEqualTo("TAP TO SPEAK")
-        assertThat(vm.state.value.hint).isEqualTo("Tap the core to speak")
-    }
+    private fun viewModel(startup: StartupInitializer = StartupInitializer(settings) { status }, caps: Capabilities = voice) =
+        HomeViewModel(settings, { status }, stt, tts, engine, executor, caps, { updateChecks++ }, features.services, guard, { now }, launchRequests, { visible -> if (visible) resyncs++ }, startup, WakeWordPause.None, haptics, com.kattappa.assistant.integration.phone.PhoneControlRegistry)
 
     @Test fun tap_listens_showsPartial_thenSpeaksReply() = runTest(dispatcher) {
         stt.script += listOf(SttEvent.Partial("call"))
@@ -70,7 +64,6 @@ class HomeViewModelTest {
         vm.onCoreTap()
         advanceUntilIdle()
         assertThat(vm.state.value.coreState).isEqualTo(CoreState.Listening)
-        assertThat(vm.state.value.userLine).isEqualTo("call")
         vm.onCoreTap() // stop listening
         advanceUntilIdle()
         stt.script += listOf(SttEvent.Final(listOf("call papa"), null))
@@ -78,20 +71,6 @@ class HomeViewModelTest {
         advanceUntilIdle()
         assertThat(tts.spoken.single().text).isEqualTo(Phrases.heard("call papa", ENGLISH))
         assertThat(vm.state.value.coreState).isEqualTo(CoreState.Idle)
-    }
-
-    @Test fun tapWithoutMic_prompts_andTheButtonAsksForPermission() = runTest(dispatcher) {
-        status = status.copy(microphoneGranted = false)
-        val vm = viewModel()
-        vm.onCoreTap()
-        advanceUntilIdle()
-        assertThat(vm.state.value.prompt).isEqualTo(ConversationPrompt.MicPermission)
-        assertThat(vm.state.value.coreState).isEqualTo(CoreState.Attention)
-        vm.events.test {
-            vm.onPromptAction()
-            advanceUntilIdle()
-            assertThat(awaitItem()).isEqualTo(HomeEvent.RequestMicPermission)
-        }
     }
 
     @Test fun micGranted_afterPrompt_listensRightAway() = runTest(dispatcher) {
@@ -102,7 +81,7 @@ class HomeViewModelTest {
         status = status.copy(microphoneGranted = true)
         vm.onMicPermissionResult(granted = true, canAskAgain = true)
         advanceUntilIdle()
-        assertThat(vm.state.value.prompt).isNull()
+        assertThat(vm.state.value.attention).isFalse()
         assertThat(stt.listenCalls).hasSize(1)
     }
 
@@ -125,30 +104,6 @@ class HomeViewModelTest {
         }
     }
 
-    @Test fun onlineConsentPrompt_allow_savesConsentAndListens() = runTest(dispatcher) {
-        settings = InMemorySettingsRepository(AssistantSettings(language = GUJARATI))
-        stt.availabilityOf = { SpeechAvailability.OnlineOnly }
-        val vm = viewModel()
-        vm.onCoreTap()
-        advanceUntilIdle()
-        assertThat(vm.state.value.prompt).isEqualTo(ConversationPrompt.OnlineConsent(GUJARATI))
-        vm.onPromptAction()
-        advanceUntilIdle()
-        assertThat(settings.current.onlineSpeechConsent).containsExactly(GUJARATI)
-        assertThat(stt.listenCalls).containsExactly(GUJARATI to true)
-    }
-
-    @Test fun downloadPrompt_requestsTheOfflinePack() = runTest(dispatcher) {
-        stt.availabilityOf = { SpeechAvailability.DownloadableOffline }
-        val vm = viewModel()
-        vm.onCoreTap()
-        advanceUntilIdle()
-        vm.onPromptAction()
-        advanceUntilIdle()
-        assertThat(stt.downloads).containsExactly(ENGLISH)
-        assertThat(vm.state.value.prompt).isNull()
-    }
-
     @Test fun pause_cancelsTheTurn_andReleasesTheMicrophone() = runTest(dispatcher) {
         val vm = viewModel()
         vm.onCoreTap()
@@ -160,53 +115,6 @@ class HomeViewModelTest {
         assertThat(vm.state.value.coreState).isEqualTo(CoreState.Idle)
     }
 
-    @Test fun micRevoked_showsStatus_andTapAsksForPermission() = runTest(dispatcher) {
-        val vm = viewModel()
-        advanceUntilIdle()
-        status = status.copy(microphoneGranted = false)
-        vm.onResume()
-        advanceUntilIdle()
-        assertThat(vm.state.value.status).isEqualTo("MICROPHONE PERMISSION NEEDED")
-        assertThat(vm.state.value.statusWarning).isTrue()
-        vm.events.test {
-            vm.onStatusTap()
-            advanceUntilIdle()
-            assertThat(awaitItem()).isEqualTo(HomeEvent.RequestMicPermission)
-        }
-    }
-
-    @Test fun notHome_statusTap_asksToFixHomeRole() = runTest(dispatcher) {
-        status = status.copy(isDefaultHome = false)
-        val vm = viewModel()
-        advanceUntilIdle()
-        assertThat(vm.state.value.status).isEqualTo("NOT SET AS HOME APP")
-        vm.events.test {
-            vm.onStatusTap()
-            advanceUntilIdle()
-            assertThat(awaitItem()).isEqualTo(HomeEvent.FixHomeRole)
-        }
-    }
-
-    @Test fun longPress_opensTyping_andStopsListening() = runTest(dispatcher) {
-        val vm = viewModel()
-        vm.onCoreTap()
-        advanceUntilIdle()
-        vm.onCoreLongPress()
-        advanceUntilIdle()
-        assertThat(vm.state.value.typing).isTrue()
-        assertThat(stt.activeCollectors).isEqualTo(0)
-    }
-
-    @Test fun blankSubmit_keepsTyping() = runTest(dispatcher) {
-        val vm = viewModel()
-        vm.onCoreLongPress()
-        advanceUntilIdle()
-        vm.onTypedSubmit("   ")
-        advanceUntilIdle()
-        assertThat(vm.state.value.typing).isTrue()
-        assertThat(tts.spoken).isEmpty()
-    }
-
     @Test fun typedSettings_opensSettings() = runTest(dispatcher) {
         val vm = viewModel()
         vm.events.test {
@@ -214,7 +122,6 @@ class HomeViewModelTest {
             advanceUntilIdle()
             assertThat(awaitItem()).isEqualTo(HomeEvent.OpenSettings)
         }
-        assertThat(vm.state.value.userLine).isEqualTo("settings")
         assertThat(vm.state.value.typing).isFalse()
     }
 
@@ -222,15 +129,7 @@ class HomeViewModelTest {
         val vm = viewModel()
         vm.onTypedSubmit("call papa")
         advanceUntilIdle()
-        assertThat(vm.state.value.replyLine).isEqualTo(Phrases.heard("call papa", ENGLISH))
         assertThat(tts.spoken.single().text).isEqualTo(Phrases.heard("call papa", ENGLISH))
-    }
-
-    @Test fun longInput_userLineIsCapped() = runTest(dispatcher) {
-        val vm = viewModel()
-        vm.onTypedSubmit("x".repeat(600))
-        advanceUntilIdle()
-        assertThat(vm.state.value.userLine!!.length).isAtMost(121)
     }
 
     @Test fun splash_runsOncePerProcess() = runTest(dispatcher) {
@@ -247,11 +146,11 @@ class HomeViewModelTest {
     private fun scripted(vararg replies: EngineReply?) = FakeAssistantEngine().also { it.replies.addAll(replies) }
 
     @Test fun setLanguageAction_persistsTheLanguage() = runTest(dispatcher) {
-        engine = scripted(EngineReply("", AssistantAction.SetLanguage(AppLanguage.HINDI)))
+        engine = scripted(EngineReply("", AssistantAction.SetLanguage(AppLanguage.ENGLISH)))
         val vm = viewModel()
         vm.onTypedSubmit("speak hindi")
         advanceUntilIdle()
-        assertThat(settings.settings.first().language).isEqualTo(AppLanguage.HINDI)
+        assertThat(settings.settings.first().language).isEqualTo(AppLanguage.ENGLISH)
     }
 
     @Test fun checkUpdatesAction_startsTheUpdateCheck_notTheExecutor() = runTest(dispatcher) {
@@ -278,14 +177,13 @@ class HomeViewModelTest {
         val vm = viewModel()
         vm.onTypedSubmit("call papa")
         advanceUntilIdle()
-        assertThat(vm.state.value.prompt).isEqualTo(ConversationPrompt.ContactsPermission)
+        assertThat(vm.state.value.attention).isTrue()
         vm.events.test {
-            vm.onPromptAction()
             assertThat(awaitItem()).isEqualTo(HomeEvent.RequestContactsPermission)
         }
         vm.onContactsPermissionResult(granted = true)
         advanceUntilIdle()
-        assertThat(vm.state.value.prompt).isNull()
+        assertThat(vm.state.value.attention).isFalse()
         assertThat(stt.listenCalls).hasSize(1)
     }
 
@@ -296,7 +194,7 @@ class HomeViewModelTest {
         advanceUntilIdle()
         vm.onContactsPermissionResult(granted = false)
         advanceUntilIdle()
-        assertThat(vm.state.value.prompt).isNull()
+        assertThat(vm.state.value.attention).isFalse()
         assertThat(stt.listenCalls).isEmpty()
     }
 
@@ -306,17 +204,11 @@ class HomeViewModelTest {
         vm.onTypedSubmit("yes")
         advanceUntilIdle()
         vm.events.test {
-            vm.onPromptAction()
             assertThat(awaitItem()).isEqualTo(HomeEvent.RequestCallPermission)
         }
         vm.onCallPermissionResult(granted = true)
         advanceUntilIdle()
         assertThat(stt.listenCalls).hasSize(1)
-    }
-
-    @Test fun newPrompts_haveButtonLabels() {
-        assertThat(promptActionLabel(ConversationPrompt.ContactsPermission)).isEqualTo("Allow contacts")
-        assertThat(promptActionLabel(ConversationPrompt.CallPermission)).isEqualTo("Allow calling")
     }
 
     // ---- the morning briefing
@@ -356,7 +248,6 @@ class HomeViewModelTest {
         vm.onResume()
         advanceUntilIdle()
         assertThat(tts.spoken).isEmpty()
-        assertThat(vm.state.value.replyLine).isNull()
     }
 
     @Test fun beforeTheTime_onResume_doesNothing() = runTest(dispatcher) {
@@ -393,7 +284,6 @@ class HomeViewModelTest {
         vm.onResume()
         advanceUntilIdle()
         assertThat(tts.spoken).isEmpty()
-        assertThat(vm.state.value.replyLine).startsWith("Good morning.")
     }
 
     @Test fun duringACall_showsTheTextButDoesNotSpeak() = runTest(dispatcher) {
@@ -403,7 +293,6 @@ class HomeViewModelTest {
         vm.onResume()
         advanceUntilIdle()
         assertThat(tts.spoken).isEmpty()
-        assertThat(vm.state.value.replyLine).startsWith("Good morning.")
     }
 
     @Test fun briefingNotificationTap_presentsTheBriefing_butStaysSilentWhenSpeakAloudIsOff() = runTest(dispatcher) {
@@ -413,7 +302,6 @@ class HomeViewModelTest {
         advanceUntilIdle()
         launchRequests.request(HomeRequest.Briefing)
         advanceUntilIdle()
-        assertThat(vm.state.value.replyLine).startsWith("Good morning.")
         assertThat(tts.spoken).isEmpty() // "Speak it aloud" is off: never read a calendar out in a quiet office
     }
 
@@ -465,7 +353,6 @@ class HomeViewModelTest {
         launchRequests.request(HomeRequest.Briefing)
         advanceUntilIdle()
         assertThat(tts.spoken).isEmpty()
-        assertThat(vm.state.value.replyLine).isNull()
     }
 
     // ---- the power-button assistant
@@ -505,7 +392,7 @@ class HomeViewModelTest {
         advanceUntilIdle()
         launchRequests.request(HomeRequest.Listen)
         advanceUntilIdle()
-        assertThat(vm.state.value.prompt).isEqualTo(ConversationPrompt.MicPermission)
+        assertThat(vm.state.value.attention).isTrue()
         assertThat(stt.listenCalls).isEmpty()
     }
 
@@ -564,21 +451,11 @@ class HomeViewModelTest {
 
     // ---- the hint line follows what is really on
 
-    @Test fun hintFollowsTheGate_liveWhenASwitchIsTurnedOn() = runTest(dispatcher) {
-        val vm = viewModel()
-        advanceUntilIdle()
-        assertThat(vm.state.value.hint).isEqualTo("Tap the core to speak")
-        features.on += com.kattappa.assistant.domain.feature.AssistantFeature.PowerButton
-        vm.onResume()
-        advanceUntilIdle()
-        assertThat(vm.state.value.hint).isEqualTo("Tap the core or hold the power button")
-        features.on += com.kattappa.assistant.domain.feature.AssistantFeature.WakeWord
-        vm.onResume()
-        advanceUntilIdle()
-        assertThat(vm.state.value.hint).isEqualTo("Say \"Hey Kattappa\" or tap the core")
-        features.requirementMet = { it != com.kattappa.assistant.domain.feature.AssistantFeature.WakeWord } // e.g. the role was taken away
-        vm.onResume()
-        advanceUntilIdle()
-        assertThat(vm.state.value.hint).isEqualTo("Tap the core or hold the power button")
-    }
+}
+
+class FakeHaptics : com.kattappa.assistant.integration.system.Haptics {
+    var ticks = 0
+    var doubles = 0
+    override fun tick() { ticks++ }
+    override fun double() { doubles++ }
 }

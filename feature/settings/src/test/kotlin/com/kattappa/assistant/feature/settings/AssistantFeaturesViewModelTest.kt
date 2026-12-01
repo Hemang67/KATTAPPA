@@ -121,7 +121,9 @@ class AssistantFeaturesViewModelTest {
         var applies = 0
         var removes = 0
         var result: com.kattappa.assistant.integration.wallpaper.WallpaperResult = com.kattappa.assistant.integration.wallpaper.WallpaperResult.Done
-        override suspend fun apply(): com.kattappa.assistant.integration.wallpaper.WallpaperResult {
+        var lastPicture: ((Int, Int) -> android.graphics.Bitmap)? = null
+        override suspend fun apply(picture: ((Int, Int) -> android.graphics.Bitmap)?): com.kattappa.assistant.integration.wallpaper.WallpaperResult {
+            lastPicture = picture
             applies++
             return result
         }
@@ -277,6 +279,50 @@ class AssistantFeaturesViewModelTest {
         vm.onResume()
         advanceUntilIdle()
         assertThat(settings.current.powerButtonOn).isTrue()
+    }
+
+    // ---- phone lock (phase 6c)
+
+    @Test fun phoneLock_sendsToAccessibilityScreen_thenOnResumeOnceTheServiceIsOn() = runTest(dispatcher) {
+        val vm = viewModel()
+        val events = collect(vm)
+        vm.onFeatureToggle(AssistantFeature.PhoneLock, true)
+        advanceUntilIdle()
+        assertThat(events).containsExactly(FeatureSetupEvent.OpenAccessibilitySettings)
+        assertThat(settings.current.phoneLockOn).isFalse()
+        met = setOf(AssistantFeature.PhoneLock)
+        vm.onResume()
+        advanceUntilIdle()
+        assertThat(settings.current.phoneLockOn).isTrue()
+    }
+
+    @Test fun phoneLock_ifTheServiceIsNeverSwitchedOn_staysOff() = runTest(dispatcher) {
+        val vm = viewModel()
+        vm.onFeatureToggle(AssistantFeature.PhoneLock, true)
+        advanceUntilIdle()
+        vm.onResume()
+        advanceUntilIdle()
+        assertThat(settings.current.phoneLockOn).isFalse()
+    }
+
+    @Test fun phoneLock_alreadyAllowed_turnsOnAtOnce_andOffWorks() = runTest(dispatcher) {
+        met = setOf(AssistantFeature.PhoneLock)
+        val vm = viewModel()
+        vm.onFeatureToggle(AssistantFeature.PhoneLock, true)
+        advanceUntilIdle()
+        assertThat(settings.current.phoneLockOn).isTrue()
+        vm.onFeatureToggle(AssistantFeature.PhoneLock, false)
+        advanceUntilIdle()
+        assertThat(settings.current.phoneLockOn).isFalse()
+    }
+
+    @Test fun phoneLock_switchOnButServiceSwitchedOffInAndroid_readsAsOff() = runTest(dispatcher) {
+        settings.setFeatureOn("PhoneLock", true)
+        met = emptySet()
+        val vm = viewModel()
+        advanceUntilIdle()
+        assertThat(vm.row(AssistantFeature.PhoneLock).state.enabled).isFalse()
+        assertThat(vm.row(AssistantFeature.PhoneLock).detail).contains("Accessibility")
     }
 
     // ---- weather
@@ -1120,6 +1166,16 @@ class AssistantFeaturesViewModelTest {
         advanceUntilIdle()
         assertThat(wallpaper.applies).isEqualTo(1)
         assertThat(vm.state.value.wallpaperStatus).contains("lock screen")
+        assertThat(wallpaper.lastPicture).isNotNull() // the chosen lock theme is what gets drawn
+    }
+
+    @Test fun apply_namesTheChosenTheme() = runTest(dispatcher) {
+        settings.setLockTheme(com.kattappa.assistant.core.common.LockTheme.DataRain)
+        val vm = viewModel()
+        advanceUntilIdle()
+        vm.applyWallpaper()
+        advanceUntilIdle()
+        assertThat(vm.state.value.wallpaperStatus).contains("Data rain")
     }
 
     @Test fun remove_reportsDone_andSaysItIsThePhonesDefault() = runTest(dispatcher) {

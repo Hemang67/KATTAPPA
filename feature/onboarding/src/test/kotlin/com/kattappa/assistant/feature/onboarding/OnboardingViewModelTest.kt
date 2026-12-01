@@ -94,21 +94,21 @@ class OnboardingViewModelTest {
 
     @Test fun speechStep_consentSatisfies() = runTest(dispatcher) {
         stt.availabilityOf = { SpeechAvailability.OnlineOnly }
-        settings = InMemorySettingsRepository(AssistantSettings(language = AppLanguage.GUJARATI))
+        settings = InMemorySettingsRepository(AssistantSettings(language = AppLanguage.ENGLISH))
         val vm = viewModel()
         vm.goTo(OnboardingStep.Speech)
         assertThat(vm.state.value.satisfied).isFalse()
         vm.allowOnlineSpeech()
-        assertThat(settings.current.onlineSpeechConsent).containsExactly(AppLanguage.GUJARATI)
+        assertThat(settings.current.onlineSpeechConsent).containsExactly(AppLanguage.ENGLISH)
         assertThat(vm.state.value.satisfied).isTrue()
     }
 
     @Test fun voiceStep_preview_speaksSample() = runTest(dispatcher) {
-        settings = InMemorySettingsRepository(AssistantSettings(language = AppLanguage.HINDI))
+        settings = InMemorySettingsRepository(AssistantSettings(language = AppLanguage.ENGLISH))
         val vm = viewModel()
         vm.goTo(OnboardingStep.Voice)
         vm.previewVoice()
-        assertThat(tts.spoken).containsExactly(Spoken(Phrases.sample(AppLanguage.HINDI), AppLanguage.HINDI, null, 0.9f))
+        assertThat(tts.spoken).containsExactly(Spoken(Phrases.sample(AppLanguage.ENGLISH), AppLanguage.ENGLISH, null, 0.9f))
     }
 
     @Test fun finish_persistsCompleted() = runTest(dispatcher) {
@@ -133,11 +133,11 @@ class OnboardingViewModelTest {
     }
 
     @Test fun setLanguage_persists_andRechecksSpeech() = runTest(dispatcher) {
-        stt.availabilityOf = { if (it == AppLanguage.GUJARATI) SpeechAvailability.OnlineOnly else SpeechAvailability.InstalledOffline }
+        stt.availabilityOf = { if (it == AppLanguage.ENGLISH) SpeechAvailability.OnlineOnly else SpeechAvailability.InstalledOffline }
         val vm = viewModel()
-        vm.setLanguage(AppLanguage.GUJARATI)
-        assertThat(settings.current.language).isEqualTo(AppLanguage.GUJARATI)
-        assertThat(vm.state.value.language).isEqualTo(AppLanguage.GUJARATI)
+        vm.setLanguage(AppLanguage.ENGLISH)
+        assertThat(settings.current.language).isEqualTo(AppLanguage.ENGLISH)
+        assertThat(vm.state.value.language).isEqualTo(AppLanguage.ENGLISH)
         assertThat(vm.state.value.speechAvailability).isEqualTo(SpeechAvailability.OnlineOnly)
     }
 

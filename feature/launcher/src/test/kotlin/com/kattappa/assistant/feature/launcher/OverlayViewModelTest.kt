@@ -146,12 +146,12 @@ class OverlayViewModelTest {
         }
 
     @Test fun switchLanguageByVoice_reallySwitchesIt() = runTest(dispatcher) {
-        engine = actionEngine(com.kattappa.assistant.domain.AssistantAction.SetLanguage(com.kattappa.assistant.core.common.AppLanguage.HINDI))
+        engine = actionEngine(com.kattappa.assistant.domain.AssistantAction.SetLanguage(com.kattappa.assistant.core.common.AppLanguage.ENGLISH))
         stt.script += listOf(SttEvent.Final(listOf("speak hindi"), null))
         val vm = viewModel()
         vm.onShown()
         advanceTimeBy(500)
-        assertThat(settings.current.language).isEqualTo(com.kattappa.assistant.core.common.AppLanguage.HINDI)
+        assertThat(settings.current.language).isEqualTo(com.kattappa.assistant.core.common.AppLanguage.ENGLISH)
     }
 
     @Test fun checkForUpdatesByVoice_reallyChecks() = runTest(dispatcher) {

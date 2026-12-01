@@ -250,6 +250,7 @@ class ConversationController(
         }
         var text = reply.text
         var listenAgain = reply.listenAgain
+        val loud = reply.loud
         var prompt = reply.prompt
         var spokenIn = language
         val action = reply.action
@@ -267,7 +268,7 @@ class ConversationController(
             prompt = outcome.prompt ?: prompt
             if (action is AssistantAction.SetLanguage) spokenIn = action.language
         }
-        return say(text, spokenIn, p, prompt, listenAgain)
+        return say(text, spokenIn, p, prompt, listenAgain, loud)
     }
 
     /** Things only the app itself can do: it opens its own screens and owns the language and updater. */
@@ -285,13 +286,14 @@ class ConversationController(
         p: VoicePrefs,
         prompt: ConversationPrompt? = null,
         listenAgain: Boolean = false,
+        loud: Boolean = false,
     ): Boolean {
         if (text.isBlank() || (!onScreen && !finishingAction)) {
             mutable.update { it.copy(phase = ConversationPhase.Idle, level = 0f, prompt = prompt ?: it.prompt) }
             return false
         }
         mutable.update { it.copy(phase = ConversationPhase.Speaking, replyLine = text, prompt = prompt ?: it.prompt) }
-        val result = tts.speak(text, language, p.voiceIds[language], p.pitch)
+        val result = tts.speak(text, language, p.voiceIds[language], p.pitch, loud)
         mutable.update {
             it.copy(
                 phase = ConversationPhase.Idle,

@@ -13,8 +13,10 @@ class LockPolicyTest {
     @Test fun safeCommands_runWhileLocked() {
         val safe = listOf(
             Command.TimeNow, Command.DateToday, Command.Weather, Command.Flashlight(true), Command.Volume(VolumeChange.Up),
-            Command.SetAlarm(ClockTime(6, 30)), Command.SetTimer(60), Command.ChangeLanguage(AppLanguage.HINDI),
+            Command.SetAlarm(ClockTime(6, 30)), Command.SetTimer(60), Command.ChangeLanguage(AppLanguage.ENGLISH),
             Command.CheckUpdates, Command.Cancel, Command.Unknown,
+            Command.Brightness(com.kattappa.assistant.domain.command.BrightnessChange.Up), Command.Media(com.kattappa.assistant.domain.command.MediaKey.Next),
+            Command.BatteryLevel, Command.PhoneAction(com.kattappa.assistant.domain.command.GlobalPhoneAction.Lock),
         )
         for (c in safe) assertThat(LockPolicy.allowedWhileLocked(c)).isTrue()
     }
@@ -25,6 +27,10 @@ class LockPolicyTest {
             Command.Call("papa"), Command.CallNumber("9876543210"), Command.CallAgain,
             Command.Message("harsh", "hi", null), Command.CalendarToday, Command.Briefing, Command.ReadNotifications(null),
             Command.Question("who is the prime minister"),
+            Command.PhoneAction(com.kattappa.assistant.domain.command.GlobalPhoneAction.Screenshot),
+            Command.PhoneAction(com.kattappa.assistant.domain.command.GlobalPhoneAction.Notifications),
+            Command.PhoneAction(com.kattappa.assistant.domain.command.GlobalPhoneAction.QuickSettings),
+            Command.OpenSystemSettings(SystemPanel.Hotspot),
         )
         for (c in unsafe) assertThat(LockPolicy.allowedWhileLocked(c)).isFalse()
     }

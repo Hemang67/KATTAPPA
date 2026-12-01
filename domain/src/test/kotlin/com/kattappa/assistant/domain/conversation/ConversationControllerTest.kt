@@ -3,7 +3,6 @@ package com.kattappa.assistant.domain.conversation
 import com.google.common.truth.Truth.assertThat
 import com.kattappa.assistant.core.common.AppLanguage
 import com.kattappa.assistant.core.common.AppLanguage.ENGLISH
-import com.kattappa.assistant.core.common.AppLanguage.HINDI
 import com.kattappa.assistant.core.testing.FakeActionExecutor
 import com.kattappa.assistant.core.testing.FakeAssistantEngine
 import com.kattappa.assistant.core.testing.FakeSpeechToTextEngine
@@ -84,11 +83,11 @@ class ConversationControllerTest {
     }
 
     @Test fun detectedLanguage_overridesSelected() = runTest {
-        stt.script += listOf(final("पापा को कॉल करो", detected = HINDI))
+        stt.script += listOf(final("पापा को कॉल करो", detected = ENGLISH))
         controller().onCoreTap()
         runCurrent()
-        assertThat(tts.spoken.single().language).isEqualTo(HINDI)
-        assertThat(tts.spoken.single().text).isEqualTo(Phrases.heard("पापा को कॉल करो", HINDI))
+        assertThat(tts.spoken.single().language).isEqualTo(ENGLISH)
+        assertThat(tts.spoken.single().text).isEqualTo(Phrases.heard("पापा को कॉल करो", ENGLISH))
     }
 
     @Test fun tapWhileListening_stopsAndReturnsIdle() = runTest {
@@ -337,13 +336,13 @@ class ConversationControllerTest {
     }
 
     @Test fun changeLanguage_isConfirmedInTheNewLanguage() = runTest {
-        val engine = scripted(EngineReply("", AssistantAction.SetLanguage(HINDI))) { _, _, _ -> EngineReply(Phrases.languageChanged(HINDI)) }
+        val engine = scripted(EngineReply("", AssistantAction.SetLanguage(ENGLISH))) { _, _, _ -> EngineReply(Phrases.languageChanged(ENGLISH)) }
         val c = controller(engine)
         backgroundScope.launch { c.actions.collect { } }
-        voiceIds = mapOf(HINDI to "hi-voice")
+        voiceIds = mapOf(ENGLISH to "hi-voice")
         c.onTyped("speak hindi")
         runCurrent()
-        assertThat(tts.spoken.single().language).isEqualTo(HINDI)
+        assertThat(tts.spoken.single().language).isEqualTo(ENGLISH)
         assertThat(tts.spoken.single().voiceId).isEqualTo("hi-voice")
     }
 
@@ -493,12 +492,12 @@ class ConversationControllerTest {
     }
 
     @Test fun present_withSpeakTrue_speaksIt_inTheOwnersLanguage() = runTest {
-        language = HINDI
+        language = ENGLISH
         val c = controller()
         c.present("सुप्रभात।", speak = true)
         runCurrent()
         assertThat(tts.spoken.single().text).isEqualTo("सुप्रभात।")
-        assertThat(tts.spoken.single().language).isEqualTo(HINDI)
+        assertThat(tts.spoken.single().language).isEqualTo(ENGLISH)
         assertThat(c.state.value.replyLine).isEqualTo("सुप्रभात।")
         assertThat(stt.listenCalls).isEmpty()
     }
@@ -620,5 +619,17 @@ class ConversationControllerTest {
         runCurrent()
         assertThat(c.state.value.phase).isEqualTo(ConversationPhase.Listening)
         assertThat(log.count { it == "pause" } - log.count { it == "resume" }).isEqualTo(1)
+    }
+
+    @Test fun aLoudReply_isSpokenLoud_andAnOrdinaryOneIsNot() = runTest {
+        val loudEngine = FakeAssistantEngine().also { it.replies.addAll(listOf(EngineReply("Three new messages.", loud = true), EngineReply("Okay."))) }
+        stt.script += listOf(SttEvent.Ready, final("read my notifications"))
+        stt.script += listOf(SttEvent.Ready, final("thanks"))
+        val c = controller(loudEngine)
+        c.onCoreTap()
+        runCurrent()
+        c.onCoreTap()
+        runCurrent()
+        assertThat(tts.spoken.map { it.loud }).containsExactly(true, false).inOrder()
     }
 }

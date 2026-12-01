@@ -62,9 +62,9 @@ class LauncherAppCatalogTest {
         assertThat(catalog.apps().map { it.packageName }).doesNotContain("com.example.hidden")
     }
 
-    @Test fun kattappaItself_isNotListed() = runTest {
+    @Test fun kattappaItself_isListed() = runTest {
         install(context.packageName, "${context.packageName}.HomeActivity", "KATTAPPA")
-        assertThat(catalog.apps().map { it.packageName }).doesNotContain(context.packageName)
+        assertThat(catalog.apps()).contains(AppEntry("KATTAPPA", context.packageName, "${context.packageName}.HomeActivity"))
     }
 
     @Test fun resultIsCached_untilItExpires() = runTest {

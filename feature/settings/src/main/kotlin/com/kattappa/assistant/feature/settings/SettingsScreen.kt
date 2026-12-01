@@ -24,7 +24,6 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.SystemUpdate
-import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -49,8 +48,8 @@ import com.kattappa.assistant.core.designsystem.component.HudBackground
 import com.kattappa.assistant.core.designsystem.component.HudButton
 import com.kattappa.assistant.core.designsystem.component.HudHeader
 import com.kattappa.assistant.core.designsystem.component.HudPanel
-import com.kattappa.assistant.core.designsystem.component.HudSegmented
 import com.kattappa.assistant.core.designsystem.component.HudSwitch
+import com.kattappa.assistant.core.designsystem.component.fadeTopEdge
 import com.kattappa.assistant.core.designsystem.theme.KattappaColors
 import com.kattappa.assistant.integration.system.SystemIntents
 import com.kattappa.assistant.integration.system.rememberHomeRoleRequest
@@ -63,6 +62,8 @@ fun SettingsRoute(
     onBack: () -> Unit,
     onOpenLicenses: () -> Unit,
     onOpenPhraseTest: () -> Unit = {},
+    onOpenHomeScreen: () -> Unit = {},
+    onOpenLockScreen: () -> Unit = {},
     onOpenNames: () -> Unit = {},
     viewModel: SettingsViewModel = hiltViewModel(),
 ) {
@@ -80,6 +81,8 @@ fun SettingsRoute(
                 is FeatureSetupEvent.RequestPermission -> featurePermission.launch(event.permission)
                 FeatureSetupEvent.OpenNotificationAccess ->
                     runCatching { context.startActivity(Intent(android.provider.Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
+                FeatureSetupEvent.OpenAccessibilitySettings ->
+                    runCatching { context.startActivity(Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
                 FeatureSetupEvent.OpenDefaultAssistant ->
                     runCatching { context.startActivity(SystemIntents.defaultAssistantSettings()) }
                 FeatureSetupEvent.RequestBatteryExemption -> runCatching {
@@ -123,6 +126,7 @@ fun SettingsRoute(
         onDismissTeaching = viewModel::dismissTeaching,
         onForgetLearned = viewModel::forgetLearnedPronunciations,
     )
+    val micPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { viewModel.onResume() }
     val contactsPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
         viewModel.onContactsPermissionResult()
     }
@@ -153,7 +157,14 @@ fun SettingsRoute(
         featureActions = featureActions,
         state = state,
         onBack = onBack,
-        onLanguage = viewModel::setLanguage,
+        onOpenHomeScreen = onOpenHomeScreen,
+        onOpenLockScreen = onOpenLockScreen,
+        statusActions = StatusActions(
+            onSetHome = requestHomeRole,
+            onAllowMicrophone = { micPermission.launch(Manifest.permission.RECORD_AUDIO) },
+            onDownloadSpeech = { voiceActions.onDownload(AppLanguage.ENGLISH) },
+            onAllowOnline = { voiceActions.onConsent(AppLanguage.ENGLISH, true) },
+        ),
         onMessagingApp = viewModel::setMessagingApp,
         onSetHome = requestHomeRole,
         onAutoCheck = viewModel::setAutoCheck,
@@ -168,7 +179,6 @@ fun SettingsRoute(
 fun SettingsScreen(
     state: SettingsUiState,
     onBack: () -> Unit,
-    onLanguage: (AppLanguage) -> Unit,
     onMessagingApp: (MessagingApp) -> Unit,
     onSetHome: () -> Unit,
     onAutoCheck: (Boolean) -> Unit,
@@ -179,21 +189,28 @@ fun SettingsScreen(
     voiceActions: VoiceActions = VoiceActions(),
     contactActions: ContactActions = ContactActions(),
     featureActions: FeatureActions = FeatureActions(),
+    statusActions: StatusActions = StatusActions(),
+    onOpenHomeScreen: () -> Unit = {},
+    onOpenLockScreen: () -> Unit = {},
 ) {
     HudBackground(showFloorRing = false) {
         Column(Modifier.fillMaxSize().safeDrawingPadding()) {
             HudHeader("KATTAPPA SETTINGS", onBack = onBack)
             LazyColumn(
-                Modifier.fillMaxSize(),
+                Modifier.fillMaxSize().fadeTopEdge(),
                 contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                item { LanguagePanel(state.language, onLanguage) }
+                val statusItems = settingsStatus(state.isDefaultHome, state.microphoneGranted, state.speech)
+                if (statusItems.isNotEmpty()) item { StatusPanel(statusItems, statusActions) }
+                item { SectionLabel("APPEARANCE") }
+                item { AppearanceLink("Home screen", state.homeTheme.label, home = true, onClick = onOpenHomeScreen) }
+                item { AppearanceLink("Lock screen", state.lockTheme.label, home = false, onClick = onOpenLockScreen) }
                 item { MessagingPanel(state, onMessagingApp) }
                 item { ContactsPanel(state, contactActions) }
                 item { SectionLabel("ASSISTANT FEATURES · ALL OFF UNTIL YOU TURN THEM ON") }
                 items(state.features) { row -> AssistantFeaturePanel(state, row, featureActions) }
-                item { WallpaperPanel(state, featureActions) }
+                item { OnlyMyVoicePanel(state, featureActions) }
                 item { VoiceResponsePanel(state, voiceActions) }
                 item { SpeechPrivacyPanel(state, voiceActions) }
                 item { HomePanel(state.isDefaultHome, onSetHome) }
@@ -208,14 +225,6 @@ fun SettingsScreen(
 @Composable
 private fun SectionLabel(text: String) {
     Text(text, Modifier.padding(top = 8.dp), style = MaterialTheme.typography.labelLarge, color = KattappaColors.cyan)
-}
-
-@Composable
-private fun LanguagePanel(language: AppLanguage, onLanguage: (AppLanguage) -> Unit) {
-    HudPanel("Language", "Assistant conversation language", Icons.Filled.Translate) {
-        Spacer(Modifier.height(12.dp))
-        HudSegmented(AppLanguage.entries, language, { it.nativeName }, onLanguage, Modifier.fillMaxWidth())
-    }
 }
 
 @Composable

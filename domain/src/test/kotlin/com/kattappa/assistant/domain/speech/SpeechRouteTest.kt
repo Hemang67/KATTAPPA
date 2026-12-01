@@ -1,7 +1,7 @@
 package com.kattappa.assistant.domain.speech
 
 import com.google.common.truth.Truth.assertThat
-import com.kattappa.assistant.core.common.AppLanguage.GUJARATI
+import com.kattappa.assistant.core.common.AppLanguage.ENGLISH
 import com.kattappa.assistant.domain.speech.SpeechAvailability.Downloading
 import com.kattappa.assistant.domain.speech.SpeechAvailability.DownloadableOffline
 import com.kattappa.assistant.domain.speech.SpeechAvailability.InstalledOffline
@@ -12,23 +12,23 @@ import org.junit.Test
 
 class SpeechRouteTest {
     private fun route(a: SpeechAvailability, onDevice: Boolean = true, consent: Boolean = false) =
-        speechRoute(GUJARATI, a, onDevice, consent)
+        speechRoute(ENGLISH, a, onDevice, consent)
 
     @Test fun installed_isOnDevice() = assertThat(route(InstalledOffline)).isEqualTo(SpeechRoute.OnDevice)
     @Test fun unknownOnAndroid12_triesOnDevice() = assertThat(route(Unknown)).isEqualTo(SpeechRoute.OnDevice)
     @Test fun downloadable_asksToDownload_evenWithConsent() =
-        assertThat(route(DownloadableOffline, consent = true)).isEqualTo(SpeechRoute.NeedsDownload(GUJARATI))
+        assertThat(route(DownloadableOffline, consent = true)).isEqualTo(SpeechRoute.NeedsDownload(ENGLISH))
     @Test fun downloading_withoutConsent_waitsForDownload() =
-        assertThat(route(Downloading)).isEqualTo(SpeechRoute.NeedsDownload(GUJARATI))
+        assertThat(route(Downloading)).isEqualTo(SpeechRoute.NeedsDownload(ENGLISH))
     @Test fun downloading_withConsent_usesOnlineMeanwhile() =
         assertThat(route(Downloading, consent = true)).isEqualTo(SpeechRoute.Online)
     @Test fun onlineOnly_withoutConsent_asks() =
-        assertThat(route(OnlineOnly)).isEqualTo(SpeechRoute.NeedsOnlineConsent(GUJARATI))
+        assertThat(route(OnlineOnly)).isEqualTo(SpeechRoute.NeedsOnlineConsent(ENGLISH))
     @Test fun onlineOnly_withConsent_isOnline() = assertThat(route(OnlineOnly, consent = true)).isEqualTo(SpeechRoute.Online)
     @Test fun notSupported_isUnavailable_evenWithConsent() =
         assertThat(route(NotSupported, consent = true)).isEqualTo(SpeechRoute.Unavailable)
     @Test fun noOnDeviceRecognizer_withoutConsent_asks() =
-        assertThat(route(InstalledOffline, onDevice = false)).isEqualTo(SpeechRoute.NeedsOnlineConsent(GUJARATI))
+        assertThat(route(InstalledOffline, onDevice = false)).isEqualTo(SpeechRoute.NeedsOnlineConsent(ENGLISH))
     @Test fun noOnDeviceRecognizer_withConsent_isOnline() =
         assertThat(route(Unknown, onDevice = false, consent = true)).isEqualTo(SpeechRoute.Online)
 

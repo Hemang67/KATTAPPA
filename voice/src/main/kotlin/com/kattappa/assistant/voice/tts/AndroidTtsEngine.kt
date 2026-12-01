@@ -3,6 +3,7 @@ package com.kattappa.assistant.voice.tts
 import android.content.Context
 import android.content.Intent
 import android.media.AudioAttributes
+import android.media.AudioManager
 import android.os.Bundle
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
@@ -49,7 +50,7 @@ class AndroidTtsEngine(private val context: Context) : TextToSpeechEngine {
         voiceOptions(engine.voices.orEmpty().map(::info), language)
     }
 
-    override suspend fun speak(text: String, language: AppLanguage, voiceId: String?, pitch: Float): SpeakResult =
+    override suspend fun speak(text: String, language: AppLanguage, voiceId: String?, pitch: Float, loud: Boolean): SpeakResult =
         withContext(Dispatchers.Main) {
             val engine = engine() ?: return@withContext SpeakResult.Failed("Text-to-speech isn't available.")
             val voice = chooseVoice(engine, language, voiceId)
@@ -67,8 +68,10 @@ class AndroidTtsEngine(private val context: Context) : TextToSpeechEngine {
             val id = UUID.randomUUID().toString()
             val done = CompletableDeferred<SpeakResult>().also { utterances[id] = it }
             val params = Bundle().apply { putString(TextToSpeech.Engine.KEY_PARAM_UTTERANCE_ID, id) }
+            val restoreVolume = if (loud) raiseMediaVolume() else null
             if (engine.speak(text, TextToSpeech.QUEUE_FLUSH, params, id) != TextToSpeech.SUCCESS) {
                 utterances.remove(id)
+                restoreVolume?.invoke()
                 return@withContext SpeakResult.Failed("Couldn't start speaking.")
             }
             try {
@@ -78,8 +81,28 @@ class AndroidTtsEngine(private val context: Context) : TextToSpeechEngine {
                 throw e
             } finally {
                 utterances.remove(id)
+                restoreVolume?.invoke()
             }
         }
+
+    /**
+     * Brings the media volume up to [LOUD_FRACTION] of its maximum for one utterance (never lowering a higher one) and
+     * returns what puts it back, or null when nothing was changed or Android would not allow it.
+     */
+    private fun raiseMediaVolume(): (() -> Unit)? {
+        val audio = context.getSystemService(AudioManager::class.java) ?: return null
+        val max = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
+        val before = audio.getStreamVolume(AudioManager.STREAM_MUSIC)
+        val wanted = kotlin.math.ceil(max * LOUD_FRACTION).toInt()
+        if (before >= wanted) return null
+        return try {
+            audio.setStreamVolume(AudioManager.STREAM_MUSIC, wanted, 0)
+            val putBack: () -> Unit = { runCatching { audio.setStreamVolume(AudioManager.STREAM_MUSIC, before, 0) } }
+            putBack
+        } catch (e: SecurityException) {
+            null
+        }
+    }
 
     override fun stop() {
         tts?.stop()
@@ -121,6 +144,7 @@ class AndroidTtsEngine(private val context: Context) : TextToSpeechEngine {
 
     private companion object {
         const val MIN_PITCH = 0.8f
+        const val LOUD_FRACTION = 0.7f
         const val MAX_PITCH = 1.0f
         const val SPEECH_RATE = 0.95f
     }

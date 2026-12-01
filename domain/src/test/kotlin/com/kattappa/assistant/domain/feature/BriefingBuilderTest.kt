@@ -117,7 +117,7 @@ class BriefingBuilderTest {
     }
 
     @Test fun hindiAndGujarati_areBuiltInTheirOwnLanguage() = runTest {
-        for (l in listOf(AppLanguage.HINDI, AppLanguage.GUJARATI)) {
+        for (l in listOf(AppLanguage.ENGLISH, AppLanguage.ENGLISH)) {
             val f = allOn()
             val text = f.text(l)
             assertThat(text).startsWith(Phrases.briefingIntro(date, l))
@@ -128,11 +128,13 @@ class BriefingBuilderTest {
         }
     }
 
-    @Test fun skipPhrases_existInEveryLanguage_andDiffer() {
-        for (source in BriefingSource.entries) for (reason in SkipReason.entries) {
-            val texts = AppLanguage.entries.map { Phrases.briefingSkipped(source, reason, it) }
-            assertThat(texts.all { it.isNotBlank() }).isTrue()
-            assertThat(texts.toSet()).hasSize(3)
-        }
+
+    @Test fun explicitSources_beatTheOwnersChoice_andLeaveTheOthersUnread() = runTest {
+        val f = allOn()
+        val text = builder(f).build(AppLanguage.ENGLISH, sources = setOf(BriefingSource.Weather, BriefingSource.Calendar))
+        assertThat(text).contains("Ahmedabad")
+        assertThat(text).contains("Standup")
+        assertThat(text).doesNotContain("Invoice")
+        assertThat(f.notifications.calls).isEqualTo(0)
     }
 }

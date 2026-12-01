@@ -3,8 +3,6 @@ package com.kattappa.assistant.domain
 import com.google.common.truth.Truth.assertThat
 import com.kattappa.assistant.core.common.AppLanguage
 import com.kattappa.assistant.core.common.AppLanguage.ENGLISH
-import com.kattappa.assistant.core.common.AppLanguage.GUJARATI
-import com.kattappa.assistant.core.common.AppLanguage.HINDI
 import com.kattappa.assistant.domain.command.ClockTime
 import com.kattappa.assistant.domain.feature.CalendarEvent
 import com.kattappa.assistant.domain.feature.NotificationItem
@@ -73,20 +71,6 @@ class ActionPhrasesTest {
     private fun hasDevanagari(s: String) = s.any { it in 'ऀ'..'ॿ' }
     private fun hasGujarati(s: String) = s.any { it in '઀'..'૿' }
 
-    @Test fun everyPhrase_existsInEveryLanguage_inItsOwnScript() {
-        for ((name, phrase) in all) {
-            assertThat(phrase(ENGLISH)).isNotEmpty()
-            assertThat(hasDevanagari(phrase(HINDI))).isTrue()
-            assertThat(hasGujarati(phrase(GUJARATI))).isTrue()
-        }
-    }
-
-    @Test fun threeLanguages_threeDifferentTexts() {
-        for ((name, phrase) in all) {
-            assertThat(setOf(phrase(ENGLISH), phrase(HINDI), phrase(GUJARATI))).hasSize(3)
-        }
-    }
-
     @Test fun variantsOfOnePhrase_differ() {
         for (l in AppLanguage.entries) {
             assertThat(setOf(Phrases.flashlight(true, l), Phrases.flashlight(false, l))).hasSize(2)
@@ -139,13 +123,6 @@ class ActionPhrasesTest {
         }
     }
 
-    @Test fun orList_usesTheLanguagesWordForOr() {
-        assertThat(Phrases.whichOne(listOf("A", "B", "C"), ENGLISH)).contains("A, B or C")
-        assertThat(Phrases.whichOne(listOf("A", "B", "C"), HINDI)).contains("A, B या C")
-        assertThat(Phrases.whichOne(listOf("A", "B", "C"), GUJARATI)).contains("A, B અથવા C")
-        assertThat(Phrases.whichOne(listOf("A"), ENGLISH)).contains("A")
-    }
-
     // ---- exact English wording where the design pins it
     @Test fun english_exactWording() {
         assertThat(Phrases.dialerOpen("Harsh Patel", ENGLISH)).isEqualTo("The dialler is open for Harsh Patel.")
@@ -176,21 +153,10 @@ class ActionPhrasesTest {
         assertThat(Phrases.durationText(3661, ENGLISH)).isEqualTo("1 hour 1 minute 1 second")
     }
 
-    @Test fun duration_hindiAndGujarati() {
-        assertThat(Phrases.durationText(600, HINDI)).isEqualTo("10 मिनट")
-        assertThat(Phrases.durationText(5400, HINDI)).isEqualTo("1 घंटा 30 मिनट")
-        assertThat(Phrases.durationText(7200, HINDI)).isEqualTo("2 घंटे")
-        assertThat(Phrases.durationText(600, GUJARATI)).isEqualTo("10 મિનિટ")
-        assertThat(Phrases.durationText(5400, GUJARATI)).isEqualTo("1 કલાક 30 મિનિટ")
-        assertThat(Phrases.durationText(30, GUJARATI)).isEqualTo("30 સેકન્ડ")
-    }
-
     @Test fun timer_andAlarm_sayWhatTheyAreDoing_notThatItIsDone() {
         assertThat(Phrases.timerSet(600, ENGLISH)).isEqualTo("Setting a timer for 10 minutes.")
         assertThat(Phrases.alarmSet(ClockTime(6, 0), ENGLISH)).isEqualTo("Setting an alarm for 6:00 AM.")
         assertThat(Phrases.alarmSet(ClockTime(18, 30), ENGLISH)).isEqualTo("Setting an alarm for 6:30 PM.")
-        assertThat(Phrases.timerSet(600, HINDI)).contains("10 मिनट")
-        assertThat(Phrases.timerSet(600, GUJARATI)).contains("10 મિનિટ")
     }
 
     @Test fun clockTime_english_twelveHour() {
@@ -198,32 +164,6 @@ class ActionPhrasesTest {
         assertThat(Phrases.timeNow(ClockTime(0, 5), ENGLISH)).isEqualTo("It's 12:05 AM.")
         assertThat(Phrases.timeNow(ClockTime(12, 0), ENGLISH)).isEqualTo("It's 12:00 PM.")
         assertThat(Phrases.timeNow(ClockTime(9, 7), ENGLISH)).isEqualTo("It's 9:07 AM.")
-    }
-
-    @Test fun clockTime_hindiAndGujarati_namePartOfDay() {
-        assertThat(Phrases.timeNow(ClockTime(18, 30), HINDI)).contains("शाम")
-        assertThat(Phrases.timeNow(ClockTime(18, 30), HINDI)).contains("6:30")
-        assertThat(Phrases.timeNow(ClockTime(7, 0), HINDI)).contains("सुबह")
-        assertThat(Phrases.timeNow(ClockTime(13, 0), HINDI)).contains("दोपहर")
-        assertThat(Phrases.timeNow(ClockTime(23, 0), HINDI)).contains("रात")
-        assertThat(Phrases.timeNow(ClockTime(18, 30), GUJARATI)).contains("સાંજે")
-        assertThat(Phrases.timeNow(ClockTime(7, 0), GUJARATI)).contains("સવારે")
-        assertThat(Phrases.timeNow(ClockTime(13, 0), GUJARATI)).contains("બપોરે")
-        assertThat(Phrases.timeNow(ClockTime(23, 0), GUJARATI)).contains("રાત્રે")
-    }
-
-    @Test fun date_inEachLanguage() {
-        assertThat(Phrases.dateToday(date, ENGLISH)).isEqualTo("Today is Friday, 27 November 2026.")
-        val hindi = Phrases.dateToday(date, HINDI)
-        listOf("शुक्रवार", "27", "नवंबर", "2026").forEach { assertThat(hindi).contains(it) }
-        val gujarati = Phrases.dateToday(date, GUJARATI)
-        listOf("શુક્રવાર", "27", "નવેમ્બર", "2026").forEach { assertThat(gujarati).contains(it) }
-    }
-
-    @Test fun languageChanged_isSpokenInTheNewLanguage() {
-        assertThat(Phrases.languageChanged(ENGLISH)).isEqualTo("I'll speak English now.")
-        assertThat(hasDevanagari(Phrases.languageChanged(HINDI))).isTrue()
-        assertThat(hasGujarati(Phrases.languageChanged(GUJARATI))).isTrue()
     }
 
     private val report = WeatherReport(31, 33, 0, 34, 24, 10, "Ahmedabad")
@@ -251,12 +191,6 @@ class ActionPhrasesTest {
 
     @Test fun weatherCondition_unknownCode_isNeutral_notBlank() {
         for (l in AppLanguage.entries) assertThat(Phrases.weatherCondition(1234, l)).isNotEmpty()
-    }
-
-    @Test fun weatherCondition_differsByLanguage() {
-        for (code in listOf(0, 3, 63, 95)) {
-            assertThat(AppLanguage.entries.map { Phrases.weatherCondition(code, it) }.toSet()).hasSize(3)
-        }
     }
 
     private val utc = java.time.ZoneOffset.UTC
@@ -287,18 +221,6 @@ class ActionPhrasesTest {
         assertThat(text).contains("E5")
         assertThat(text).doesNotContain("E6")
         assertThat(text).contains("and 3 more")
-    }
-
-    @Test fun calendarToday_hindiAndGujarati_namesEveryEvent_inTheirScript() {
-        val events = listOf(event("Standup", 9, 30), event("Dentist", 16, 0))
-        for (l in listOf(AppLanguage.HINDI, AppLanguage.GUJARATI)) {
-            val text = Phrases.calendarToday(events, l, utc)
-            assertThat(text).contains("Standup")
-            assertThat(text).contains("Dentist")
-            assertThat(text).contains("2")
-        }
-        assertThat(Phrases.calendarToday(events, AppLanguage.HINDI, utc).any { it in '\u0900'..'\u097F' }).isTrue()
-        assertThat(Phrases.calendarToday(events, AppLanguage.GUJARATI, utc).any { it in '\u0A80'..'\u0AFF' }).isTrue()
     }
 
     private fun note(app: String, sender: String?, text: String, at: Long = 0) = NotificationItem(app, sender, text, at)

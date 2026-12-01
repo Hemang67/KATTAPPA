@@ -16,7 +16,8 @@ sealed interface WallpaperResult {
 
 /** Sets or clears KATTAPPA's lock-screen picture. Only ever called when the owner presses a button. */
 interface WallpaperService {
-    suspend fun apply(): WallpaperResult
+    /** Puts a picture on the lock screen; [picture] draws it at the screen size (null: the built-in HUD artwork). */
+    suspend fun apply(picture: ((Int, Int) -> Bitmap)? = null): WallpaperResult
     suspend fun remove(): WallpaperResult
 }
 
@@ -61,11 +62,11 @@ class AndroidWallpaperService(
     private val dispatcher: CoroutineDispatcher = Dispatchers.Default,
 ) : WallpaperService {
 
-    override suspend fun apply(): WallpaperResult = withContext(dispatcher) {
+    override suspend fun apply(picture: ((Int, Int) -> Bitmap)?): WallpaperResult = withContext(dispatcher) {
         var bitmap: Bitmap? = null
         try {
             val (w, h) = screenSize()
-            bitmap = render(w, h)
+            bitmap = (picture ?: render)(w, h)
             if (target.setLockScreen(bitmap)) WallpaperResult.Done else REFUSED
         } catch (e: SecurityException) {
             WallpaperResult.Failed("Android did not allow KATTAPPA to change the lock screen.")

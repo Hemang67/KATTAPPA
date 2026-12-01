@@ -32,11 +32,4 @@ class RecognitionSupportMapperTest {
         assertThat(availabilityOf("HI-in", listOf("hi-IN"), emptyList(), emptyList(), emptyList()))
             .isEqualTo(SpeechAvailability.InstalledOffline)
 
-    @Test fun languageOfTag_knownAndUnknown() {
-        assertThat(languageOfTag("hi-IN")).isEqualTo(AppLanguage.HINDI)
-        assertThat(languageOfTag("gu")).isEqualTo(AppLanguage.GUJARATI)
-        assertThat(languageOfTag("en-US")).isEqualTo(AppLanguage.ENGLISH)
-        assertThat(languageOfTag("fr-FR")).isNull()
-        assertThat(languageOfTag(null)).isNull()
-    }
 }

@@ -57,6 +57,8 @@ class WakeWordDeps(
     val diagnostics: WakeWordDiagnostics = WakeWordDiagnostics(),
     /** "Only my voice": null (or a supervisor that is off) means anyone's wake word is accepted. */
     val voiceCheck: VoiceCheckSupervisor? = null,
+    /** Keeps the processor awake while listening; the real one is created from the service, a fake in tests. */
+    val wakeLock: ListeningWakeLock? = null,
 )
 
 interface WakeWordDepsProvider {
@@ -77,6 +79,7 @@ fun sensitivityOf(name: String): WakeWordSensitivity = WakeWordSensitivity.entri
 class WakeWordService : Service() {
 
     private lateinit var deps: WakeWordDeps
+    private val wakeLock: ListeningWakeLock by lazy { deps.wakeLock ?: AndroidListeningWakeLock(this) }
     private lateinit var scope: CoroutineScope
     private var listener: WakeWordListener? = null
     private var begun = false
@@ -154,12 +157,14 @@ class WakeWordService : Service() {
         }
         scope.launch { combine(wake.state, wake.stats) { s, st -> s to st }.collect { (s, st) -> deps.diagnostics.report(s, st) } }
         deps.voiceCheck?.let { check -> scope.launch { check.run() } }
+        wakeLock.hold(WAKE_LOCK_TIMEOUT_MILLIS)
         scope.launch { wake.run() }
         scope.launch {
             // Losing the assistant role (or anything else the gate needs) while KATTAPPA is in the background must not
             // leave the microphone and the notification up: look again every so often.
             while (true) {
                 delay(GATE_RECHECK_MILLIS)
+                wakeLock.hold(WAKE_LOCK_TIMEOUT_MILLIS) // keeps it alive only while the service really is
                 if (!deps.gate.isEnabled(AssistantFeature.WakeWord)) {
                     stopSelf()
                     break
@@ -220,6 +225,7 @@ class WakeWordService : Service() {
 
     override fun onDestroy() {
         // The listener closes the microphone and the detector when its coroutine is cancelled.
+        wakeLock.release()
         deps.arbiter.attach(null)
         listener = null
         scope.cancel()
@@ -235,6 +241,9 @@ class WakeWordService : Service() {
 
         /** How often a running service looks again at whether the wake word is still allowed. */
         const val GATE_RECHECK_MILLIS = 15_000L
+
+        /** The wake lock is always taken for this long and refreshed every recheck, so a dead service cannot hold it. */
+        const val WAKE_LOCK_TIMEOUT_MILLIS = 60_000L
 
         /** True while the service exists in this process. */
         @Volatile var running = false

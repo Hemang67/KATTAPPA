@@ -18,15 +18,4 @@ class PhrasesTest {
     @Test fun heard_english() = assertThat(Phrases.heard("x", AppLanguage.ENGLISH))
         .isEqualTo("I heard: \"x\". Understanding commands arrives in phase 3.")
 
-    @Test fun hindi_isWrittenInDevanagari() {
-        for (phrase in all) assertThat(phrase(AppLanguage.HINDI).any { it in '\u0900'..'\u097F' }).isTrue()
-    }
-
-    @Test fun gujarati_isWrittenInGujaratiScript() {
-        for (phrase in all) assertThat(phrase(AppLanguage.GUJARATI).any { it in '\u0A80'..'\u0AFF' }).isTrue()
-    }
-
-    @Test fun languages_differ() {
-        for (phrase in all) assertThat(setOf(phrase(AppLanguage.ENGLISH), phrase(AppLanguage.HINDI), phrase(AppLanguage.GUJARATI))).hasSize(3)
-    }
 }

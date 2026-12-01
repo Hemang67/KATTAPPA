@@ -32,7 +32,7 @@ class FeatureGateTest {
 
     @Test fun states_coversEveryFeature() = runTest {
         assertThat(gate.states().keys).containsExactlyElementsIn(AssistantFeature.entries)
-        assertThat(AssistantFeature.entries).hasSize(6) // weather, calendar, briefing, notifications, power button, wake word
+        assertThat(AssistantFeature.entries).hasSize(7) // weather, calendar, briefing, notifications, power button, wake word, phone lock
     }
 
     @Test fun switchesAreReadEveryTime_soAChangeAppliesAtOnce() = runTest {
@@ -50,12 +50,4 @@ class FeatureGateTest {
         assertThat(Phrases.featureOff(AssistantFeature.Notifications, AppLanguage.ENGLISH)).contains("Notification")
     }
 
-    @Test fun featureOff_differsByLanguage_andUsesTheScript() {
-        for (f in AssistantFeature.entries) {
-            val texts = AppLanguage.entries.map { Phrases.featureOff(f, it) }
-            assertThat(texts.toSet()).hasSize(3)
-            assertThat(texts[1].any { it in 'ऀ'..'ॿ' }).isTrue()
-            assertThat(texts[2].any { it in '઀'..'૿' }).isTrue()
-        }
-    }
 }

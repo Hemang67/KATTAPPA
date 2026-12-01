@@ -20,6 +20,11 @@ object CommandParser {
             ?: information(u)
             ?: flashlight(u)
             ?: volume(u)
+            ?: phoneAction(u)
+            ?: brightness(u)
+            ?: media(u)
+            ?: battery(u)
+            ?: panel(u)
             ?: alarm(u)
             ?: timer(u)
             ?: clock(u)
@@ -96,6 +101,8 @@ object CommandParser {
         val w = u.words
         return when {
             w.hasAny(L.weatherWords) -> Command.Weather
+            // "notification brief": the notifications, not the weather and calendar briefing.
+            w.hasAny(L.briefingWords) && w.hasAny(L.messageNouns) -> Command.ReadNotifications(null)
             w.hasAny(L.briefingWords) -> Command.Briefing
             w.hasAny(L.messageNouns) && w.hasAny(L.readOrArrive) && !w.hasAny(L.strictSendVerbs) && !w.hasAny(L.separators) ->
                 Command.ReadNotifications(notificationSender(w))
@@ -130,6 +137,65 @@ object CommandParser {
             w.hasAny(L.volumeDown) -> Command.Volume(VolumeChange.Down)
             else -> null
         }
+    }
+
+    // ---- phone controls (phase 6c)
+
+    private fun phoneAction(u: Utterance): Command? {
+        val w = u.words
+        return when {
+            w.hasAny(L.screenshotWords) -> Command.PhoneAction(GlobalPhoneAction.Screenshot)
+            w.hasAny(L.quickWords) && w.hasAny(L.settingsWords) -> Command.PhoneAction(GlobalPhoneAction.QuickSettings)
+            w.hasAny(L.messageNouns) && w.hasAny(L.shadeWords) -> Command.PhoneAction(GlobalPhoneAction.Notifications)
+            w.hasAny(L.messageNouns) && w.hasAny(L.openVerbs + L.showWords) && !w.hasAny(L.readOrArrive) ->
+                Command.PhoneAction(GlobalPhoneAction.Notifications)
+            // "lock my phone", "lock the screen", "lock it": the word lock alone as a verb, never "unlock".
+            w.hasAny(L.lockWords) && (w.size <= 2 || w.hasAny(L.phoneNouns)) -> Command.PhoneAction(GlobalPhoneAction.Lock)
+            else -> null
+        }
+    }
+
+    private fun brightness(u: Utterance): Command? {
+        val w = u.words
+        if (!w.hasAny(L.brightnessWords)) return null
+        return when {
+            w.hasAny(L.maxWords) -> Command.Brightness(BrightnessChange.Max)
+            w.hasAny(L.minWords) -> Command.Brightness(BrightnessChange.Min)
+            w.hasAny(L.brightnessDown) -> Command.Brightness(BrightnessChange.Down)
+            w.hasAny(L.brightnessUp) -> Command.Brightness(BrightnessChange.Up)
+            else -> null
+        }
+    }
+
+    /** Play, pause and skip: only on their own or with a media noun, so "open Play Store" stays an app. */
+    private fun media(u: Utterance): Command? {
+        val w = u.words
+        val aboutMedia = w.size == 1 || w.hasAny(L.mediaNouns)
+        if (!aboutMedia) return null
+        return when {
+            w.hasAny(L.playWords) -> Command.Media(MediaKey.PlayPause)
+            w.hasAny(L.nextWords) -> Command.Media(MediaKey.Next)
+            w.hasAny(L.previousWords) && w.hasAny(L.mediaNouns) -> Command.Media(MediaKey.Previous)
+            else -> null
+        }
+    }
+
+    private fun battery(u: Utterance): Command? =
+        Command.BatteryLevel.takeIf { u.words.hasAny(L.batteryWords) && u.words.hasAny(L.batteryAsks) }
+
+    /** "turn on hotspot", "airplane mode", "location settings": Android lets only its own screens flip these, so they are opened. */
+    private fun panel(u: Utterance): Command? {
+        val w = u.words
+        val panel = when {
+            w.hasAny(L.hotspotWords) -> SystemPanel.Hotspot
+            w.hasAny(L.airplaneWords) && w.hasAny(L.modeWords + L.controlWords) -> SystemPanel.Airplane
+            w.hasAny(L.nfcWords) -> SystemPanel.Nfc
+            w.hasAny(L.locationWords) && w.hasAny(L.controlWords) -> SystemPanel.Location
+            w.hasAny(L.wifiWords) || "wi fi" in w.joinToString(" ") -> SystemPanel.WiFi
+            w.hasAny(L.bluetoothWords) -> SystemPanel.Bluetooth
+            else -> return null
+        }
+        return if (w.hasAny(L.controlWords)) Command.OpenSystemSettings(panel) else null
     }
 
     private fun alarm(u: Utterance): Command? {
@@ -252,6 +318,9 @@ object CommandParser {
     private fun call(u: Utterance): Command? {
         val w = u.words
         if (!w.hasAny(L.callWords)) return null
+        // "open Call of Duty": an open verb before the call word means the call word is part of an app's name.
+        val firstCallWord = w.indexOfFirst { it in L.callWords }
+        if (w.take(firstCallWord).any { it in L.openVerbs }) return null
         val particle = w.indexOfFirst { it in L.particles }
         if (particle > 0) {
             val target = nameSpan(w.subList(0, particle), L.callSkip).joinToString(" ")

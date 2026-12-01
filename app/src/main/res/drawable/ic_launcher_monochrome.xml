@@ -1,18 +1,57 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- One-colour Glitch K for themed icons: the three slices in white, the ghost half transparent. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <path
-        android:pathData="M54,24 a30,30 0 1,1 0,60 a30,30 0 1,1 0,-60"
-        android:strokeWidth="3.2"
-        android:strokeColor="#FFFFFFFF"
-        android:fillColor="#00000000" />
-    <path
-        android:pathData="M46,40 L46,68 M47.5,55 L62,40 M51.5,51 L63,68"
-        android:strokeWidth="5"
-        android:strokeLineCap="square"
-        android:strokeColor="#FFFFFFFF"
-        android:fillColor="#00000000" />
+    <group
+        android:scaleX="0.7"
+        android:scaleY="0.7"
+        android:translateX="17.6"
+        android:translateY="19">
+        <group
+            android:translateX="4"
+            android:translateY="2">
+            <path
+                android:pathData="M32,20 L32,80 M34,55 L66,20 M44,48 L68,80"
+                android:strokeWidth="10"
+                android:strokeLineJoin="miter"
+                android:strokeColor="#80FFFFFF"
+                android:fillColor="#00000000" />
+        </group>
+        <group>
+            <clip-path android:pathData="M0,0 H100 V40 H0 Z" />
+            <group android:translateX="-3">
+                <path
+                    android:pathData="M32,20 L32,80 M34,55 L66,20 M44,48 L68,80"
+                    android:strokeWidth="10"
+                    android:strokeLineJoin="miter"
+                    android:strokeColor="#FFFFFFFF"
+                    android:fillColor="#00000000" />
+            </group>
+        </group>
+        <group>
+            <clip-path android:pathData="M0,40 H100 V60 H0 Z" />
+            <group android:translateX="4">
+                <path
+                    android:pathData="M32,20 L32,80 M34,55 L66,20 M44,48 L68,80"
+                    android:strokeWidth="10"
+                    android:strokeLineJoin="miter"
+                    android:strokeColor="#FFFFFFFF"
+                    android:fillColor="#00000000" />
+            </group>
+        </group>
+        <group>
+            <clip-path android:pathData="M0,60 H100 V100 H0 Z" />
+            <group android:translateX="-2">
+                <path
+                    android:pathData="M32,20 L32,80 M34,55 L66,20 M44,48 L68,80"
+                    android:strokeWidth="10"
+                    android:strokeLineJoin="miter"
+                    android:strokeColor="#FFFFFFFF"
+                    android:fillColor="#00000000" />
+            </group>
+        </group>
+    </group>
 </vector>

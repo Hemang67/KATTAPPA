@@ -42,7 +42,7 @@ class AndroidSpeechEngineTest {
     private fun idle() = shadowOf(Looper.getMainLooper()).idle()
     private fun recognizer() = shadowOf(ShadowSpeechRecognizer.getLatestSpeechRecognizer())
 
-    private fun startListening(language: AppLanguage = AppLanguage.HINDI, online: Boolean = false): Job {
+    private fun startListening(language: AppLanguage = AppLanguage.ENGLISH, online: Boolean = false): Job {
         val job = scope.launch { engine.listen(language, online).collect { events += it } }
         idle()
         return job
@@ -55,17 +55,16 @@ class AndroidSpeechEngineTest {
     @Test fun noRecognitionService_isNotAvailable() = assertThat(engine.isAvailable()).isFalse()
 
     @Test fun listen_asksForTheLanguageWithPartialsAndAlternatives() {
-        startListening(AppLanguage.HINDI, online = false)
+        startListening(AppLanguage.ENGLISH, online = false)
         val intent = recognizer().lastRecognizerIntent
         assertThat(intent.action).isEqualTo(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
-        assertThat(intent.getStringExtra(RecognizerIntent.EXTRA_LANGUAGE)).isEqualTo("hi-IN")
+        assertThat(intent.getStringExtra(RecognizerIntent.EXTRA_LANGUAGE)).isEqualTo("en-IN")
         assertThat(intent.getStringExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL)).isEqualTo(RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
         assertThat(intent.getBooleanExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false)).isTrue()
         assertThat(intent.getIntExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 0)).isEqualTo(5)
         assertThat(intent.getBooleanExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, false)).isTrue()
-        assertThat(intent.getBooleanExtra(RecognizerIntent.EXTRA_ENABLE_LANGUAGE_DETECTION, false)).isTrue()
-        assertThat(intent.getStringArrayListExtra(RecognizerIntent.EXTRA_LANGUAGE_DETECTION_ALLOWED_LANGUAGES))
-            .containsExactly("en-IN", "hi-IN", "gu-IN")
+        assertThat(intent.hasExtra(RecognizerIntent.EXTRA_ENABLE_LANGUAGE_DETECTION)).isFalse()
+        assertThat(intent.hasExtra(RecognizerIntent.EXTRA_LANGUAGE_DETECTION_ALLOWED_LANGUAGES)).isFalse()
     }
 
     @Test fun online_doesNotPreferOffline() {
@@ -117,14 +116,14 @@ class AndroidSpeechEngineTest {
             android.content.IntentFilter(android.speech.RecognitionService.SERVICE_INTERFACE),
         )
         var result: com.kattappa.assistant.domain.speech.SpeechAvailability? = null
-        scope.launch { result = engine.availability(AppLanguage.GUJARATI) }
+        scope.launch { result = engine.availability(AppLanguage.ENGLISH) }
         idle()
         recognizer().triggerSupportResult(
-            android.speech.RecognitionSupport.Builder().setInstalledOnDeviceLanguages(listOf("en-IN")).build(),
+            android.speech.RecognitionSupport.Builder().setInstalledOnDeviceLanguages(listOf("fr-FR")).build(),
         )
         idle()
         recognizer().triggerSupportResult(
-            android.speech.RecognitionSupport.Builder().setOnlineLanguages(listOf("gu-IN")).build(),
+            android.speech.RecognitionSupport.Builder().setOnlineLanguages(listOf("en-IN")).build(),
         )
         idle()
         assertThat(result).isEqualTo(com.kattappa.assistant.domain.speech.SpeechAvailability.OnlineOnly)

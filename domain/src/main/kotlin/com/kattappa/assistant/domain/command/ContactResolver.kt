@@ -41,7 +41,7 @@ sealed interface ContactResolution {
 
 /**
  * Turns a spoken name into one contact and one number, never guessing. In order: an alias the
- * owner taught (a relationship like "Papa"), a nickname, the full name, the first name — and only
+ * owner taught (a relationship like "Papa"), the full name exactly as saved, a nickname, the first name — and only
  * then a close mishearing, which is just a suggestion.
  */
 class ContactResolver(
@@ -69,10 +69,11 @@ class ContactResolver(
             }
         }
 
-        // 2–4. Exact, from the most to the least specific.
+        // 2–4. Exact, from the most to the least specific. The name exactly as saved on the phone comes first, so
+        // saying "Harsh" reaches the contact called "Harsh" even when "Harsh Delhi" shares the nickname or first name.
         val tiers: List<(ContactEntry) -> Boolean> = listOf(
-            { c -> c.nicknames.any { matcher.exact(said, it) } },
             { c -> matcher.exact(said, c.displayName) },
+            { c -> c.nicknames.any { matcher.exact(said, it) } },
             { c -> matcher.exact(said, firstName(c)) },
         )
         for (tier in tiers) {

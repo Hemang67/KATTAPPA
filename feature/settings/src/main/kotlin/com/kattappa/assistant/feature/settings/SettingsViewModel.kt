@@ -20,6 +20,7 @@ import com.kattappa.assistant.domain.speech.SpeechToTextEngine
 import com.kattappa.assistant.domain.speech.TextToSpeechEngine
 import com.kattappa.assistant.domain.speech.VoiceOption
 import com.kattappa.assistant.integration.system.PackageChecker
+import com.kattappa.assistant.core.designsystem.theme.LockWallpaperRenderer
 import com.kattappa.assistant.integration.wallpaper.WallpaperResult
 import com.kattappa.assistant.integration.wallpaper.WallpaperService
 import com.kattappa.assistant.integration.system.SystemStatus
@@ -182,6 +183,14 @@ class SettingsViewModel @Inject constructor(
         refreshSpeech()
     }
 
+    fun setLockTheme(theme: com.kattappa.assistant.core.common.LockTheme) {
+        viewModelScope.launch { settings.setLockTheme(theme) }
+    }
+
+    fun setHomeTheme(theme: com.kattappa.assistant.core.common.HomeTheme) {
+        viewModelScope.launch { settings.setHomeTheme(theme) }
+    }
+
     fun setLanguage(l: AppLanguage) {
         viewModelScope.launch { settings.setLanguage(l) }
     }
@@ -210,6 +219,7 @@ class SettingsViewModel @Inject constructor(
             AssistantFeature.Notifications -> if (missing) "Notification access needed" else null
             AssistantFeature.PowerButton -> if (missing) "Set KATTAPPA as your digital assistant" else null
             AssistantFeature.WakeWord -> if (missing) "Setup needed" else null
+            AssistantFeature.PhoneLock -> if (missing) "Switch KATTAPPA on in Android's Accessibility screen" else null
         }
     }
 
@@ -243,6 +253,7 @@ class SettingsViewModel @Inject constructor(
                 AssistantFeature.Notifications -> featureEventChannel.send(FeatureSetupEvent.OpenNotificationAccess)
                 AssistantFeature.PowerButton -> featureEventChannel.send(FeatureSetupEvent.OpenDefaultAssistant)
                 AssistantFeature.WakeWord -> advanceWakeWord()
+                AssistantFeature.PhoneLock -> featureEventChannel.send(FeatureSetupEvent.OpenAccessibilitySettings)
             }
         }
     }
@@ -291,10 +302,11 @@ class SettingsViewModel @Inject constructor(
         if (wallpaperUi.value.second) return
         viewModelScope.launch {
             wallpaperUi.value = null to true
-            val result = if (set) wallpaper.apply() else wallpaper.remove()
+            val theme = settings.settings.first().lockTheme
+            val result = if (set) wallpaper.apply { w, h -> LockWallpaperRenderer.render(theme, w, h) } else wallpaper.remove()
             val message = when (result) {
                 WallpaperResult.Done ->
-                    if (set) "The HUD wallpaper is now on your lock screen." else "The lock screen is back to the phone's default picture."
+                    if (set) "A still picture of ${theme.label} is now on your lock screen." else "The lock screen is back to the phone's default picture."
                 is WallpaperResult.Failed -> result.reason
             }
             wallpaperUi.value = message to false
@@ -812,6 +824,9 @@ class SettingsViewModel @Inject constructor(
         wallpaperBusy = wake.wallpaperBusy,
         learned = s.wakeWordLearned,
         batteryExempt = sys.batteryExempt,
+        homeTheme = s.homeTheme,
+        lockTheme = s.lockTheme,
+        microphoneGranted = sys.microphoneGranted,
     )
 
     private companion object {

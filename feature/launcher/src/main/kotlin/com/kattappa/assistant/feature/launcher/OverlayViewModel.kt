@@ -2,6 +2,7 @@ package com.kattappa.assistant.feature.launcher
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.kattappa.assistant.core.common.HomeTheme
 import com.kattappa.assistant.core.data.SettingsRepository
 import com.kattappa.assistant.core.designsystem.motion.CoreState
 import com.kattappa.assistant.domain.ActionExecutor
@@ -38,6 +39,7 @@ data class OverlayUiState(
     val level: Float = 0f,
     val userLine: String? = null,
     val replyLine: String? = null,
+    val theme: HomeTheme = HomeTheme.ReactorCore,
 )
 
 /**
@@ -71,7 +73,7 @@ class OverlayViewModel @Inject constructor(
         wakeWord = wakeWord,
     )
 
-    val state: StateFlow<OverlayUiState> = conversation.state.map(::toUi)
+    val state: StateFlow<OverlayUiState> = combine(conversation.state, settings.settings.map { it.homeTheme }.distinctUntilChanged(), ::toUi)
         .stateIn(viewModelScope, SharingStarted.Eagerly, OverlayUiState())
 
     private val close = Channel<Unit>(Channel.CONFLATED)
@@ -131,7 +133,7 @@ class OverlayViewModel @Inject constructor(
 
     fun onCoreTap() = conversation.onCoreTap()
 
-    private fun toUi(c: ConversationState) = OverlayUiState(
+    private fun toUi(c: ConversationState, theme: HomeTheme) = OverlayUiState(
         coreState = when {
             c.prompt != null -> CoreState.Attention
             c.phase == ConversationPhase.Listening -> CoreState.Listening
@@ -142,6 +144,7 @@ class OverlayViewModel @Inject constructor(
         level = c.level,
         userLine = c.userLine,
         replyLine = c.replyLine,
+        theme = theme,
     )
 
     private companion object {

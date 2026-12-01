@@ -39,14 +39,17 @@ import com.kattappa.assistant.domain.command.AppEntry
 
 /** The plain list of every installed app. Reached only by a quiet gesture on Home; nothing in the app points to it. */
 @Composable
-fun AppDrawerRoute(viewModel: AppDrawerViewModel = hiltViewModel()) {
+fun AppDrawerRoute(onOpenSettings: () -> Unit = {}, viewModel: AppDrawerViewModel = hiltViewModel()) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val ownPackage = androidx.compose.ui.platform.LocalContext.current.packageName
     // New or removed apps show up when the drawer is opened again.
     LifecycleResumeEffect(Unit) {
         viewModel.refresh()
         onPauseOrDispose { }
     }
-    AppDrawerScreen(state, viewModel::onQuery, viewModel::open) { app -> viewModel.icon(app)?.asImageBitmap() }
+    // KATTAPPA's own entry opens its Settings (opening its launcher activity would only return to Home).
+    val onOpen: (AppEntry) -> Unit = { app -> if (app.packageName == ownPackage) onOpenSettings() else viewModel.open(app) }
+    AppDrawerScreen(state, viewModel::onQuery, onOpen) { app -> viewModel.icon(app)?.asImageBitmap() }
 }
 
 @Composable

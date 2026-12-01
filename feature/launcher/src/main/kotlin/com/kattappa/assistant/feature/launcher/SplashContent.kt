@@ -15,8 +15,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -27,18 +25,17 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.kattappa.assistant.core.designsystem.component.HudBackground
+import com.kattappa.assistant.core.designsystem.component.KMark
 import com.kattappa.assistant.core.designsystem.motion.rememberReducedMotion
-import com.kattappa.assistant.core.designsystem.theme.CyanGlow
 import com.kattappa.assistant.core.designsystem.theme.KattappaColors
-import com.kattappa.assistant.core.designsystem.theme.Orbitron
 
-/** Cold-start splash. [stepIndex] is the real start-up step running now; progress follows it. */
+/**
+ * Cold-start splash: the mark inside turning rings and a progress bar, and no words. [stepIndex] is the real start-up
+ * step running now; progress follows it.
+ */
 @Composable
 fun SplashContent(stepIndex: Int, steps: List<String>) {
     HudBackground {
@@ -50,13 +47,7 @@ fun SplashContent(stepIndex: Int, steps: List<String>) {
         ) {
             Spacer(Modifier.weight(1f))
             KEmblem(size = 200.dp)
-            Spacer(Modifier.height(28.dp))
-            Text("KATTAPPA", style = MaterialTheme.typography.displayMedium.copy(shadow = CyanGlow), color = KattappaColors.cyan)
-            Text("YOUR PERSONAL AI ASSISTANT", style = MaterialTheme.typography.labelMedium, color = KattappaColors.muted)
-            Spacer(Modifier.weight(0.8f))
-            val step = steps.getOrNull(stepIndex).orEmpty()
-            Text("${step.uppercase()}…", style = MaterialTheme.typography.labelMedium, color = KattappaColors.text)
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.weight(0.9f))
             LinearProgressIndicator(
                 progress = { (stepIndex + 1f) / steps.size.coerceAtLeast(1) },
                 modifier = Modifier
@@ -71,7 +62,7 @@ fun SplashContent(stepIndex: Int, steps: List<String>) {
     }
 }
 
-/** Original KATTAPPA emblem: a "K" inside segmented HUD rings. */
+/** The KATTAPPA emblem: the Glitch K inside segmented HUD rings that turn (still when animations are off). */
 @Composable
 fun KEmblem(size: Dp, modifier: Modifier = Modifier) {
     val reduced = rememberReducedMotion()
@@ -81,7 +72,7 @@ fun KEmblem(size: Dp, modifier: Modifier = Modifier) {
         animationSpec = infiniteRepeatable(tween(16000, easing = LinearEasing)),
         label = "rotation",
     )
-    Box(modifier.size(size).semantics { contentDescription = "KATTAPPA emblem" }, contentAlignment = Alignment.Center) {
+    Box(modifier.size(size), contentAlignment = Alignment.Center) {
         Canvas(Modifier.fillMaxSize()) {
             val r = this.size.minDimension / 2f
             drawCircle(
@@ -104,12 +95,6 @@ fun KEmblem(size: Dp, modifier: Modifier = Modifier) {
             drawCircle(KattappaColors.cyan, radius = r * 0.6f, style = Stroke(width = r * 0.03f))
             drawCircle(KattappaColors.bgBottom.copy(alpha = 0.85f), radius = r * 0.58f)
         }
-        Text(
-            "K",
-            fontFamily = Orbitron,
-            fontSize = (size.value * 0.36f).sp,
-            color = KattappaColors.text,
-            style = MaterialTheme.typography.displayLarge.copy(shadow = CyanGlow),
-        )
+        KMark(size = size * 0.42f)
     }
 }

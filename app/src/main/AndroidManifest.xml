@@ -9,6 +9,9 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
 
+    <!-- The animated lock-screen wallpaper is optional: a phone without live-wallpaper support still installs KATTAPPA. -->
+    <uses-feature android:name="android.software.live_wallpaper" android:required="false" />
+
     <application
         android:name=".KattappaApp"
         android:allowBackup="false"
@@ -72,6 +75,23 @@
             android:name=".wakeword.WakeWordService"
             android:exported="false"
             android:foregroundServiceType="microphone" />
+
+        <!--
+            KATTAPPA's animated wallpaper: the lock-screen theme chosen in Settings. Android lists it in the wallpaper
+            picker and asks the owner to confirm; nothing changes until they do.
+        -->
+        <service
+            android:name=".wallpaper.KattappaLiveWallpaper"
+            android:exported="true"
+            android:label="KATTAPPA"
+            android:permission="android.permission.BIND_WALLPAPER">
+            <intent-filter>
+                <action android:name="android.service.wallpaper.WallpaperService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.service.wallpaper"
+                android:resource="@xml/kattappa_wallpaper" />
+        </service>
 
         <!-- WorkManager is initialised by KattappaApp (Hilt worker factory), not by App Startup. -->
         <provider

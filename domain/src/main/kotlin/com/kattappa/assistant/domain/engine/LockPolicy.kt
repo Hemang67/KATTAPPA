@@ -12,6 +12,7 @@ object LockPolicy {
     fun allowedWhileLocked(c: Command): Boolean = when (c) {
         Command.TimeNow, Command.DateToday, Command.Weather,
         is Command.Flashlight, is Command.Volume, is Command.SetAlarm, is Command.SetTimer,
+        is Command.Brightness, is Command.Media, Command.BatteryLevel,
         is Command.ChangeLanguage, Command.CheckUpdates, Command.Cancel, Command.Unknown,
         -> true
 
@@ -21,5 +22,8 @@ object LockPolicy {
         // A question can only be answered by a web search, which opens a browser.
         is Command.Question,
         -> false
+
+        // Locking a locked phone does nothing harmful; a screenshot or the shade would show what is behind the lock.
+        is Command.PhoneAction -> c.action == com.kattappa.assistant.domain.command.GlobalPhoneAction.Lock
     }
 }

@@ -18,6 +18,8 @@ import com.kattappa.assistant.integration.system.AndroidDeviceLock
 import com.kattappa.assistant.integration.system.FeatureRequirementsReader
 import com.kattappa.assistant.domain.feature.FeatureGate
 import com.kattappa.assistant.integration.assistant.AssistRouter
+import com.kattappa.assistant.integration.system.AndroidHaptics
+import com.kattappa.assistant.integration.system.Haptics
 import com.kattappa.assistant.integration.notifications.NotificationRecorder
 import com.kattappa.assistant.integration.notifications.NotificationStore
 import com.kattappa.assistant.integration.system.AndroidPackageChecker
@@ -86,6 +88,14 @@ object IntegrationModule {
     @Provides
     @Singleton
     fun assistRouter(@ApplicationContext context: Context, gate: FeatureGate): AssistRouter = AssistRouter(gate, context.packageName)
+
+    @Provides
+    @Singleton
+    fun haptics(@ApplicationContext context: Context): Haptics = AndroidHaptics(context)
+
+    @Provides
+    @Singleton
+    fun phoneControl(): com.kattappa.assistant.integration.phone.PhoneControl = com.kattappa.assistant.integration.phone.PhoneControlRegistry
 
     @Provides
     @Singleton

@@ -8,7 +8,10 @@ import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.navDeepLink
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import com.kattappa.assistant.feature.launcher.AppDrawerRoute
+import com.kattappa.assistant.feature.settings.HomeScreenSettingsRoute
+import com.kattappa.assistant.feature.settings.LockScreenSettingsRoute
 import com.kattappa.assistant.feature.launcher.HomeRoute
 import com.kattappa.assistant.feature.onboarding.OnboardingRoute
 import com.kattappa.assistant.feature.settings.LicensesRoute
@@ -40,10 +43,21 @@ fun KattappaNavHost(navController: NavHostController, startDestination: Any) {
                 onOpenLicenses = { navController.navigate(Licenses) { launchSingleTop = true } },
                 onOpenNames = { navController.navigate(Names) { launchSingleTop = true } },
                 onOpenPhraseTest = { navController.navigate(PhraseTest) { launchSingleTop = true } },
+                onOpenHomeScreen = { navController.navigate(HomeScreenSettings) { launchSingleTop = true } },
+                onOpenLockScreen = { navController.navigate(LockScreenSettings) { launchSingleTop = true } },
             )
         }
+        composable<HomeScreenSettings> { entry ->
+            // The pages share Settings' view model, so a choice made here is the same state Settings shows.
+            val settingsEntry = androidx.compose.runtime.remember(entry) { navController.getBackStackEntry<Settings>() }
+            HomeScreenSettingsRoute(onBack = { navController.popBackStack() }, viewModel = hiltViewModel(settingsEntry))
+        }
+        composable<LockScreenSettings> { entry ->
+            val settingsEntry = androidx.compose.runtime.remember(entry) { navController.getBackStackEntry<Settings>() }
+            LockScreenSettingsRoute(onBack = { navController.popBackStack() }, viewModel = hiltViewModel(settingsEntry))
+        }
         composable<AppDrawer> {
-            AppDrawerRoute()
+            AppDrawerRoute(onOpenSettings = { navController.navigate(Settings) { launchSingleTop = true } })
         }
         composable<Names> {
             NamesRoute(onBack = { navController.popBackStack() })

@@ -126,7 +126,5 @@ class PhraseTestViewModel @Inject constructor(
 
     private fun englishName(l: AppLanguage) = when (l) {
         AppLanguage.ENGLISH -> "English"
-        AppLanguage.HINDI -> "Hindi"
-        AppLanguage.GUJARATI -> "Gujarati"
     }
 }

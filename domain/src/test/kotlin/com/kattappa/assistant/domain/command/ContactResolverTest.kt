@@ -134,4 +134,21 @@ class ContactResolverTest {
     @Test fun blank_isNotFound() = runTest {
         assertThat(resolver().resolve("   ")).isEqualTo(ContactResolution.NotFound(""))
     }
+
+    private val plainHarsh = contact("k-h1", "Harsh", mobile("90000 00001"))
+    private val harshDelhi = contact("k-h2", "Harsh Delhi", mobile("90000 00002"))
+    private val harshKanada = contact("k-h3", "Harsh Kanada MGC", mobile("90000 00003"))
+
+    @Test fun exactFullName_winsOverLongerNamesThatStartWithIt() = runTest {
+        val dir = FakeContactDirectory(listOf(harshDelhi, plainHarsh, harshKanada))
+        assertThat((resolver(dir = dir).resolve("Harsh") as ContactResolution.Found).contact.lookupKey).isEqualTo("k-h1")
+        assertThat((resolver(dir = dir).resolve("Harsh Delhi") as ContactResolution.Found).contact.lookupKey).isEqualTo("k-h2")
+    }
+
+    @Test fun exactFullName_beatsANicknameSeveralContactsShare() = runTest {
+        val delhi = contact("k-h2", "Harsh Delhi", mobile("90000 00002"), nicknames = listOf("Harsh"))
+        val kanada = contact("k-h3", "Harsh Kanada MGC", mobile("90000 00003"), nicknames = listOf("Harsh"))
+        val dir = FakeContactDirectory(listOf(delhi, plainHarsh, kanada))
+        assertThat((resolver(dir = dir).resolve("Harsh") as ContactResolution.Found).contact.lookupKey).isEqualTo("k-h1")
+    }
 }

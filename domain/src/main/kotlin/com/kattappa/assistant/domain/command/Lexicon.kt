@@ -32,8 +32,6 @@ object Lexicon {
     /** Language word stems (a stem also matches Gujarati suffixes: "ગુજરાતીમાં"). */
     val languageStems: List<Pair<AppLanguage, Set<String>>> = listOf(
         AppLanguage.ENGLISH to words("english", "इंग्लिश", "अंग्रेजी", "અંગ્રેજી", "ઇંગ્લિશ"),
-        AppLanguage.HINDI to words("hindi", "हिंदी", "हिन्दी", "હિન્દી", "હિંદી"),
-        AppLanguage.GUJARATI to words("gujarati", "गुजराती", "ગુજરાતી"),
     )
 
     // ---- information, coming in later phases
@@ -88,6 +86,31 @@ object Lexicon {
 
     /** Hindi "को" and a separate Gujarati "ને" mark the person; attached "ને" is handled by the parser. */
     val particles = words("को", "ko", "ને")
+
+    // ---- phone controls (phase 6c)
+    val lockWords = words("lock")
+    val showWords = words("show")
+    val phoneNouns = words("phone", "screen", "mobile", "device", "it")
+    val screenshotWords = words("screenshot", "screenshots")
+    val shadeWords = words("shade", "panel", "drawer", "tray", "bar", "pull")
+    val quickWords = words("quick")
+    val brightnessWords = words("brightness", "brighter", "bright", "dim", "dimmer", "dimmed")
+    val brightnessUp = words("up", "increase", "raise", "more", "higher", "brighter", "boost")
+    val brightnessDown = words("down", "decrease", "lower", "less", "reduce", "dim", "dimmer", "dimmed")
+    val maxWords = words("max", "maximum", "full", "highest")
+    val minWords = words("min", "minimum", "lowest")
+    val playWords = words("play", "pause", "resume")
+    val nextWords = words("next", "skip")
+    val previousWords = words("previous", "last", "back")
+    val mediaNouns = words("music", "song", "songs", "track", "tracks", "video", "audio", "playback")
+    val batteryWords = words("battery", "charge", "charging")
+    val batteryAsks = words("level", "percent", "percentage", "much", "left", "how", "what", "check", "status", "remaining")
+    val hotspotWords = words("hotspot", "tethering")
+    val airplaneWords = words("airplane", "aeroplane", "flight")
+    val modeWords = words("mode")
+    val nfcWords = words("nfc")
+    val locationWords = words("location", "gps")
+    val controlWords = words("settings", "setting", "on", "off", "turn", "enable", "disable", "open", "switch", "toggle", "mode")
 
     // ---- settings and apps
     val settingsWords = words("settings", "setting", "सेटिंग्स", "सेटिंग", "સેટિંગ્સ", "સેટિંગ")

@@ -53,7 +53,7 @@ interface TextToSpeechEngine {
     suspend fun voices(language: AppLanguage): List<VoiceOption>
 
     /** Suspends until the utterance finishes, is stopped, or fails. */
-    suspend fun speak(text: String, language: AppLanguage, voiceId: String?, pitch: Float): SpeakResult
+    suspend fun speak(text: String, language: AppLanguage, voiceId: String?, pitch: Float, loud: Boolean = false): SpeakResult
 
     fun stop()
 }

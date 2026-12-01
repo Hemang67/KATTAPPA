@@ -13,6 +13,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.RecordVoiceOver
@@ -87,6 +88,7 @@ private fun iconOf(f: AssistantFeature): ImageVector = when (f) {
     AssistantFeature.Notifications -> Icons.Filled.Notifications
     AssistantFeature.PowerButton -> Icons.Filled.Mic
     AssistantFeature.WakeWord -> Icons.Filled.RecordVoiceOver
+    AssistantFeature.PhoneLock -> Icons.Filled.Lock
 }
 
 private fun titleOf(f: AssistantFeature) = when (f) {
@@ -96,6 +98,7 @@ private fun titleOf(f: AssistantFeature) = when (f) {
     AssistantFeature.Notifications -> "Notification reading"
     AssistantFeature.PowerButton -> "Power-button assistant"
     AssistantFeature.WakeWord -> "Wake word"
+    AssistantFeature.PhoneLock -> "Phone lock"
 }
 
 /** What the feature does, shown while it is off. */
@@ -106,6 +109,7 @@ private fun blurbOf(f: AssistantFeature) = when (f) {
     AssistantFeature.Notifications -> "Hear your latest messages when you ask"
     AssistantFeature.PowerButton -> "Hold the power button to talk to KATTAPPA"
     AssistantFeature.WakeWord -> "Say “Hey Kattappa” to start listening"
+    AssistantFeature.PhoneLock -> "Lock the phone by voice, and by double-tapping the home screen"
 }
 
 /** Off until you turn it on; each switch shows what is really allowed right now. */
@@ -128,6 +132,12 @@ internal fun AssistantFeaturePanel(state: SettingsUiState, row: FeatureRow, acti
                     "Notification text is kept only in memory and is never saved or sent.",
             )
             AssistantFeature.WakeWord -> WakeWordDetails(state, row, actions)
+            AssistantFeature.PhoneLock -> Note(
+                "Turning this on opens Android's Accessibility screen: find KATTAPPA and switch it on. If it is greyed out, " +
+                    "open KATTAPPA's App info, tap ⋮ and choose Allow restricted settings first. The service only presses " +
+                    "the lock button (and screenshot, notification panel and quick settings) when you ask; it cannot read " +
+                    "your screen or what you type. It also lets you say \"take a screenshot\" and \"open quick settings\".",
+            )
             AssistantFeature.PowerButton -> Note(
                 "Turning this on opens Android's default assistant setting: choose KATTAPPA. On Nothing OS, also check " +
                     "Settings › Special features › Press and hold power button › Digital assistant.",

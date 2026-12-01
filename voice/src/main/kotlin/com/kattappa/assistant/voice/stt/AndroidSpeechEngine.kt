@@ -142,13 +142,7 @@ class AndroidSpeechEngine(
         putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, MAX_ALTERNATIVES)
         putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, !online)
         putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, context.packageName)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-            putExtra(RecognizerIntent.EXTRA_ENABLE_LANGUAGE_DETECTION, true)
-            putStringArrayListExtra(
-                RecognizerIntent.EXTRA_LANGUAGE_DETECTION_ALLOWED_LANGUAGES,
-                ArrayList(AppLanguage.entries.map { it.tag }),
-            )
-        }
+        // English only: no language detection, so the recogniser never wanders into another language mid-sentence.
     }
 
     private suspend fun checkSupport(recognizer: SpeechRecognizer, language: AppLanguage): SpeechAvailability =

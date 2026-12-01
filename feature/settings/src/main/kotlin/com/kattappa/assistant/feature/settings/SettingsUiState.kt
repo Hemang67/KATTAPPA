@@ -54,6 +54,7 @@ sealed interface FeatureSetupEvent {
     data class RequestPermission(val permission: String) : FeatureSetupEvent
     data object OpenNotificationAccess : FeatureSetupEvent
     data object OpenDefaultAssistant : FeatureSetupEvent
+    data object OpenAccessibilitySettings : FeatureSetupEvent
     data object RequestBatteryExemption : FeatureSetupEvent
 }
 
@@ -111,6 +112,9 @@ data class SettingsUiState(
     val learned: Map<String, List<String>> = emptyMap(),
     /** Android is not restricting KATTAPPA in the background (the wake word runs more reliably when it is not). */
     val batteryExempt: Boolean = true,
+    val homeTheme: com.kattappa.assistant.core.common.HomeTheme = com.kattappa.assistant.core.common.HomeTheme.ReactorCore,
+    val microphoneGranted: Boolean = true,
+    val lockTheme: com.kattappa.assistant.core.common.LockTheme = com.kattappa.assistant.core.common.LockTheme.RadarSweep,
 )
 
 /** One line describing the updater's real state. */

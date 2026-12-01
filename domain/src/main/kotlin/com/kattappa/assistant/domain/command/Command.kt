@@ -3,7 +3,14 @@ package com.kattappa.assistant.domain.command
 import com.kattappa.assistant.core.common.AppLanguage
 import com.kattappa.assistant.core.common.MessagingApp
 
-enum class SystemPanel { Main, WiFi, Bluetooth }
+enum class SystemPanel { Main, WiFi, Bluetooth, Hotspot, Airplane, Nfc, Location }
+
+enum class BrightnessChange { Up, Down, Max, Min }
+
+enum class MediaKey { PlayPause, Next, Previous }
+
+/** Things only the accessibility service can press: the lock button, a screenshot, the notification shade, quick settings. */
+enum class GlobalPhoneAction { Lock, Screenshot, Notifications, QuickSettings }
 
 enum class VolumeChange { Up, Down, Mute }
 
@@ -22,6 +29,10 @@ sealed interface Command {
     data class Message(val target: String, val body: String?, val app: MessagingApp?) : Command
     data class Flashlight(val on: Boolean) : Command
     data class Volume(val change: VolumeChange) : Command
+    data class Brightness(val change: BrightnessChange) : Command
+    data class Media(val key: MediaKey) : Command
+    data object BatteryLevel : Command
+    data class PhoneAction(val action: GlobalPhoneAction) : Command
     data class SetAlarm(val time: ClockTime) : Command
     data class SetTimer(val seconds: Int) : Command
     data object TimeNow : Command

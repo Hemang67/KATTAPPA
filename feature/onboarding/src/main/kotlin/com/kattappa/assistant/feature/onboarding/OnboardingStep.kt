@@ -45,6 +45,4 @@ internal fun summaryOf(status: SystemStatus, language: AppLanguage, speech: Spee
 
 internal fun englishName(l: AppLanguage) = when (l) {
     AppLanguage.ENGLISH -> "English"
-    AppLanguage.HINDI -> "Hindi"
-    AppLanguage.GUJARATI -> "Gujarati"
 }

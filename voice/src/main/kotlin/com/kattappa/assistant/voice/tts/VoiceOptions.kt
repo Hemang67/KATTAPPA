@@ -14,8 +14,6 @@ fun voiceOptions(voices: List<VoiceInfo>, language: AppLanguage): List<VoiceOpti
     val wanted = canonicalTag(language.tag)
     val languageName = when (language) {
         AppLanguage.ENGLISH -> "English"
-        AppLanguage.HINDI -> "Hindi"
-        AppLanguage.GUJARATI -> "Gujarati"
     }
     return voices
         .filter { canonicalTag(it.localeTag) == wanted && !it.notInstalled }

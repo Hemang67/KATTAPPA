@@ -25,10 +25,24 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.kattappa.assistant.core.designsystem.theme.CyanGlow
 import com.kattappa.assistant.core.designsystem.theme.KattappaColors
 
@@ -131,33 +145,71 @@ fun HudButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, 
     }
 }
 
-/** Screen title with an optional back button, e.g. "KATTAPPA SETTINGS". */
+/**
+ * Screen header, e.g. "KATTAPPA SETTINGS". Follows the usual top-app-bar pattern (back arrow at the start in a 48 dp
+ * touch target, one-line title after it, announced as a heading) in the HUD style: no solid background, only a soft
+ * cyan glow behind the title and a fading hairline with a bright notch under the bar, so whatever is behind shows
+ * through.
+ */
 @Composable
 fun HudHeader(title: String, onBack: (() -> Unit)?, modifier: Modifier = Modifier) {
     Row(
         modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+            .drawBehind {
+                // A glow that rises from the hairline and fades to nothing at the top (no hard edge), then the hairline
+                // itself: transparent at the far end, brightest on the left.
+                drawRect(Brush.verticalGradient(listOf(Color.Transparent, KattappaColors.cyan.copy(alpha = 0.13f))))
+                val y = size.height - 1.dp.toPx()
+                drawLine(
+                    Brush.horizontalGradient(listOf(KattappaColors.cyan.copy(alpha = 0.7f), KattappaColors.cyan.copy(alpha = 0.15f), Color.Transparent)),
+                    Offset(0f, y),
+                    Offset(size.width, y),
+                    strokeWidth = 1.dp.toPx(),
+                )
+                drawRect(KattappaColors.cyan, Offset(16.dp.toPx(), y - 1.dp.toPx()), Size(40.dp.toPx(), 3.dp.toPx()))
+            }
+            .padding(horizontal = 16.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (onBack != null) {
             Box(
                 Modifier
-                    .size(44.dp)
+                    .size(48.dp)
+                    .background(KattappaColors.panelFill, PanelShape)
                     .border(1.dp, KattappaColors.panelStroke, PanelShape)
                     .clickable(onClickLabel = "Back", role = Role.Button, onClick = onBack),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = KattappaColors.cyan)
             }
+            Spacer(Modifier.width(16.dp))
         }
         Text(
             title,
-            modifier = Modifier.weight(1f),
-            style = MaterialTheme.typography.titleLarge.copy(shadow = CyanGlow),
+            modifier = Modifier
+                .weight(1f)
+                .padding(vertical = 8.dp)
+                .semantics { heading() },
+            style = MaterialTheme.typography.titleLarge.copy(fontSize = 15.sp, letterSpacing = 1.sp, shadow = CyanGlow),
             color = KattappaColors.cyan,
-            textAlign = TextAlign.Center,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
         )
-        if (onBack != null) Spacer(Modifier.width(44.dp))
     }
 }
+
+/**
+ * Fades the top [height] of a scrolling list to transparent, so rows slide softly under a transparent header instead
+ * of being cut off in a hard line.
+ */
+fun Modifier.fadeTopEdge(height: Dp = 20.dp): Modifier = this
+    .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
+    .drawWithContent {
+        drawContent()
+        drawRect(
+            Brush.verticalGradient(listOf(Color.Transparent, Color.Black), startY = 0f, endY = height.toPx()),
+            size = Size(size.width, height.toPx()),
+            blendMode = BlendMode.DstIn,
+        )
+    }

@@ -5,6 +5,9 @@
     <!-- Resolves "call Papa" to a contact. Requested at runtime; contacts are read, never copied. -->
     <uses-permission android:name="android.permission.READ_CONTACTS" />
 
+    <!-- Home shows no words, so a short vibration marks listening, speaking and problems. A normal permission: no prompt. -->
+    <uses-permission android:name="android.permission.VIBRATE" />
+
     <!-- "Set an alarm for 6:30" / "timer for ten minutes" go to the Clock app; nothing is read back. -->
     <uses-permission android:name="com.android.alarm.permission.SET_ALARM" />
 
@@ -22,6 +25,9 @@
 
     <!-- "What's on my calendar": read only when the owner has switched Calendar on in Settings and allowed it. -->
     <uses-permission android:name="android.permission.READ_CALENDAR" />
+
+    <!-- "Brightness up" changes the screen brightness: asked for only when first used, through Android's own "Modify system settings" screen. -->
+    <uses-permission android:name="android.permission.WRITE_SETTINGS" tools:ignore="ProtectedPermissions" />
 
     <!-- Only used when the owner presses "Set HUD lock-screen wallpaper" (or Remove) in Settings; never at install or update. -->
     <uses-permission android:name="android.permission.SET_WALLPAPER" />
@@ -51,6 +57,41 @@
             android:name=".assistant.KattappaSessionService"
             android:exported="true"
             android:permission="android.permission.BIND_VOICE_INTERACTION" />
+
+        <!--
+            Android lists an app as an assistant only when it also has an ASSIST activity. This one draws nothing: it
+            asks the same switch-and-role gate as the power button and finishes at once.
+        -->
+        <activity
+            android:name=".assistant.AssistEntryActivity"
+            android:excludeFromRecents="true"
+            android:exported="true"
+            android:label="KATTAPPA"
+            android:noHistory="true"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar">
+            <intent-filter>
+                <action android:name="android.intent.action.ASSIST" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
+
+        <!--
+            Used only for the "Phone lock" feature: it presses the lock button (and screenshot, notification shade and
+            quick settings) when asked. It cannot read the screen. Switched on by the owner in Android's Accessibility
+            screen, and only acts while "Phone lock" is on in KATTAPPA's Settings.
+        -->
+        <service
+            android:name=".phone.KattappaAccessibilityService"
+            android:exported="true"
+            android:label="KATTAPPA Phone lock"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/accessibility_service_config" />
+        </service>
 
         <service
             android:name=".notifications.KattappaNotificationListener"

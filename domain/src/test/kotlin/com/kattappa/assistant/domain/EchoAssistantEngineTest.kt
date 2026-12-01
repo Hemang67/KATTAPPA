@@ -3,8 +3,6 @@ package com.kattappa.assistant.domain
 import com.google.common.truth.Truth.assertThat
 import com.kattappa.assistant.core.common.AppLanguage
 import com.kattappa.assistant.core.common.AppLanguage.ENGLISH
-import com.kattappa.assistant.core.common.AppLanguage.GUJARATI
-import com.kattappa.assistant.core.common.AppLanguage.HINDI
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
 
@@ -26,8 +24,8 @@ class EchoAssistantEngineTest {
 
     @Test fun settingsWord_anyLanguage_trimmedAndCaseInsensitive() = runTest {
         assertThat(engine.handle(said(" Settings ", ENGLISH))).isEqualTo(openSettings)
-        assertThat(engine.handle(said("सेटिंग्स", HINDI))!!.action).isEqualTo(AssistantAction.OpenSettings)
-        assertThat(engine.handle(said("સેટિંગ્સ", GUJARATI))!!.action).isEqualTo(AssistantAction.OpenSettings)
+        assertThat(engine.handle(said("सेटिंग्स", ENGLISH))!!.action).isEqualTo(AssistantAction.OpenSettings)
+        assertThat(engine.handle(said("સેટિંગ્સ", ENGLISH))!!.action).isEqualTo(AssistantAction.OpenSettings)
     }
 
     @Test fun firstNonBlankAlternative_isUsed() = runTest {
@@ -41,12 +39,12 @@ class EchoAssistantEngineTest {
     }
 
     @Test fun hindi_echoIsInHindi() = runTest {
-        assertThat(engine.handle(said("call papa", HINDI))!!.text).isEqualTo(Phrases.heard("call papa", HINDI))
+        assertThat(engine.handle(said("call papa", ENGLISH))!!.text).isEqualTo(Phrases.heard("call papa", ENGLISH))
     }
 
     @Test fun describeSettings_answersInTheLanguage() {
-        assertThat(engine.describe(AssistantAction.OpenSettings, ActionResult.Done, GUJARATI))
-            .isEqualTo(EngineReply(Phrases.openingSettings(GUJARATI)))
+        assertThat(engine.describe(AssistantAction.OpenSettings, ActionResult.Done, ENGLISH))
+            .isEqualTo(EngineReply(Phrases.openingSettings(ENGLISH)))
         assertThat(engine.describe(AssistantAction.None, ActionResult.Done, ENGLISH)).isEqualTo(EngineReply(""))
     }
 

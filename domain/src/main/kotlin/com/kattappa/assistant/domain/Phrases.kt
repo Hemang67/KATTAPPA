@@ -2,8 +2,6 @@ package com.kattappa.assistant.domain
 
 import com.kattappa.assistant.core.common.AppLanguage
 import com.kattappa.assistant.core.common.AppLanguage.ENGLISH
-import com.kattappa.assistant.core.common.AppLanguage.GUJARATI
-import com.kattappa.assistant.core.common.AppLanguage.HINDI
 import com.kattappa.assistant.domain.command.ClockTime
 import com.kattappa.assistant.domain.feature.AssistantFeature
 import com.kattappa.assistant.domain.feature.BriefingSource
@@ -13,6 +11,10 @@ import com.kattappa.assistant.domain.feature.NotificationItem
 import java.time.ZoneId
 import com.kattappa.assistant.domain.feature.WeatherReport
 import com.kattappa.assistant.domain.command.VolumeChange
+import com.kattappa.assistant.domain.command.BrightnessChange
+import com.kattappa.assistant.domain.command.GlobalPhoneAction
+import com.kattappa.assistant.domain.command.MediaKey
+import com.kattappa.assistant.domain.command.SystemPanel
 import java.time.LocalDate
 import java.time.format.TextStyle
 import java.util.Locale
@@ -25,8 +27,6 @@ object Phrases {
 
     fun heard(text: String, l: AppLanguage): String = when (l) {
         ENGLISH -> "I heard: \"$text\". Understanding commands arrives in phase 3."
-        HINDI -> "मैंने सुना: \"$text\"। कमांड समझना फ़ेज़ 3 में आएगा।"
-        GUJARATI -> "મેં સાંભળ્યું: \"$text\". કમાન્ડ સમજવાનું ફેઝ 3 માં આવશે."
     }
 
     fun didNotHear(l: AppLanguage) = pick(l, "I didn't hear anything.", "मुझे कुछ सुनाई नहीं दिया।", "મને કંઈ સંભળાયું નહીં.")
@@ -276,8 +276,6 @@ object Phrases {
                 val month = date.month.getDisplayName(TextStyle.FULL, Locale.ENGLISH)
                 "Today is $weekday, $day $month $year."
             }
-            HINDI -> "आज ${HINDI_WEEKDAYS[date.dayOfWeek.ordinal]}, $day ${HINDI_MONTHS[date.monthValue - 1]} $year है।"
-            GUJARATI -> "આજે ${GUJARATI_WEEKDAYS[date.dayOfWeek.ordinal]}, $day ${GUJARATI_MONTHS[date.monthValue - 1]} $year છે."
         }
     }
 
@@ -387,14 +385,6 @@ object Phrases {
             ENGLISH -> {
                 val list = if (n == 1) ": ${parts.single()}." else ". " + parts.joinToString(", then ") + (if (rest > 0) ", and $rest more" else "") + "."
                 (if (n == 1) "You have 1 event today" else "You have $n events today") + list
-            }
-            HINDI -> {
-                val list = if (n == 1) ": ${parts.single()}।" else "। " + parts.joinToString(", फिर ") + (if (rest > 0) ", और $rest और" else "") + "।"
-                (if (n == 1) "आज आपका 1 कार्यक्रम है" else "आज आपके $n कार्यक्रम हैं") + list
-            }
-            GUJARATI -> {
-                val list = if (n == 1) ": ${parts.single()}." else ". " + parts.joinToString(", પછી ") + (if (rest > 0) ", અને $rest વધુ" else "") + "."
-                (if (n == 1) "આજે તમારો 1 કાર્યક્રમ છે" else "આજે તમારા $n કાર્યક્રમો છે") + list
             }
         }
     }
@@ -526,6 +516,12 @@ object Phrases {
             "वेक वर्ड बंद है। आप इसे सेटिंग्स में चालू कर सकते हैं।",
             "વેક વર્ડ બંધ છે. તમે તેને સેટિંગ્સમાં ચાલુ કરી શકો છો.",
         )
+        AssistantFeature.PhoneLock -> pick(
+            l,
+            "Phone lock is off. You can turn it on in Settings.",
+            "",
+            "",
+        )
         AssistantFeature.PowerButton -> pick(
             l,
             "The power-button assistant is off. You can turn it on in Settings.",
@@ -555,8 +551,6 @@ object Phrases {
         val clock = "$hour12:${time.minute.toString().padStart(2, '0')}"
         return when (l) {
             ENGLISH -> "$clock ${if (time.hour < 12) "AM" else "PM"}"
-            HINDI -> "${hindiPartOfDay(time.hour)} $clock"
-            GUJARATI -> "${gujaratiPartOfDay(time.hour)} $clock"
         }
     }
 
@@ -577,8 +571,6 @@ object Phrases {
     private fun unitText(n: Int, l: AppLanguage, one: String, many: String, hindiOne: String, hindiMany: String, gujarati: String) =
         when (l) {
             ENGLISH -> "$n ${if (n == 1) one else many}"
-            HINDI -> "$n ${if (n == 1) hindiOne else hindiMany}"
-            GUJARATI -> "$n $gujarati"
         }
 
     private val HINDI_WEEKDAYS = listOf("सोमवार", "मंगलवार", "बुधवार", "गुरुवार", "शुक्रवार", "शनिवार", "रविवार")
@@ -590,10 +582,54 @@ object Phrases {
         "જાન્યુઆરી", "ફેબ્રુઆરી", "માર્ચ", "એપ્રિલ", "મે", "જૂન", "જુલાઈ", "ઑગસ્ટ", "સપ્ટેમ્બર", "ઑક્ટોબર", "નવેમ્બર", "ડિસેમ્બર",
     )
 
+    // ======================================================================================
+    // Phone controls (phase 6c). Each says what is being done, never more than that.
+    // ======================================================================================
+
+    fun openingPanel(panel: SystemPanel, l: AppLanguage) = when (panel) {
+        SystemPanel.Main -> openingSettings(l)
+        SystemPanel.WiFi -> english(l, "Opening Wi-Fi settings.")
+        SystemPanel.Bluetooth -> english(l, "Opening Bluetooth settings.")
+        SystemPanel.Hotspot -> english(l, "Opening hotspot settings.")
+        SystemPanel.Airplane -> english(l, "Opening airplane mode settings.")
+        SystemPanel.Nfc -> english(l, "Opening NFC settings.")
+        SystemPanel.Location -> english(l, "Opening location settings.")
+    }
+
+    fun brightness(change: BrightnessChange, l: AppLanguage) = when (change) {
+        BrightnessChange.Up -> english(l, "Brightness up.")
+        BrightnessChange.Down -> english(l, "Brightness down.")
+        BrightnessChange.Max -> english(l, "Brightness at maximum.")
+        BrightnessChange.Min -> english(l, "Brightness at minimum.")
+    }
+
+    fun brightnessNeedsAccess(l: AppLanguage) =
+        english(l, "I need permission to change settings first. I've opened the screen: allow KATTAPPA, then ask again.")
+
+    fun media(key: MediaKey, l: AppLanguage) = when (key) {
+        MediaKey.PlayPause -> english(l, "Okay.")
+        MediaKey.Next -> english(l, "Next track.")
+        MediaKey.Previous -> english(l, "Previous track.")
+    }
+
+    fun batteryLevel(percent: String, l: AppLanguage) = english(l, "Battery is at $percent percent.")
+
+    fun phoneAction(action: GlobalPhoneAction, l: AppLanguage) = when (action) {
+        GlobalPhoneAction.Lock -> ""
+        GlobalPhoneAction.Screenshot -> english(l, "Taking a screenshot.")
+        GlobalPhoneAction.Notifications -> english(l, "Opening your notifications.")
+        GlobalPhoneAction.QuickSettings -> english(l, "Opening quick settings.")
+    }
+
+    fun phoneLockUnavailable(l: AppLanguage) =
+        english(l, "Phone lock isn't ready. Turn on Phone lock in Settings and allow KATTAPPA in Android's Accessibility screen.")
+
+    private fun english(l: AppLanguage, text: String) = when (l) {
+        ENGLISH -> text
+    }
+
     private fun pick(l: AppLanguage, english: String, hindi: String, gujarati: String) = when (l) {
         ENGLISH -> english
-        HINDI -> hindi
-        GUJARATI -> gujarati
     }
 
     private const val MAX_SPOKEN_EVENTS = 5

@@ -50,7 +50,7 @@ class BriefingWorkerTest {
     private var on = setOf(AssistantFeature.Briefing)
     private var met = setOf(AssistantFeature.Briefing)
     private val gate = FeatureGate({ on }, { it in met })
-    private val settings = InMemorySettingsRepository(AssistantSettings(language = AppLanguage.HINDI, briefingOn = true, briefingMinutes = 8 * 60))
+    private val settings = InMemorySettingsRepository(AssistantSettings(language = AppLanguage.ENGLISH, briefingOn = true, briefingMinutes = 8 * 60))
     private val notice = RecordingNotice()
     private val work = FakeWork()
     private val zone = ZoneId.of("Asia/Kolkata")
@@ -81,7 +81,7 @@ class BriefingWorkerTest {
 
     @Test fun gateOn_postsOneNotification_inTheOwnersLanguage_andReschedulesTomorrow() = runTest {
         worker().doWork()
-        assertThat(notice.posted).containsExactly(AppLanguage.HINDI)
+        assertThat(notice.posted).containsExactly(AppLanguage.ENGLISH)
         assertThat(work.delays).containsExactly(24 * 60 * 60_000L)
         assertThat(work.policies).containsExactly(SchedulePolicy.Append) // replacing would cancel the very job that is running
     }
@@ -95,10 +95,10 @@ class BriefingNotifierTest {
     private val notifier = BriefingNotifier(context)
 
     @Test fun postReady_postsTheLocalisedGoodMorning_withTheBriefingLink() {
-        notifier.postReady(AppLanguage.GUJARATI)
+        notifier.postReady(AppLanguage.ENGLISH)
         val posted = shadowOf(manager).allNotifications.single()
         assertThat(posted.extras.getCharSequence(android.app.Notification.EXTRA_TITLE).toString()).isEqualTo("KATTAPPA")
-        assertThat(posted.extras.getCharSequence(android.app.Notification.EXTRA_TEXT).toString()).isEqualTo(Phrases.briefingReady(AppLanguage.GUJARATI))
+        assertThat(posted.extras.getCharSequence(android.app.Notification.EXTRA_TEXT).toString()).isEqualTo(Phrases.briefingReady(AppLanguage.ENGLISH))
         val tap = shadowOf(posted.contentIntent).savedIntent
         assertThat(tap.data.toString()).isEqualTo("kattappa://briefing")
         assertThat(tap.`package`).isEqualTo(context.packageName)

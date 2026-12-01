@@ -12,6 +12,7 @@ fun AssistantSettings.switchedOnFeatures(): Set<AssistantFeature> = buildSet {
     if (notificationsOn) add(AssistantFeature.Notifications)
     if (powerButtonOn) add(AssistantFeature.PowerButton)
     if (wakeWordOn) add(AssistantFeature.WakeWord)
+    if (phoneLockOn) add(AssistantFeature.PhoneLock)
 }
 
 /**

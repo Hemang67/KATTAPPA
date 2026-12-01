@@ -36,12 +36,12 @@ class AndroidTtsEngineTest {
 
     private fun idle() = shadowOf(Looper.getMainLooper()).idle()
 
-    private fun hindiVoice(name: String) =
-        Voice(name, Locale.forLanguageTag("hi-IN"), Voice.QUALITY_HIGH, Voice.LATENCY_NORMAL, false, emptySet())
+    private fun englishVoice(name: String) =
+        Voice(name, Locale.forLanguageTag("en-IN"), Voice.QUALITY_HIGH, Voice.LATENCY_NORMAL, false, emptySet())
 
     /** Starts speak(), completes the engine's initialisation, and returns the shadow + utterance id. */
-    private fun startSpeaking(results: MutableList<SpeakResult>, voiceId: String? = null): Pair<ShadowTextToSpeech, String?> {
-        scope.launch { results += engine.speak("नमस्ते", AppLanguage.HINDI, voiceId, 0.5f) }
+    private fun startSpeaking(results: MutableList<SpeakResult>, voiceId: String? = null, loud: Boolean = false): Pair<ShadowTextToSpeech, String?> {
+        scope.launch { results += engine.speak("Hello", AppLanguage.ENGLISH, voiceId, 0.5f, loud) }
         idle()
         val shadow = shadowOf(ShadowTextToSpeech.getLastTextToSpeechInstance())
         shadow.onInitListener.onInit(TextToSpeech.SUCCESS)
@@ -50,12 +50,12 @@ class AndroidTtsEngineTest {
     }
 
     @Test fun speak_usesTheChosenVoice_andReturnsDoneWhenFinished() {
-        ShadowTextToSpeech.addVoice(hindiVoice("hi-in-x-hia-local"))
-        ShadowTextToSpeech.addVoice(hindiVoice("hi-in-x-hie-local"))
+        ShadowTextToSpeech.addVoice(englishVoice("en-in-x-ena-local"))
+        ShadowTextToSpeech.addVoice(englishVoice("en-in-x-enb-local"))
         val results = mutableListOf<SpeakResult>()
-        val (shadow, id) = startSpeaking(results, voiceId = "hi-in-x-hie-local")
-        assertThat(shadow.lastSpokenText).isEqualTo("नमस्ते")
-        assertThat(shadow.currentVoice.name).isEqualTo("hi-in-x-hie-local")
+        val (shadow, id) = startSpeaking(results, voiceId = "en-in-x-enb-local")
+        assertThat(shadow.lastSpokenText).isEqualTo("Hello")
+        assertThat(shadow.currentVoice.name).isEqualTo("en-in-x-enb-local")
         assertThat(id).isNotNull()
         shadow.utteranceProgressListener.onDone(id)
         idle()
@@ -63,9 +63,9 @@ class AndroidTtsEngineTest {
     }
 
     @Test fun stop_whileSpeaking_isInterrupted() {
-        ShadowTextToSpeech.addVoice(hindiVoice("hi-in-x-hie-local"))
+        ShadowTextToSpeech.addVoice(englishVoice("en-in-x-enb-local"))
         val results = mutableListOf<SpeakResult>()
-        scope.launch { results += engine.speak("नमस्ते", AppLanguage.HINDI, null, 0.9f) }
+        scope.launch { results += engine.speak("Hello", AppLanguage.ENGLISH, null, 0.9f) }
         idle()
         val shadow = shadowOf(ShadowTextToSpeech.getLastTextToSpeechInstance())
         shadow.onInitListener.onInit(TextToSpeech.SUCCESS)
@@ -90,12 +90,65 @@ class AndroidTtsEngineTest {
     }
 
     @Test fun voices_areListedWithOurLabels() {
-        ShadowTextToSpeech.addVoice(hindiVoice("hi-in-x-hie-local"))
+        ShadowTextToSpeech.addVoice(englishVoice("en-in-x-enb-local"))
         val listed = mutableListOf<String>()
-        scope.launch { listed += engine.voices(AppLanguage.HINDI).map { it.label } }
+        scope.launch { listed += engine.voices(AppLanguage.ENGLISH).map { it.label } }
         idle()
         shadowOf(ShadowTextToSpeech.getLastTextToSpeechInstance()).onInitListener.onInit(TextToSpeech.SUCCESS)
         idle()
-        assertThat(listed).containsExactly("Voice 1 · Hindi · offline")
+        assertThat(listed).containsExactly("Voice 1 · English · offline")
+    }
+
+    private val audio get() = context.getSystemService(android.media.AudioManager::class.java)
+    private val music = android.media.AudioManager.STREAM_MUSIC
+
+    /** Starts speaking and stops the clock right after speak() was called, before Robolectric finishes the utterance. */
+    private fun speakingNow(loud: Boolean): Pair<ShadowTextToSpeech, String?> {
+        ShadowTextToSpeech.addVoice(englishVoice("en-in-x-ena-local"))
+        scope.launch { engine.speak("Hello", AppLanguage.ENGLISH, null, 0.9f, loud) }
+        idle()
+        val shadow = shadowOf(ShadowTextToSpeech.getLastTextToSpeechInstance())
+        shadow.onInitListener.onInit(TextToSpeech.SUCCESS)
+        val looper = shadowOf(Looper.getMainLooper())
+        var steps = 0
+        while (shadow.lastSpokenText == null && steps++ < 50) looper.runOneTask()
+        return shadow to ShadowTextToSpeech.getLastParams()?.getString(TextToSpeech.Engine.KEY_PARAM_UTTERANCE_ID)
+    }
+
+    @Test fun loudSpeech_raisesTheMediaVolumeWhileSpeaking_thenPutsItBack() {
+        val max = audio.getStreamMaxVolume(music)
+        audio.setStreamVolume(music, 1, 0)
+        val (shadow, id) = speakingNow(loud = true)
+        assertThat(audio.getStreamVolume(music)).isAtLeast((max * 0.7).toInt())
+        shadow.utteranceProgressListener.onDone(id)
+        idle()
+        assertThat(audio.getStreamVolume(music)).isEqualTo(1)
+    }
+
+    @Test fun loudSpeech_neverLowersAVolumeThatIsAlreadyHigher() {
+        val max = audio.getStreamMaxVolume(music)
+        audio.setStreamVolume(music, max, 0)
+        val (shadow, id) = speakingNow(loud = true)
+        assertThat(audio.getStreamVolume(music)).isEqualTo(max)
+        shadow.utteranceProgressListener.onDone(id)
+        idle()
+        assertThat(audio.getStreamVolume(music)).isEqualTo(max)
+    }
+
+    @Test fun ordinarySpeech_leavesTheVolumeAlone() {
+        audio.setStreamVolume(music, 1, 0)
+        val (shadow, id) = speakingNow(loud = false)
+        assertThat(audio.getStreamVolume(music)).isEqualTo(1)
+        shadow.utteranceProgressListener.onDone(id)
+        idle()
+    }
+
+    @Test fun loudSpeech_putsTheVolumeBackWhenItIsStopped() {
+        audio.setStreamVolume(music, 1, 0)
+        val (shadow, id) = speakingNow(loud = true)
+        engine.stop()
+        shadow.utteranceProgressListener.onStop(id, true)
+        idle()
+        assertThat(audio.getStreamVolume(music)).isEqualTo(1)
     }
 }

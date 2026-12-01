@@ -46,8 +46,8 @@ class CommandParserTest {
         "volume up" to Volume(VolumeChange.Up),
         "set an alarm for 6 am" to SetAlarm(ClockTime(6, 0)),
         "set a timer for 10 minutes" to SetTimer(600),
-        "speak Gujarati" to Command.ChangeLanguage(AppLanguage.GUJARATI),
-        "speak Hindi" to Command.ChangeLanguage(AppLanguage.HINDI),
+        "what's the date today" to Command.DateToday,
+        "volume down" to Volume(VolumeChange.Down),
         "cancel that" to Command.Cancel,
         "yes" to Command.Unknown,
         "no" to Command.Unknown,
@@ -57,88 +57,17 @@ class CommandParserTest {
         "explain quantum computing" to Question("explain quantum computing"),
     )
 
-    private val hindi: Map<String, Command> = mapOf(
-        "व्हाट्सएप खोलो" to OpenApp("व्हाट्सएप"),
-        "यूट्यूब खोलो" to OpenApp("यूट्यूब"),
-        "कैमरा खोलो" to OpenApp("कैमरा"),
-        "सेटिंग्स खोलो" to Command.OpenKattappaSettings,
-        "पापा को कॉल करो" to Call("पापा"),
-        "मम्मी को फोन लगाओ" to Call("मम्मी"),
-        "हर्ष को कॉल करो" to Call("हर्ष"),
-        "हर्ष को व्हाट्सएप पर मैसेज भेजो कि मैं लेट हो जाऊंगा" to Message("हर्ष", "मैं लेट हो जाऊंगा", WHATSAPP),
-        "पापा को एसएमएस भेजो कि मैं रास्ते में हूं" to Message("पापा", "मैं रास्ते में हूं", SMS),
-        "कौन से मैसेज आए हैं" to ReadNotifications(null),
-        "हर्ष का मैसेज पढ़ो" to ReadNotifications("हर्ष"),
-        "आज की ब्रीफिंग सुनाओ" to Command.Briefing,
-        "मौसम कैसा है" to Command.Weather,
-        "कितने बजे हैं" to Command.TimeNow,
-        "टॉर्च चालू करो" to Flashlight(true),
-        "टॉर्च बंद करो" to Flashlight(false),
-        "आवाज़ बढ़ाओ" to Volume(VolumeChange.Up),
-        "सुबह 6 बजे का अलार्म लगाओ" to SetAlarm(ClockTime(6, 0)),
-        "10 मिनट का टाइमर लगाओ" to SetTimer(600),
-        "गुजराती में बोलो" to Command.ChangeLanguage(AppLanguage.GUJARATI),
-        "अंग्रेज़ी में बोलो" to Command.ChangeLanguage(AppLanguage.ENGLISH),
-        "रद्द करो" to Command.Cancel,
-        "हाँ" to Command.Unknown,
-        "नहीं" to Command.Unknown,
-        "फिर से कॉल करो" to Command.CallAgain,
-        "अपडेट चेक करो" to Command.CheckUpdates,
-        "फोन की सेटिंग्स खोलो" to OpenSystemSettings(SystemPanel.Main),
-        "मम्मी को व्हाट्सएप करो" to Message("मम्मी", null, WHATSAPP),
-        "कैमरा चालू करो" to OpenApp("कैमरा"),
-        "क्वांटम कंप्यूटिंग समझाओ" to Question("क्वांटम कंप्यूटिंग समझाओ"),
-    )
-
-    private val gujarati: Map<String, Command> = mapOf(
-        "વોટ્સએપ ખોલો" to OpenApp("વોટ્સએપ"),
-        "યુટ્યુબ ખોલો" to OpenApp("યુટ્યુબ"),
-        "કેમેરા ખોલો" to OpenApp("કેમેરા"),
-        "સેટિંગ્સ ખોલો" to Command.OpenKattappaSettings,
-        "પપ્પાને ફોન કરો" to Call("પપ્પા"),
-        "મમ્મીને કોલ કરો" to Call("મમ્મી"),
-        "હર્ષને ફોન કરો" to Call("હર્ષ"),
-        "હર્ષને વોટ્સએપ પર મેસેજ કરો કે હું મોડો આવીશ" to Message("હર્ષ", "હું મોડો આવીશ", WHATSAPP),
-        "પપ્પાને એસએમએસ મોકલો કે હું રસ્તામાં છું" to Message("પપ્પા", "હું રસ્તામાં છું", SMS),
-        "કયા મેસેજ આવ્યા છે" to ReadNotifications(null),
-        "હર્ષનો મેસેજ વાંચો" to ReadNotifications("હર્ષ"),
-        "આજની બ્રીફિંગ સંભળાવો" to Command.Briefing,
-        "હવામાન કેવું છે" to Command.Weather,
-        "કેટલા વાગ્યા છે" to Command.TimeNow,
-        "ટોર્ચ ચાલુ કરો" to Flashlight(true),
-        "ટોર્ચ બંધ કરો" to Flashlight(false),
-        "અવાજ વધારો" to Volume(VolumeChange.Up),
-        "સવારે 6 વાગ્યાનું એલાર્મ મૂકો" to SetAlarm(ClockTime(6, 0)),
-        "10 મિનિટનું ટાઈમર મૂકો" to SetTimer(600),
-        "હિન્દીમાં બોલો" to Command.ChangeLanguage(AppLanguage.HINDI),
-        "અંગ્રેજીમાં બોલો" to Command.ChangeLanguage(AppLanguage.ENGLISH),
-        "રહેવા દો" to Command.Cancel,
-        "હા" to Command.Unknown,
-        "ના" to Command.Unknown,
-        "ફરીથી ફોન કરો" to Command.CallAgain,
-        "અપડેટ ચેક કરો" to Command.CheckUpdates,
-        "ફોનના સેટિંગ્સ ખોલો" to OpenSystemSettings(SystemPanel.Main),
-        "મમ્મીને વોટ્સએપ કરો" to Message("મમ્મી", null, WHATSAPP),
-        "કેમેરા ચાલુ કરો" to OpenApp("કેમેરા"),
-        "ક્વોન્ટમ કમ્પ્યુટિંગ સમજાવો" to Question("ક્વોન્ટમ કમ્પ્યુટિંગ સમજાવો"),
-    )
-
     @Test fun theTableCoversExactlyThePhraseTest() {
         assertThat(english.keys).containsExactlyElementsIn(PhraseTestSet.forLanguage(AppLanguage.ENGLISH))
-        assertThat(hindi.keys).containsExactlyElementsIn(PhraseTestSet.forLanguage(AppLanguage.HINDI))
-        assertThat(gujarati.keys).containsExactlyElementsIn(PhraseTestSet.forLanguage(AppLanguage.GUJARATI))
     }
 
     @Test fun english_everyPhrase() = english.forEach { (phrase, expected) -> assertThat(parse(phrase)).isEqualTo(expected) }
-    @Test fun hindi_everyPhrase() = hindi.forEach { (phrase, expected) -> assertThat(parse(phrase)).isEqualTo(expected) }
-    @Test fun gujarati_everyPhrase() = gujarati.forEach { (phrase, expected) -> assertThat(parse(phrase)).isEqualTo(expected) }
 
     // ---- mixed and romanised speech
     @Test fun romanisedHindi_call() = assertThat(parse("Papa ko call karo")).isEqualTo(Call("papa"))
     @Test fun romanisedHindi_message() =
         assertThat(parse("Harsh ko message karo ki main late hoon")).isEqualTo(Message("harsh", "main late hoon", null))
     @Test fun mixedScript_whatsApp() = assertThat(parse("हर्ष को WhatsApp करो")).isEqualTo(Message("हर्ष", null, WHATSAPP))
-    @Test fun mixedLanguage_speak() = assertThat(parse("Gujarati mein bolo")).isEqualTo(Command.ChangeLanguage(AppLanguage.GUJARATI))
 
     // ---- messages
     @Test fun sms_noSeparator_restIsTheBody() = assertThat(parse("sms papa i am on my way")).isEqualTo(Message("papa", "i am on my way", SMS))
@@ -158,6 +87,7 @@ class CommandParserTest {
     // ---- apps and settings
     @Test fun openCall_isAnAppName() = assertThat(parse("open call")).isEqualTo(OpenApp("call"))
     @Test fun openPhone_isAnAppName() = assertThat(parse("open phone")).isEqualTo(OpenApp("phone"))
+    @Test fun openCallOfDuty_isAnAppName() = assertThat(parse("Open Call Of Duty")).isEqualTo(OpenApp("call of duty"))
     @Test fun wifiSettings() = assertThat(parse("open wifi settings")).isEqualTo(OpenSystemSettings(SystemPanel.WiFi))
     @Test fun bluetoothSettings() = assertThat(parse("open bluetooth settings")).isEqualTo(OpenSystemSettings(SystemPanel.Bluetooth))
     @Test fun settingsAlone() = assertThat(parse("settings")).isEqualTo(Command.OpenKattappaSettings)

@@ -17,21 +17,23 @@ import com.kattappa.assistant.core.designsystem.component.HudButton
 import com.kattappa.assistant.core.designsystem.component.HudPanel
 import com.kattappa.assistant.core.designsystem.theme.KattappaColors
 
-/** The optional lock-screen picture. Nothing is changed until a button here is pressed. */
+/** Putting the chosen lock theme on the lock screen. Nothing is changed until a button here is pressed. */
 @Composable
-internal fun WallpaperPanel(state: SettingsUiState, actions: FeatureActions) {
-    HudPanel("Lock-screen wallpaper", "A KATTAPPA picture for your lock screen", Icons.Filled.Wallpaper) {
+internal fun WallpaperPanel(state: SettingsUiState, actions: FeatureActions, onSetAnimated: () -> Unit) {
+    HudPanel("Use it on the lock screen", "Your choice: ${state.lockTheme.label}", Icons.Filled.Wallpaper) {
         Spacer(Modifier.height(8.dp))
         Text(
-            "Draws the HUD artwork at your screen size and puts it on the lock screen only. Your home screen is not touched. " +
+            "Animated: Android shows a preview and asks you to confirm; choose Lock screen there. " +
+                "Still picture: one frame of the theme, for a phone that does not animate its lock screen. " +
                 "Remove puts the lock screen back to the phone's default picture, not the one you had before.",
             style = MaterialTheme.typography.bodyMedium,
             color = KattappaColors.muted,
         )
         Spacer(Modifier.height(8.dp))
-        // Stacked: side by side, the long label squeezes "Remove" into a thin strip on a narrow screen.
+        // Stacked: side by side, the long labels squeeze each other into thin strips on a narrow screen.
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            HudButton("Set HUD lock-screen wallpaper", actions.onApplyWallpaper)
+            HudButton("Set as animated lock screen", onSetAnimated)
+            HudButton("Use a still picture instead", actions.onApplyWallpaper)
             HudButton("Remove", actions.onRemoveWallpaper, warning = true)
         }
         if (state.wallpaperBusy) {

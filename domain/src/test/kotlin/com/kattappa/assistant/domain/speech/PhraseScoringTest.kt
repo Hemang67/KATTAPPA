@@ -31,8 +31,8 @@ class PhraseScoringTest {
     }
 
     @Test fun summary_countsAndAverages() {
-        val summary = summarize(AppLanguage.HINDI, listOf(score("a b", listOf("a b")), score("abcd", listOf("abce"))))
-        assertThat(summary).isEqualTo(PhraseTestSummary(AppLanguage.HINDI, attempted = 2, exact = 1, meanSimilarity = 0.875))
+        val summary = summarize(AppLanguage.ENGLISH, listOf(score("a b", listOf("a b")), score("abcd", listOf("abce"))))
+        assertThat(summary).isEqualTo(PhraseTestSummary(AppLanguage.ENGLISH, attempted = 2, exact = 1, meanSimilarity = 0.875))
     }
 
     @Test fun summary_empty() =
@@ -47,8 +47,4 @@ class PhraseScoringTest {
         }
     }
 
-    @Test fun phraseSets_areInTheirScript() {
-        assertThat(PhraseTestSet.forLanguage(AppLanguage.HINDI).all { p -> p.any { it in '\u0900'..'\u097F' } }).isTrue()
-        assertThat(PhraseTestSet.forLanguage(AppLanguage.GUJARATI).all { p -> p.any { it in '\u0A80'..'\u0AFF' } }).isTrue()
-    }
 }

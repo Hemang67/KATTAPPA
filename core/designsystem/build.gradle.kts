@@ -9,6 +9,8 @@ android {
 }
 
 dependencies {
+    api(project(":core:common"))
+    api(libs.androidx.lifecycle.runtime.compose)
     api(platform(libs.compose.bom))
     api(libs.compose.ui)
     api(libs.compose.ui.graphics)

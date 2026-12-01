@@ -2,6 +2,27 @@
 
 All notable changes to KATTAPPA. Each version's section becomes its GitHub release notes, which the app shows before you install the update.
 
+## [1.1.0] - 2026-12-01
+
+A new look.
+
+- **Seven animated Home themes** to choose from in Settings: Reactor core, Hex radar, Neural net, Hologram globe, Voice ring, Telemetry and Double helix. Each reacts to what KATTAPPA is doing.
+- **A new logo**, the Glitch K, and Zen Dots for headings.
+- **Home, the start-up screen and the listening overlay show no words.** The core's colour and a short vibration tell you what is happening: it turns amber and the phone vibrates twice when something needs attention. Replies are spoken, not written on screen.
+- **Settings shows a "Needs attention" section at the top** when the microphone, the Home app or offline speech data needs fixing.
+- English only for now; Hindi and Gujarati were removed because they misbehaved. KATTAPPA also finds an exactly saved contact name first, and opens an app whose name starts with "call" when you ask to open it.
+- **Settings has a new Appearance section** with two pages, Home screen and Lock screen, each showing live previews of its themes to choose from.
+- **Six animated lock-screen themes** (Radar sweep, Circuit pulse, Data rain, Planet horizon, Hex ripple, Target lock) as a real animated wallpaper: the Lock screen page opens Android's own preview so you can confirm it. It stops drawing when hidden and shows a still frame in battery saver. A still-picture version is there for phones that do not animate the lock screen.
+- **"Today's briefing"** now reads the date, weather and today's calendar whenever you ask, and tells you which source is off. **"Notifications" brief** reads your unread notifications aloud at a raised volume, then puts the volume back.
+- **Phone lock** (Settings, off until you turn it on): lock the phone by saying "lock my phone" or by double-tapping the home screen. It uses an Android accessibility service that only presses the lock button (and screenshot, notification panel and quick settings); it cannot read your screen. You switch it on in Android's Accessibility screen.
+- **New voice commands:** brightness up, down, maximum and minimum; play, pause, next and previous song; battery level; take a screenshot; open quick settings; show notifications. Hotspot, Wi-Fi, Bluetooth, airplane mode, NFC and location open the right Settings screen, because Android does not let an app switch them on or off.
+- Saying "notification brief" now reads your notifications (it used to read the weather and calendar briefing).
+
+## [1.0.2] - 2026-12-01
+
+- **KATTAPPA now appears under Default digital assistant app**, which the power-button shortcut and the "Hey Kattappa" wake word need. It was missing from that list.
+- **"Only my voice" has its own section in Settings.** It used to be hidden inside the Wake word panel and only showed once the wake word was on. Now it is always visible, and when the wake word is not set up it says so and offers a button to start the setup.
+
 ## [1.0.1] - 2026-11-30
 
 A small maintenance release. It changes nothing you will notice; it confirms that updating from 1.0.0 works end to end (download, fingerprint check, install).

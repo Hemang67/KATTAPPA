@@ -91,6 +91,7 @@ class WakeWordServiceTest {
     private var detectorHit: (Int) -> String? = { null }
     private var voiceCheck: VoiceCheckSupervisor? = null
     private val diagnostics = WakeWordDiagnostics()
+    private val wakeLock = FakeWakeLock()
 
     @Before fun setUp() {
         val dir = Files.createTempDirectory("wakeword-test").toFile()
@@ -113,6 +114,7 @@ class WakeWordServiceTest {
             chunkDelayMillis = 100,
             diagnostics = diagnostics,
             voiceCheck = voiceCheck,
+            wakeLock = wakeLock,
         )
     }
 
@@ -193,18 +195,6 @@ class WakeWordServiceTest {
         assertThat(runBlocking { settings.settings.first().wakeWordOn }).isFalse()
     }
 
-    @Test fun theNotificationFollowsTheOwnersLanguage() {
-        val hindi = InMemorySettingsRepository(AssistantSettings(wakeWordOn = true, language = AppLanguage.HINDI))
-        install(hindi, WakeWordModelStore(Files.createTempDirectory("wakeword-test").toFile().also(::installFakeModel), OkHttpClient()))
-        val controller = build().create().startCommand(0, 1)
-        scheduler.advanceTimeBy(500)
-        scheduler.runCurrent()
-        val manager = app.getSystemService(NotificationManager::class.java)
-        val posted = shadowOf(manager).allNotifications.last()
-        assertThat(text(posted)).contains("हे कट्टप्पा")
-        controller.destroy()
-    }
-
     @Test fun theChannelIsLowImportance() {
         val controller = build().create().startCommand(0, 1)
         val manager = app.getSystemService(NotificationManager::class.java)
@@ -226,6 +216,51 @@ class WakeWordServiceTest {
         scheduler.advanceTimeBy(WakeWordService.GATE_RECHECK_MILLIS + 1_000)
         scheduler.runCurrent()
         assertThat(shadowOf(controller.get()).isStoppedBySelf).isTrue()
+    }
+
+    // ---- listening with the screen off: a wake lock, held only while the service runs
+
+    @Test fun theWakeLock_isHeldOnceListeningBegins_andReleasedWhenTheServiceEnds() {
+        assertThat(wakeLock.held).isFalse()
+        val controller = build().create().startCommand(0, 1)
+        scheduler.advanceTimeBy(500)
+        scheduler.runCurrent()
+        assertThat(wakeLock.held).isTrue()
+        controller.destroy()
+        assertThat(wakeLock.held).isFalse()
+    }
+
+    @Test fun theWakeLock_isRefreshedWhileRunning_soACrashedServiceCannotHoldItForever() {
+        val controller = build().create().startCommand(0, 1)
+        scheduler.advanceTimeBy(500)
+        scheduler.runCurrent()
+        val holds = wakeLock.holds
+        scheduler.advanceTimeBy(WakeWordService.GATE_RECHECK_MILLIS * 3 + 1_000)
+        scheduler.runCurrent()
+        assertThat(wakeLock.holds).isGreaterThan(holds)
+        assertThat(wakeLock.lastTimeoutMillis).isAtMost(WakeWordService.WAKE_LOCK_TIMEOUT_MILLIS)
+        assertThat(WakeWordService.WAKE_LOCK_TIMEOUT_MILLIS).isGreaterThan(WakeWordService.GATE_RECHECK_MILLIS)
+        controller.destroy()
+    }
+
+    @Test fun whenTheGateCloses_theServiceEnds_andTheWakeLockGoes() {
+        val controller = build().create().startCommand(0, 1)
+        scheduler.advanceTimeBy(500)
+        scheduler.runCurrent()
+        gateOpen = false
+        scheduler.advanceTimeBy(WakeWordService.GATE_RECHECK_MILLIS + 1_000)
+        scheduler.runCurrent()
+        controller.destroy()
+        assertThat(wakeLock.held).isFalse()
+    }
+
+    @Test fun aSwitchThatIsAlreadyOff_neverTakesTheWakeLock() {
+        gateOpen = false
+        val controller = build().create().startCommand(0, 1)
+        scheduler.advanceTimeBy(500)
+        scheduler.runCurrent()
+        assertThat(wakeLock.holds).isEqualTo(0)
+        controller.destroy()
     }
 
     // ---- "Only my voice" in the running service
@@ -255,9 +290,12 @@ class WakeWordServiceTest {
         voiceCheck = voiceCheckWith(floatArrayOf(0f, 1f, 0f))
         reinstall()
         val controller = build().create().startCommand(0, 1)
+        scheduler.runCurrent()
         scheduler.advanceTimeBy(2_500)
         scheduler.runCurrent()
         assertThat(detections).isEmpty()
+        assertThat(diagnostics.snapshot.value.voiceCheck).isEqualTo(VoiceCheckState.On)
+        assertThat(diagnostics.snapshot.value.verifyErrors).isEqualTo(0)
         assertThat(diagnostics.snapshot.value.rejected).isEqualTo(1)
         controller.destroy()
     }
@@ -267,9 +305,12 @@ class WakeWordServiceTest {
         voiceCheck = voiceCheckWith(floatArrayOf(1f, 0f, 0f))
         reinstall()
         val controller = build().create().startCommand(0, 1)
+        scheduler.runCurrent()
         scheduler.advanceTimeBy(2_500)
         scheduler.runCurrent()
         assertThat(detections).containsExactly("KATTAPPA")
+        assertThat(diagnostics.snapshot.value.voiceCheck).isEqualTo(VoiceCheckState.On)
+        assertThat(diagnostics.snapshot.value.verifyErrors).isEqualTo(0)
         controller.destroy()
     }
 
@@ -278,6 +319,7 @@ class WakeWordServiceTest {
         voiceCheck = voiceCheckWith(floatArrayOf(0f, 1f, 0f), switchOn = false) // a voice that would be rejected
         reinstall()
         val controller = build().create().startCommand(0, 1)
+        scheduler.runCurrent()
         scheduler.advanceTimeBy(2_500)
         scheduler.runCurrent()
         assertThat(detections).containsExactly("KATTAPPA")
@@ -290,6 +332,7 @@ class WakeWordServiceTest {
         voiceCheck = voiceCheckWith(floatArrayOf(0f, 1f, 0f), enrolled = false)
         reinstall()
         val controller = build().create().startCommand(0, 1)
+        scheduler.runCurrent()
         scheduler.advanceTimeBy(2_500)
         scheduler.runCurrent()
         assertThat(detections).containsExactly("KATTAPPA")
@@ -302,9 +345,29 @@ class WakeWordServiceTest {
         voiceCheck = null
         reinstall()
         val controller = build().create().startCommand(0, 1)
+        scheduler.runCurrent()
         scheduler.advanceTimeBy(2_500)
         scheduler.runCurrent()
         assertThat(detections).containsExactly("KATTAPPA")
         controller.destroy()
+    }
+}
+
+private class FakeWakeLock : ListeningWakeLock {
+    var held = false
+        private set
+    var holds = 0
+        private set
+    var lastTimeoutMillis = 0L
+        private set
+
+    override fun hold(timeoutMillis: Long) {
+        held = true
+        holds++
+        lastTimeoutMillis = timeoutMillis
+    }
+
+    override fun release() {
+        held = false
     }
 }

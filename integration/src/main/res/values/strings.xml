@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="accessibility_description">Lets KATTAPPA press your phone\'s lock button, take a screenshot, and open the notification panel and quick settings when you ask. It cannot read your screen or what you type.</string>
+</resources>

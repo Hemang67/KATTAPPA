@@ -18,8 +18,9 @@ class BriefingBuilder(
     private val today: () -> LocalDateTime,
     private val zone: ZoneId,
 ) {
-    suspend fun build(l: AppLanguage): String {
-        val chosen = services.briefingSources()
+    /** [sources] overrides the owner's ticked sources (the voice "today's briefing" uses weather and calendar only). */
+    suspend fun build(l: AppLanguage, sources: Set<BriefingSource>? = null): String {
+        val chosen = sources ?: services.briefingSources()
         val parts = mutableListOf(Phrases.briefingIntro(today().toLocalDate(), l))
         val skipped = mutableListOf<Pair<BriefingSource, SkipReason>>()
 
