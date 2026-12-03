@@ -11,6 +11,8 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.doubleClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
@@ -45,9 +47,9 @@ class HomeLayoutTest {
         KattappaTheme { HomeScreen(state, onOwnerListen = onListen, onTypedSubmit = {}, onTypingDismiss = {}, onFloorTripleTap = onFloor) }
     }
 
-    // ---- nothing on Home says anything
+    // ---- Home only ever shows what was said and what KATTAPPA answered
 
-    @Test fun home_hasNoTextAndNoLabels_inAnyState() {
+    @Test fun home_withNothingSaid_hasNoTextAndNoLabels_inAnyState() {
         var current by androidx.compose.runtime.mutableStateOf(CoreState.Idle)
         compose.setContent { KattappaTheme { HomeScreen(state.copy(coreState = current, attention = current == CoreState.Attention), {}, {}, {}) } }
         for (core in CoreState.entries) {
@@ -58,28 +60,60 @@ class HomeLayoutTest {
         }
     }
 
-    // ---- the quiet gestures (nothing on screen mentions them)
+    @Test fun home_showsWhatWasSaidAndTheReply_andNothingElse() {
+        compose.setContent {
+            KattappaTheme { HomeScreen(state.copy(userLine = "call papa", replyLine = "Calling Papa."), {}, {}, {}) }
+        }
+        compose.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.Text)).assertCountEquals(2)
+        compose.onNodeWithText("call papa").assertExists()
+        compose.onNodeWithText("Calling Papa.").assertExists()
+        compose.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.ContentDescription)).assertCountEquals(0)
+    }
 
-    private fun hold(millis: Long) {
-        compose.onNodeWithTag("coreZone").performTouchInput {
-            down(center)
-            advanceEventTime(millis)
-            up()
+    @Test fun aBlankLine_isNotDrawn() {
+        compose.setContent { KattappaTheme { HomeScreen(state.copy(userLine = "  ", replyLine = ""), {}, {}, {}) } }
+        compose.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.Text)).assertCountEquals(0)
+    }
+
+    @Test fun theWords_sitBelowTheRing_andAboveTheBottomStrip() {
+        compose.setContent {
+            KattappaTheme { HomeScreen(state.copy(userLine = "call papa", replyLine = "Calling Papa."), {}, {}, {}) }
+        }
+        val root = compose.onRoot().getBoundsInRoot()
+        val floor = compose.onNodeWithTag("floorZone").getBoundsInRoot()
+        for (text in listOf("call papa", "Calling Papa.")) {
+            val b = compose.onNodeWithText(text).getBoundsInRoot()
+            assertThat(b.top.value).isAtLeast(root.bottom.value * 0.66f)
+            assertThat(b.bottom.value).isAtMost(floor.top.value)
         }
     }
 
-    @Test fun holdingTheCore_listens_once() {
+    /** A briefing or a read-out message is several sentences: it is all there, scrolling in its own area. */
+    @Test fun aLongReply_isNotCutOff_itScrollsAboveTheBottomStrip() {
+        // One sentence per line: the test font has almost no width, so it would not wrap by itself.
+        val long = List(20) { "Sentence number $it of the briefing." }.joinToString(10.toChar().toString())
+        compose.setContent { KattappaTheme { HomeScreen(state.copy(replyLine = long), {}, {}, {}) } }
+        val area = compose.onNodeWithTag("spokenWords")
+        assertThat(area.fetchSemanticsNode().config.contains(SemanticsProperties.VerticalScrollAxisRange)).isTrue()
+        val range = area.fetchSemanticsNode().config[SemanticsProperties.VerticalScrollAxisRange]
+        assertThat(range.maxValue()).isGreaterThan(0f)
+        val floor = compose.onNodeWithTag("floorZone").getBoundsInRoot()
+        assertThat(area.getBoundsInRoot().bottom.value).isAtMost(floor.top.value)
+    }
+
+    // ---- listening by hand: one tap on the core
+
+    @Test fun aTapOnTheCore_listens_once() {
         var listened = 0
         screen(onListen = { listened++ })
-        hold(1_100)
+        compose.onNodeWithTag("coreZone").performClick()
         assertThat(listened).isEqualTo(1)
     }
 
-    @Test fun aShortTouchOrATap_doesNothing() {
+    @Test fun aTapOutsideTheCore_doesNothing() {
         var listened = 0
         screen(onListen = { listened++ })
-        hold(300)
-        compose.onNodeWithTag("coreZone").performClick()
+        compose.onRoot().performTouchInput { click(androidx.compose.ui.geometry.Offset(width * 0.5f, height * 0.05f)) }
         assertThat(listened).isEqualTo(0)
     }
 

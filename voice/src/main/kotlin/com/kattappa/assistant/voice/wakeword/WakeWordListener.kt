@@ -65,6 +65,7 @@ class WakeWordListener(
     private val wake = Channel<Unit>(Channel.CONFLATED)
 
     private var source: AudioSource? = null
+    private val boost = QuietSpeechBoost()
     private var detector: KeywordDetector? = null
     private var detectorKey: Triple<List<String>, WakeWordSensitivity, Map<String, List<String>>>? = null
     private var failedKey: Triple<List<String>, WakeWordSensitivity, Map<String, List<String>>>? = null
@@ -128,7 +129,7 @@ class WakeWordListener(
                 // Anything that happened while the chunk was being read wins: the audio is simply dropped.
                 if (conversationPause || callGuard() || mic.silenced) continue
 
-                val samples = FloatArray(read) { buffer[it] / PCM_SCALE }
+                val samples = boost.apply(FloatArray(read) { buffer[it] / PCM_SCALE })
                 val heard = active.accept(samples, WakeWordAudio.SAMPLE_RATE)
                 if (heard != null && !conversationPause) register(heard)
             }
@@ -155,6 +156,7 @@ class WakeWordListener(
     /** Gives the microphone back, shows [state], and waits for [millis] or until pause/resume is called. */
     private suspend fun park(state: ListenerState, millis: Long) {
         releaseSource()
+        boost.reset()
         mutableState.value = state
         withTimeoutOrNull(millis) { wake.receive() }
     }

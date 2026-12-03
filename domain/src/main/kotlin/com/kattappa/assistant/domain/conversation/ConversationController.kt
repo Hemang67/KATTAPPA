@@ -70,6 +70,8 @@ class ConversationController(
     private val scope: CoroutineScope,
     /** Hands the microphone over while a turn listens (and speaks), and back when the turn ends. */
     private val wakeWord: WakeWordPause = WakeWordPause.None,
+    /** Say and show "Yes boss, I'm listening." before the microphone opens for a new turn. */
+    private val acknowledge: Boolean = false,
 ) {
     private val mutable = MutableStateFlow(ConversationState())
     val state: StateFlow<ConversationState> = mutable.asStateFlow()
@@ -85,22 +87,35 @@ class ConversationController(
     /** True while the outcome of an executed action is being said; that sentence is allowed to finish in the background. */
     @Volatile private var finishingAction = false
 
+    /** True while the "I'm listening" sentence is being said, before the recogniser opens. */
+    @Volatile private var greeting = false
+
     /** True while this controller has the wake word paused; touched only by the running turn. */
     private var micHeld = false
 
     fun onCoreTap() {
         when (mutable.value.phase) {
-            ConversationPhase.Idle -> startTurn { chained { listen() } }
+            ConversationPhase.Idle -> startTurn { chained { listen(greet = true) } }
             ConversationPhase.Listening -> {
                 turn?.cancel()
                 toIdle()
             }
             ConversationPhase.Understanding -> Unit
             ConversationPhase.Speaking -> {
-                tts.stop()
-                startTurn { chained { listen() } }
+                if (greeting) {
+                    cancel() // tapped again before it even started listening: the owner changed their mind
+                } else {
+                    tts.stop()
+                    startTurn { chained { listen(greet = true) } }
+                }
             }
         }
+    }
+
+    /** The wake word or the power button asked to listen: like a tap, but never stops a turn that is starting or listening. */
+    fun listenNow() {
+        if (greeting || mutable.value.phase == ConversationPhase.Listening) return
+        onCoreTap()
     }
 
     /**
@@ -183,7 +198,7 @@ class ConversationController(
     }
 
     /** Listens once; true when KATTAPPA asked a question and the answer should be listened for. */
-    private suspend fun listen(): Boolean {
+    private suspend fun listen(greet: Boolean = false): Boolean {
         val p = prefs()
         val language = p.language
         mutable.update { it.copy(prompt = null) }
@@ -199,7 +214,10 @@ class ConversationController(
         }
 
         holdMic()
-        mutable.update { it.copy(phase = ConversationPhase.Listening, level = 0f, userLine = null, replyLine = null) }
+        val hello = if (greet && acknowledge) Phrases.listening(language) else null
+        if (hello != null) sayHello(hello, language, p)
+        // The greeting stays on screen until the owner's own words arrive.
+        mutable.update { it.copy(phase = ConversationPhase.Listening, level = 0f, userLine = null, replyLine = hello) }
         var final: SttEvent.Final? = null
         var error: SttError? = null
         var attempt = 0
@@ -210,7 +228,7 @@ class ConversationController(
                 when (event) {
                     SttEvent.Ready -> Unit
                     is SttEvent.Level -> mutable.update { it.copy(level = event.level) }
-                    is SttEvent.Partial -> mutable.update { it.copy(userLine = cap(event.text)) }
+                    is SttEvent.Partial -> mutable.update { it.copy(userLine = cap(event.text), replyLine = null) }
                     is SttEvent.Final -> final = event
                     is SttEvent.Error -> error = event.error
                 }
@@ -227,11 +245,23 @@ class ConversationController(
         val result = final
         val heard = result?.alternatives?.firstOrNull()
         if (result != null && heard != null) {
-            mutable.update { it.copy(phase = ConversationPhase.Understanding, userLine = cap(heard)) }
+            mutable.update { it.copy(phase = ConversationPhase.Understanding, userLine = cap(heard), replyLine = null) }
             return respond(result.alternatives, result.detectedLanguage ?: language, p)
         }
         handleError(error ?: SttError.NoMatch, language, p)
         return false
+    }
+
+    /** Says the greeting to the end before the recogniser opens, so KATTAPPA never hears itself. */
+    private suspend fun sayHello(text: String, language: AppLanguage, p: VoicePrefs) {
+        finishingAction = false
+        mutable.update { it.copy(phase = ConversationPhase.Speaking, userLine = null, replyLine = text) }
+        greeting = true
+        try {
+            tts.speak(text, language, p.voiceIds[language], p.pitch, loud = false)
+        } finally {
+            greeting = false
+        }
     }
 
     private suspend fun handleError(error: SttError, language: AppLanguage, p: VoicePrefs) {

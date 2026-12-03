@@ -17,3 +17,16 @@ What changed: the wake word listens more readily, a silent second listen after a
 | 7 | Screen off, phone locked on the table: say "Hey Kattappa" | The assistant opens over the lock screen. In Android's battery settings, KATTAPPA should not be restricted; note the battery use after a night | |
 | 8 | Settings, Lock screen, **Set as animated lock screen**, confirm in Android's preview | The voice ring moves on the lock screen; the clock stays readable | |
 | 9 | "Lock my phone" (Phone lock on) | The screen locks | |
+
+## Added in 1.1.2
+
+| # | Step | Expected | Result |
+|---|---|---|---|
+| 10 | Give a command on Home | Your words, then the reply, appear in white under the ring. Nothing else is written | |
+| 11 | Ask for today's briefing | The whole reply is there and scrolls if it is long | |
+| 12 | Make it miss you after the wake word, then start it again by hand | It listens again and the listening screen stays open | |
+| 13 | Say "Hey Kattappa" | It says "Yes boss, I'm listening." and shows it; after it finishes, your command is heard | |
+| 14 | Count how often your first word of the command is lost because you spoke over the greeting | Ideally never when you wait for it | |
+| 15 | Say "Hey Kattappa" ten times each from 1 m, 2 m and 3 m in a quiet room, then with the TV on | Count the wake-ups at each distance; note any false wake-ups over a day | |
+
+Row 1 now differs: after a command, Home also shows the last exchange.

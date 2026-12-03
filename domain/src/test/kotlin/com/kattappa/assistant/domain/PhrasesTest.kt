@@ -8,7 +8,7 @@ class PhrasesTest {
     private val all: List<(AppLanguage) -> String> = listOf(
         { Phrases.heard("x", it) }, Phrases::didNotHear, Phrases::didNotCatch, Phrases::micNeeded,
         Phrases::downloadNeeded, Phrases::onlineConsentNeeded, Phrases::network, Phrases::busy,
-        Phrases::recognizerMissing, Phrases::unavailable, Phrases::voiceMissing, Phrases::sample, Phrases::openingSettings,
+        Phrases::recognizerMissing, Phrases::unavailable, Phrases::voiceMissing, Phrases::sample, Phrases::openingSettings, Phrases::listening,
     )
 
     @Test fun everyPhrase_existsInEveryLanguage() {

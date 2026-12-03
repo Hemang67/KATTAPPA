@@ -47,7 +47,7 @@ class ConversationControllerTest {
         override fun resume() { log += "resume" }
     }
 
-    private fun TestScope.controller(engine: AssistantEngine = EchoAssistantEngine()) = ConversationController(
+    private fun TestScope.controller(engine: AssistantEngine = EchoAssistantEngine(), acknowledge: Boolean = false) = ConversationController(
         stt = stt,
         tts = tts,
         engine = engine,
@@ -56,6 +56,7 @@ class ConversationControllerTest {
         micGranted = { mic },
         scope = backgroundScope,
         wakeWord = wakeWord,
+        acknowledge = acknowledge,
     )
 
     private fun final(vararg alternatives: String, detected: AppLanguage? = null) =
@@ -169,6 +170,96 @@ class ConversationControllerTest {
         controller().onCoreTap()
         runCurrent()
         assertThat(stt.listenCalls).containsExactly(ENGLISH to true)
+    }
+
+    // ---- "Yes boss": the owner hears and sees that KATTAPPA is listening
+
+    private val yesBoss get() = Phrases.listening(ENGLISH)
+
+    @Test fun aNewTurn_saysItIsListening_beforeTheMicrophoneOpens() = runTest {
+        tts.hang = true // still saying it
+        val c = controller(acknowledge = true)
+        c.onCoreTap()
+        runCurrent()
+        assertThat(tts.spoken.map { it.text }).containsExactly(yesBoss)
+        assertThat(c.state.value.replyLine).isEqualTo(yesBoss)
+        assertThat(c.state.value.phase).isEqualTo(ConversationPhase.Speaking)
+        assertThat(stt.listenCalls).isEmpty() // it must not hear itself
+        assertThat(log).containsExactly("pause") // and the wake word is already off the microphone
+    }
+
+    @Test fun afterSayingIt_itListens_andTheWordsStayUntilTheOwnerSpeaks() = runTest {
+        val c = controller(acknowledge = true)
+        c.onCoreTap()
+        runCurrent()
+        assertThat(stt.listenCalls).hasSize(1)
+        assertThat(c.state.value.phase).isEqualTo(ConversationPhase.Listening)
+        assertThat(c.state.value.replyLine).isEqualTo(yesBoss)
+    }
+
+    @Test fun onceTheOwnerSpeaks_theirWordsReplaceIt() = runTest {
+        stt.script += listOf(SttEvent.Partial("call"))
+        val c = controller(acknowledge = true)
+        c.onCoreTap()
+        runCurrent()
+        assertThat(c.state.value.userLine).isEqualTo("call")
+        assertThat(c.state.value.replyLine).isNull()
+    }
+
+    @Test fun aTapWhileItIsSayingIt_stopsEverything_withoutListening() = runTest {
+        tts.hang = true
+        val c = controller(acknowledge = true)
+        c.onCoreTap()
+        runCurrent()
+        c.onCoreTap()
+        runCurrent()
+        assertThat(stt.listenCalls).isEmpty()
+        assertThat(tts.spoken).hasSize(1)
+        assertThat(c.state.value.phase).isEqualTo(ConversationPhase.Idle)
+        assertThat(log).containsExactly("pause", "resume").inOrder()
+    }
+
+    /** The wake word or power button delivered twice must not cancel the turn that is just starting. */
+    @Test fun askingToListenAgainWhileItIsStarting_changesNothing() = runTest {
+        tts.hang = true
+        val c = controller(acknowledge = true)
+        c.listenNow()
+        runCurrent()
+        c.listenNow()
+        runCurrent()
+        assertThat(tts.spoken).hasSize(1)
+        assertThat(tts.stopCalls).isEqualTo(0)
+        assertThat(c.state.value.phase).isEqualTo(ConversationPhase.Speaking)
+    }
+
+    @Test fun theAnswerToItsOwnQuestion_isNotAcknowledgedAgain() = runTest {
+        stt.script += listOf(final("call papa"))
+        stt.script += listOf(final("the first one"))
+        val engine = scripted(EngineReply("Which one?", listenAgain = true), EngineReply("Calling."))
+        controller(engine, acknowledge = true).onCoreTap()
+        runCurrent()
+        assertThat(tts.spoken.map { it.text }).containsExactly(yesBoss, "Which one?", "Calling.").inOrder()
+    }
+
+    @Test fun theQuietSecondTry_staysQuiet() = runTest {
+        stt.script += listOf(SttEvent.Error(SttError.NoSpeech))
+        stt.script += listOf(SttEvent.Error(SttError.NoSpeech))
+        controller(acknowledge = true).onCoreTap()
+        runCurrent()
+        assertThat(tts.spoken.map { it.text }).containsExactly(yesBoss, Phrases.didNotHear(ENGLISH)).inOrder()
+    }
+
+    @Test fun whenItCannotListen_itDoesNotSayItIsListening() = runTest {
+        mic = false
+        controller(acknowledge = true).onCoreTap()
+        runCurrent()
+        assertThat(tts.spoken.map { it.text }).doesNotContain(yesBoss)
+    }
+
+    @Test fun aTypedCommand_isNotAcknowledged() = runTest {
+        controller(acknowledge = true).onTyped("hello")
+        runCurrent()
+        assertThat(tts.spoken.map { it.text }).doesNotContain(yesBoss)
     }
 
     // ---- nothing heard or understood: one quiet second try, so the owner does not have to start over

@@ -3,9 +3,9 @@ package com.kattappa.assistant.feature.launcher
 import com.kattappa.assistant.core.designsystem.motion.CoreState
 
 /**
- * Everything Home draws. There is deliberately no text in it: Home shows the look, and the core's colour and
- * motion say what is going on. [attention] means something needs fixing (the microphone, the Home role, speech data);
- * Settings lists exactly what.
+ * Everything Home draws. The only text is what the owner said ([userLine]) and what KATTAPPA answered ([replyLine]);
+ * there is never a hint or a label. The core's colour and motion say what is going on. [attention] means something
+ * needs fixing (the microphone, the Home role, speech data); Settings lists exactly what.
  */
 data class HomeUiState(
     val coreState: CoreState,
@@ -13,6 +13,8 @@ data class HomeUiState(
     /** Live microphone level, 0..1. */
     val level: Float = 0f,
     val attention: Boolean = false,
+    val userLine: String? = null,
+    val replyLine: String? = null,
 )
 
 sealed interface HomeEvent {

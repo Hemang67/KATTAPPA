@@ -96,6 +96,14 @@ class WakeWordListenerTest {
 
     private fun TestScope.start(): WakeWordListener = listener().also { l -> backgroundScope.launch { l.run() } }
 
+    /** The fake microphone delivers a very quiet signal (100 of 32768): the detector must get it turned up. */
+    @Test fun quietAudio_isBoostedBeforeTheDetectorHearsIt() = runTest {
+        start()
+        advanceTimeBy(500)
+        runCurrent()
+        assertThat(detectors[0].arrays.last()[0]).isWithin(1e-4f).of(100f / 32768f * QuietSpeechBoost.MAX_GAIN)
+    }
+
     @Test fun detection_callsOnDetected_once_thenCooldownIgnoresTheNext3Seconds() = runTest {
         heard = { n -> if (n >= 1) "HEY KATTAPPA" else null } // every chunk after the first "hears" it
         start()

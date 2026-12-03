@@ -29,6 +29,9 @@ object Phrases {
         ENGLISH -> "I heard: \"$text\". Understanding commands arrives in phase 3."
     }
 
+    /** Said (and shown) as a turn starts, so the owner knows KATTAPPA woke and is about to listen. */
+    fun listening(l: AppLanguage) = pick(l, "Yes boss, I'm listening.", "जी बॉस, मैं सुन रहा हूँ।", "હા બોસ, હું સાંભળું છું.")
+
     fun didNotHear(l: AppLanguage) = pick(l, "I didn't hear anything.", "मुझे कुछ सुनाई नहीं दिया।", "મને કંઈ સંભળાયું નહીં.")
 
     fun didNotCatch(l: AppLanguage) = pick(

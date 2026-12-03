@@ -69,16 +69,48 @@ class OverlayViewModelTest {
         assertThat(stt.listenCalls).hasSize(1)
     }
 
-    @Test fun closesTwoSecondsAfterTheConversationEnds() = runTest(dispatcher) {
+    @Test fun wakingTheListeningScreen_saysItIsListening() = runTest(dispatcher) {
+        val vm = viewModel()
+        vm.onShown()
+        advanceTimeBy(100)
+        assertThat(tts.spoken.map { it.text }).containsExactly(com.kattappa.assistant.domain.Phrases.listening(com.kattappa.assistant.core.common.AppLanguage.ENGLISH))
+        assertThat(vm.state.value.replyLine).isNotNull()
+    }
+
+    @Test fun theSameWakeUpDeliveredTwice_whileItIsStillSayingThat_doesNotCancelIt() = runTest(dispatcher) {
+        tts.hang = true
+        val vm = viewModel()
+        vm.onShown()
+        advanceTimeBy(100)
+        vm.onShown()
+        advanceTimeBy(100)
+        assertThat(tts.stopCalls).isEqualTo(0)
+        assertThat(vm.state.value.coreState).isEqualTo(CoreState.Speaking)
+    }
+
+    /** Long enough to read the words and to tap the ring again when it did not understand. */
+    @Test fun staysSixSecondsAfterTheConversationEnds_thenCloses() = runTest(dispatcher) {
         stt.script += listOf(SttEvent.Final(listOf("hello"), null))
         val vm = viewModel()
         val closes = collectCloses(vm)
         vm.onShown()
-        advanceTimeBy(1_900)
+        advanceTimeBy(5_900)
         assertThat(closes).isEmpty()
         advanceTimeBy(300)
         assertThat(closes).hasSize(1)
-        assertThat(tts.spoken).hasSize(1) // it answered first
+        assertThat(tts.spoken).hasSize(2) // it said it was listening, then answered
+    }
+
+    @Test fun aTapWhileItWaitsToClose_listensAgain_andItStaysOpen() = runTest(dispatcher) {
+        stt.script += listOf(SttEvent.Final(listOf("hello"), null))
+        val vm = viewModel()
+        val closes = collectCloses(vm)
+        vm.onShown()
+        advanceTimeBy(3_000)
+        vm.onCoreTap()
+        advanceTimeBy(30_000)
+        assertThat(closes).isEmpty()
+        assertThat(vm.state.value.coreState).isEqualTo(CoreState.Listening)
     }
 
     @Test fun staysOpenWhileTheConversationContinues() = runTest(dispatcher) {

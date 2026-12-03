@@ -25,6 +25,7 @@ class SherpaKeywordDetectorTest {
     // Created by the test app itself, so the directory belongs to it; files pushed with adb into it stay readable.
     private val modelDir: File = File(instrumentation.context.getExternalFilesDir(null), "kws").apply { mkdirs() }
     private val phrases = listOf("HEY KATTAPPA", "KATTAPPA")
+    private val ROOM_NOISE = 0.0003f
 
     private fun samples(asset: String): FloatArray {
         val bytes = instrumentation.context.assets.open("wakeword/$asset").use { it.readBytes() }
@@ -42,17 +43,33 @@ class SherpaKeywordDetectorTest {
         error("no data chunk in $asset")
     }
 
+    /**
+     * What a 16-bit microphone would deliver for a faint voice: a second and a half of room noise before it (a real
+     * microphone is never perfectly silent, and the listener has always heard the room before anyone speaks).
+     */
+    private fun farAway(voice: FloatArray, level: Float): FloatArray {
+        val random = java.util.Random(1)
+        val lead = 24_000
+        return FloatArray(lead + voice.size + 16_000) { i ->
+            val speech = if (i >= lead && i - lead < voice.size) voice[i - lead] * level else 0f
+            Math.round((speech + random.nextGaussian().toFloat() * ROOM_NOISE) * 32768f).coerceIn(-32768, 32767) / 32768f
+        }
+    }
+
     /** Feeds the recording in 100 ms chunks like the microphone will, then 1 s of silence; returns every detection. */
-    private fun run(asset: String, sensitivity: WakeWordSensitivity = WakeWordSensitivity.High): List<String> {
+    private fun run(asset: String, sensitivity: WakeWordSensitivity = WakeWordSensitivity.High, level: Float = 1f): List<String> {
         assumeTrue("model not pushed to $modelDir", WakeWordModelFiles.downloaded.all { File(modelDir, it).isFile })
         val detector = SherpaKeywordDetectorFactory().create(modelDir, phrases, sensitivity, emptyMap()).getOrThrow()
         val found = mutableListOf<String>()
         detector.use { d ->
-            val audio = samples(asset) + FloatArray(16_000)
+            // [level] below 1 plays a far-away voice in a quiet room; the listener's automatic gain is applied as on the phone.
+            val audio = if (level < 1f) farAway(samples(asset), level) else samples(asset) + FloatArray(16_000)
+            val boost = if (level < 1f) QuietSpeechBoost() else null
             var i = 0
             while (i < audio.size) {
                 val end = minOf(i + 1_600, audio.size)
-                d.accept(audio.copyOfRange(i, end), 16_000)?.let { found += it }
+                val chunk = audio.copyOfRange(i, end)
+                d.accept(boost?.apply(chunk) ?: chunk, 16_000)?.let { found += it }
                 i = end
             }
         }
@@ -79,6 +96,18 @@ class SherpaKeywordDetectorTest {
 
     @Test fun doesNotFire_onAnotherSentence_atAnySensitivity() {
         for (level in WakeWordSensitivity.entries) assertEquals("$level", emptyList<String>(), run("other_sentence.wav", level))
+    }
+
+    @Test fun aQuietVoice_isStillDetected_throughTheAutomaticGain() {
+        for ((asset, phrase) in listOf("hey_katappa.wav" to "HEY KATTAPPA", "david_hey_katappa.wav" to "HEY KATTAPPA", "katappa.wav" to "KATTAPPA", "david_katappa.wav" to "KATTAPPA")) {
+            assertTrue(asset, run(asset, level = 0.05f).contains(phrase))
+        }
+    }
+
+    @Test fun theAutomaticGain_doesNotMakeAnotherSentenceFire() {
+        for (sensitivity in WakeWordSensitivity.entries) for (level in listOf(0.05f, 0.02f)) {
+            assertEquals("$sensitivity $level", emptyList<String>(), run("other_sentence.wav", sensitivity, level))
+        }
     }
 
     @Test fun doesNotFire_onSilence() {

@@ -111,13 +111,10 @@ fun HomeRoute(onOpenSettings: () -> Unit, onOpenDrawer: () -> Unit = {}, viewMod
     }
 }
 
-/** How long the owner holds the core before it listens. */
-const val OWNER_HOLD_MILLIS = 1000L
-
 /**
- * Home: the look with the K mark in the middle, and nothing else. No text, no buttons, no labels: what the
- * screen does is for the owner to know. The core area and the strip at the bottom answer quiet gestures; neither has a
- * label, a ripple or a click action.
+ * Home: the voice ring with the K mark in the middle. A tap on the core listens. The only text is what the owner said
+ * and what KATTAPPA answered, in white under the ring: no hints, no buttons, no labels. The core area and the strip
+ * at the bottom have no label, ripple or click action.
  */
 @Composable
 fun HomeScreen(
@@ -127,10 +124,12 @@ fun HomeScreen(
     onTypingDismiss: () -> Unit,
     onFloorTripleTap: () -> Unit = {},
 ) {
+    val listen by rememberUpdatedState(onOwnerListen)
     ThemedBackground(
         state = state.coreState,
         level = state.level,
     ) {
+        SpokenWords(state.userLine, state.replyLine)
         BoxWithConstraints(Modifier.fillMaxWidth().fillMaxHeight()) {
             val centre = BiasAlignment(0f, -0.06f)
             KMark(size = maxWidth * 0.23f, modifier = Modifier.align(centre))
@@ -139,7 +138,7 @@ fun HomeScreen(
                     .align(centre)
                     .size(maxWidth * 0.56f)
                     .testTag("coreZone")
-                    .holdToTrigger(OWNER_HOLD_MILLIS, onOwnerListen),
+                    .pointerInput(Unit) { detectTapGestures(onTap = { listen() }) },
             )
         }
 
@@ -160,25 +159,6 @@ fun HomeScreen(
                 onDismiss = onTypingDismiss,
                 modifier = Modifier.align(Alignment.BottomCenter),
             )
-        }
-    }
-}
-
-/** Calls [onHold] once when a finger stays down for [holdMillis]; a shorter touch, a tap or a drag away does nothing. */
-internal fun Modifier.holdToTrigger(holdMillis: Long, onHold: () -> Unit): Modifier = composed {
-    val current by rememberUpdatedState(onHold)
-    pointerInput(holdMillis) {
-        awaitEachGesture {
-            awaitFirstDown(requireUnconsumed = false)
-            var held = true
-            withTimeoutOrNull(holdMillis) {
-                waitForUpOrCancellation()
-                held = false
-            }
-            if (held) {
-                current()
-                waitForUpOrCancellation()
-            }
         }
     }
 }

@@ -77,6 +77,7 @@ class HomeViewModel @Inject constructor(
         micGranted = { statusReader.read().microphoneGranted },
         scope = viewModelScope,
         wakeWord = wakeWord,
+        acknowledge = true,
     )
 
     private val status = MutableStateFlow(statusReader.read())
@@ -175,8 +176,7 @@ class HomeViewModel @Inject constructor(
         // Settings (or another screen) is open on top of Home: listening here would run with nothing to show.
         if (!homeOnScreen) return
         if (!features.gate.isEnabled(AssistantFeature.PowerButton) && !features.gate.isEnabled(AssistantFeature.WakeWord)) return
-        if (conversation.state.value.phase == ConversationPhase.Listening) return
-        conversation.onCoreTap()
+        conversation.listenNow()
     }
 
     private val briefingLock = Mutex()
@@ -279,6 +279,8 @@ class HomeViewModel @Inject constructor(
             typing = isTyping,
             level = c.level,
             attention = needsFixing,
+            userLine = c.userLine,
+            replyLine = c.replyLine,
         )
     }
 

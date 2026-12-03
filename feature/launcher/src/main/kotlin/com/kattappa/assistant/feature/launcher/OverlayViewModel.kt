@@ -69,6 +69,7 @@ class OverlayViewModel @Inject constructor(
         micGranted = { statusReader.read().microphoneGranted },
         scope = viewModelScope,
         wakeWord = wakeWord,
+        acknowledge = true,
     )
 
     val state: StateFlow<OverlayUiState> = conversation.state.map(::toUi)
@@ -119,8 +120,7 @@ class OverlayViewModel @Inject constructor(
     fun onShown() {
         conversation.onEnteredScreen()
         shown.value = true
-        if (conversation.state.value.phase == ConversationPhase.Listening) return
-        conversation.onCoreTap()
+        conversation.listenNow()
     }
 
     /** The overlay left the screen: stop listening and speaking, release the microphone. */
@@ -145,7 +145,7 @@ class OverlayViewModel @Inject constructor(
     )
 
     private companion object {
-        const val CLOSE_AFTER_CONVERSATION_MS = 2_000L
+        const val CLOSE_AFTER_CONVERSATION_MS = 6_000L
         const val CLOSE_IF_NEVER_STARTED_MS = 5_000L
     }
 }

@@ -49,11 +49,6 @@ class HomeQuietTest {
         StartupInitializer(settings) { status }, WakeWordPause.None, haptics,
     )
 
-    @Test fun homeState_carriesNoText() {
-        val strings = HomeUiState::class.java.declaredFields.filter { it.type == String::class.java }
-        assertThat(strings).isEmpty()
-    }
-
     @Test fun everythingFine_theCoreIsCalm() = runTest(dispatcher) {
         val vm = viewModel()
         advanceUntilIdle()

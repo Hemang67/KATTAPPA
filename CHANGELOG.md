@@ -2,6 +2,16 @@
 
 All notable changes to KATTAPPA. Each version's section becomes its GitHub release notes, which the app shows before you install the update.
 
+## [1.1.2] - 2026-12-03
+
+Your words on screen, and an answer when it starts listening.
+
+- **KATTAPPA tells you it is listening.** When it wakes or you start it, it says "Yes boss, I'm listening.", shows the same words under the voice ring, and then opens the microphone. Speak after it finishes. It does not repeat this for a typed command, for the answer to its own question, or for its quiet second try.
+- **What you say and what KATTAPPA answers are shown again**, in white under the voice ring, on Home and on the listening screen. A long reply scrolls. There are no hints, labels or buttons.
+- **The wake word turns a quiet voice up before listening to it**, which helps a little when you speak from farther away. It cannot lift your voice out of a TV or fan that is as loud as you are. This changes only the wake word; commands are still heard by your phone's own speech recogniser.
+- **If KATTAPPA misses you, it is easier to start again by hand**, on Home and on the listening screen.
+- **The listening screen stays up for six seconds** after it finishes (it was two), so there is time to read the answer or try again.
+
 ## [1.1.1] - 2026-12-03
 
 Hears you the first time, and one look.

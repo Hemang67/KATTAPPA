@@ -69,8 +69,27 @@ class HomeViewModelTest {
         stt.script += listOf(SttEvent.Final(listOf("call papa"), null))
         vm.onCoreTap()
         advanceUntilIdle()
-        assertThat(tts.spoken.single().text).isEqualTo(Phrases.heard("call papa", ENGLISH))
+        val hello = Phrases.listening(ENGLISH)
+        assertThat(tts.spoken.map { it.text }).containsExactly(hello, hello, Phrases.heard("call papa", ENGLISH)).inOrder()
         assertThat(vm.state.value.coreState).isEqualTo(CoreState.Idle)
+    }
+
+    @Test fun listening_isAnnounced_aloudAndOnScreen() = runTest(dispatcher) {
+        val vm = viewModel()
+        vm.onOwnerListen()
+        advanceUntilIdle()
+        assertThat(tts.spoken.map { it.text }).containsExactly(Phrases.listening(ENGLISH))
+        assertThat(vm.state.value.replyLine).isEqualTo(Phrases.listening(ENGLISH))
+        assertThat(vm.state.value.coreState).isEqualTo(CoreState.Listening)
+    }
+
+    @Test fun whatWasSaid_andTheReply_reachTheScreen() = runTest(dispatcher) {
+        stt.script += listOf(SttEvent.Final(listOf("call papa"), null))
+        val vm = viewModel()
+        vm.onOwnerListen()
+        advanceUntilIdle()
+        assertThat(vm.state.value.userLine).isEqualTo("call papa")
+        assertThat(vm.state.value.replyLine).isEqualTo(Phrases.heard("call papa", ENGLISH))
     }
 
     @Test fun micGranted_afterPrompt_listensRightAway() = runTest(dispatcher) {
@@ -323,14 +342,14 @@ class HomeViewModelTest {
         assertThat(stt.activeCollectors).isEqualTo(1)
         vm.onResume()
         advanceUntilIdle()
-        assertThat(tts.spoken).isEmpty()
+        assertThat(tts.spoken.map { it.text }).containsExactly(Phrases.listening(ENGLISH)) // no briefing yet
         assertThat(stt.activeCollectors).isEqualTo(1) // still listening
         assertThat(settings.settings.first().lastBriefingDay).isNull() // still due: the next resume presents it
         vm.onCoreTap() // owner stops listening
         advanceUntilIdle()
         vm.onResume()
         advanceUntilIdle()
-        assertThat(tts.spoken).hasSize(1)
+        assertThat(tts.spoken).hasSize(2) // the greeting, then the briefing
         assertThat(settings.settings.first().lastBriefingDay).isEqualTo("2026-11-28")
     }
 
@@ -374,15 +393,15 @@ class HomeViewModelTest {
     @Test fun onAssistLaunched_whileSpeaking_stopsSpeechAndListens() = runTest(dispatcher) {
         powerButtonOn()
         tts.hang = true
-        stt.script += listOf(SttEvent.Final(listOf("hello"), null))
         val vm = viewModel()
-        vm.onCoreTap()
+        vm.onTypedSubmit("hello")
         advanceUntilIdle()
         assertThat(vm.state.value.coreState).isEqualTo(CoreState.Speaking)
+        tts.hang = false // the greeting that follows is allowed to finish
         launchRequests.request(HomeRequest.Listen)
         advanceUntilIdle()
         assertThat(tts.stopCalls).isAtLeast(1)
-        assertThat(stt.listenCalls).hasSize(2)
+        assertThat(stt.listenCalls).hasSize(1)
     }
 
     @Test fun onAssistLaunched_whenMicDenied_showsThePermissionPrompt() = runTest(dispatcher) {
