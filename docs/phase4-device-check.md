@@ -4,7 +4,7 @@ Status: **emulator check done 2026-11-28 (Pixel 5 image, Android 15); phone chec
 
 Phase 4 adds five features. **Every one of them is off until you turn it on in Settings › Assistant features**, asks for its permission only at that moment, and does nothing while off. This guide checks both halves: they work when on, and they are really silent when off.
 
-Typing works for every command below: long-press the core, type, send.
+Every command below can be run by voice or by typing it.
 
 ## The rule being tested
 

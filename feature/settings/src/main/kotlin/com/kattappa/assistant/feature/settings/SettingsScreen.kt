@@ -52,6 +52,7 @@ import com.kattappa.assistant.core.designsystem.component.HudSwitch
 import com.kattappa.assistant.core.designsystem.component.fadeTopEdge
 import com.kattappa.assistant.core.designsystem.theme.KattappaColors
 import com.kattappa.assistant.integration.system.SystemIntents
+import com.kattappa.assistant.integration.wallpaper.liveWallpaperIntent
 import com.kattappa.assistant.integration.system.rememberHomeRoleRequest
 import com.kattappa.assistant.updater.UpdateUiState
 import java.text.DateFormat
@@ -62,8 +63,6 @@ fun SettingsRoute(
     onBack: () -> Unit,
     onOpenLicenses: () -> Unit,
     onOpenPhraseTest: () -> Unit = {},
-    onOpenHomeScreen: () -> Unit = {},
-    onOpenLockScreen: () -> Unit = {},
     onOpenNames: () -> Unit = {},
     viewModel: SettingsViewModel = hiltViewModel(),
 ) {
@@ -114,13 +113,6 @@ fun SettingsRoute(
         onApplyWallpaper = viewModel::applyWallpaper,
         onRemoveWallpaper = viewModel::removeWallpaper,
         onDismissWallpaper = viewModel::dismissWallpaperStatus,
-        onOnlyMyVoice = viewModel::setOnlyMyVoice,
-        onStrictness = viewModel::setOnlyMyVoiceStrictness,
-        onReEnrol = viewModel::startEnrolment,
-        onDeleteMyVoice = viewModel::deleteMyVoice,
-        onCancelEnrolment = viewModel::cancelEnrolment,
-        onDismissEnrolment = viewModel::dismissEnrolment,
-        onCancelSpeakerDownload = viewModel::cancelSpeakerDownload,
         onSimulateWakeWord = viewModel::simulateWakeWord,
         onCancelTeaching = viewModel::cancelTeaching,
         onDismissTeaching = viewModel::dismissTeaching,
@@ -157,8 +149,7 @@ fun SettingsRoute(
         featureActions = featureActions,
         state = state,
         onBack = onBack,
-        onOpenHomeScreen = onOpenHomeScreen,
-        onOpenLockScreen = onOpenLockScreen,
+        onSetAnimatedWallpaper = { runCatching { context.startActivity(liveWallpaperIntent(context)) } },
         statusActions = StatusActions(
             onSetHome = requestHomeRole,
             onAllowMicrophone = { micPermission.launch(Manifest.permission.RECORD_AUDIO) },
@@ -190,8 +181,7 @@ fun SettingsScreen(
     contactActions: ContactActions = ContactActions(),
     featureActions: FeatureActions = FeatureActions(),
     statusActions: StatusActions = StatusActions(),
-    onOpenHomeScreen: () -> Unit = {},
-    onOpenLockScreen: () -> Unit = {},
+    onSetAnimatedWallpaper: () -> Unit = {},
 ) {
     HudBackground(showFloorRing = false) {
         Column(Modifier.fillMaxSize().safeDrawingPadding()) {
@@ -203,14 +193,11 @@ fun SettingsScreen(
             ) {
                 val statusItems = settingsStatus(state.isDefaultHome, state.microphoneGranted, state.speech)
                 if (statusItems.isNotEmpty()) item { StatusPanel(statusItems, statusActions) }
-                item { SectionLabel("APPEARANCE") }
-                item { AppearanceLink("Home screen", state.homeTheme.label, home = true, onClick = onOpenHomeScreen) }
-                item { AppearanceLink("Lock screen", state.lockTheme.label, home = false, onClick = onOpenLockScreen) }
+                item { WallpaperPanel(state, featureActions, onSetAnimatedWallpaper) }
                 item { MessagingPanel(state, onMessagingApp) }
                 item { ContactsPanel(state, contactActions) }
                 item { SectionLabel("ASSISTANT FEATURES · ALL OFF UNTIL YOU TURN THEM ON") }
                 items(state.features) { row -> AssistantFeaturePanel(state, row, featureActions) }
-                item { OnlyMyVoicePanel(state, featureActions) }
                 item { VoiceResponsePanel(state, voiceActions) }
                 item { SpeechPrivacyPanel(state, voiceActions) }
                 item { HomePanel(state.isDefaultHome, onSetHome) }

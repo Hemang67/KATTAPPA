@@ -67,6 +67,13 @@ class AndroidSpeechEngineTest {
         assertThat(intent.hasExtra(RecognizerIntent.EXTRA_LANGUAGE_DETECTION_ALLOWED_LANGUAGES)).isFalse()
     }
 
+    @Test fun listen_waitsLongerForTheEndOfASentence_soAShortPauseDoesNotCutItOff() {
+        startListening()
+        val intent = recognizer().lastRecognizerIntent
+        assertThat(intent.getLongExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 0L)).isAtLeast(1_500L)
+        assertThat(intent.getLongExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 0L)).isAtLeast(1_200L)
+    }
+
     @Test fun online_doesNotPreferOffline() {
         startListening(online = true)
         assertThat(recognizer().lastRecognizerIntent.getBooleanExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)).isFalse()

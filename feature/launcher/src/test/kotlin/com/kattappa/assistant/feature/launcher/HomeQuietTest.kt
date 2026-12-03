@@ -2,7 +2,6 @@ package com.kattappa.assistant.feature.launcher
 
 import app.cash.turbine.test
 import com.google.common.truth.Truth.assertThat
-import com.kattappa.assistant.core.common.HomeTheme
 import com.kattappa.assistant.core.data.AssistantSettings
 import com.kattappa.assistant.core.data.InMemorySettingsRepository
 import com.kattappa.assistant.core.designsystem.motion.CoreState
@@ -45,9 +44,9 @@ class HomeQuietTest {
     @Before fun setUp() = Dispatchers.setMain(dispatcher)
     @After fun tearDown() = Dispatchers.resetMain()
 
-    private fun viewModel(caps: Capabilities = voice, phoneControl: com.kattappa.assistant.integration.phone.PhoneControl = com.kattappa.assistant.integration.phone.PhoneControlRegistry) = HomeViewModel(
+    private fun viewModel(caps: Capabilities = voice) = HomeViewModel(
         settings, { status }, stt, tts, engine, executor, caps, { }, features.services, guard, { now }, HomeLaunchRequests(), { },
-        StartupInitializer(settings) { status }, WakeWordPause.None, haptics, phoneControl,
+        StartupInitializer(settings) { status }, WakeWordPause.None, haptics,
     )
 
     @Test fun homeState_carriesNoText() {
@@ -133,16 +132,6 @@ class HomeQuietTest {
         assertThat(tts.spoken).isEmpty()
     }
 
-    @Test fun theChosenTheme_isWhatHomeShows_andFollowsTheSetting() = runTest(dispatcher) {
-        settings = InMemorySettingsRepository(AssistantSettings(homeTheme = HomeTheme.HexRadar))
-        val vm = viewModel()
-        advanceUntilIdle()
-        assertThat(vm.state.value.theme).isEqualTo(HomeTheme.HexRadar)
-        settings.setHomeTheme(HomeTheme.DoubleHelix)
-        advanceUntilIdle()
-        assertThat(vm.state.value.theme).isEqualTo(HomeTheme.DoubleHelix)
-    }
-
     @Test fun listening_ticks_once() = runTest(dispatcher) {
         val vm = viewModel()
         vm.onOwnerListen()
@@ -160,52 +149,5 @@ class HomeQuietTest {
         assertThat(vm.state.value.coreState).isEqualTo(CoreState.Attention)
         assertThat(haptics.doubles).isEqualTo(1)
         assertThat(haptics.ticks).isEqualTo(0)
-    }
-
-    // ---- double-tap lock (Phone lock)
-
-    private val pressed = mutableListOf<String>()
-    private val phone = object : com.kattappa.assistant.integration.phone.PhoneControl {
-        var works = true
-        override fun lockScreen() = works.also { pressed += "lock" }
-        override fun screenshot() = false
-        override fun notifications() = false
-        override fun quickSettings() = false
-        override fun isConnected() = works
-    }
-
-    @Test fun doubleTapLock_whenPhoneLockIsOn_locksThePhone() = runTest(dispatcher) {
-        features.on += com.kattappa.assistant.domain.feature.AssistantFeature.PhoneLock
-        val vm = viewModel(phoneControl = phone)
-        vm.onDoubleTapLock()
-        advanceUntilIdle()
-        assertThat(pressed).containsExactly("lock")
-    }
-
-    @Test fun doubleTapLock_whenPhoneLockIsOff_doesNothing() = runTest(dispatcher) {
-        val vm = viewModel(phoneControl = phone)
-        vm.onDoubleTapLock()
-        advanceUntilIdle()
-        assertThat(pressed).isEmpty()
-    }
-
-    @Test fun doubleTapLock_whenTheServiceIsSwitchedOffInAndroid_doesNothing() = runTest(dispatcher) {
-        features.on += com.kattappa.assistant.domain.feature.AssistantFeature.PhoneLock
-        features.requirementMet = { it != com.kattappa.assistant.domain.feature.AssistantFeature.PhoneLock }
-        val vm = viewModel(phoneControl = phone)
-        vm.onDoubleTapLock()
-        advanceUntilIdle()
-        assertThat(pressed).isEmpty()
-    }
-
-    @Test fun doubleTapLock_whileListening_stopsListeningAndLocks() = runTest(dispatcher) {
-        features.on += com.kattappa.assistant.domain.feature.AssistantFeature.PhoneLock
-        val vm = viewModel(phoneControl = phone)
-        vm.onOwnerListen()
-        advanceUntilIdle()
-        vm.onDoubleTapLock()
-        advanceUntilIdle()
-        assertThat(pressed).containsExactly("lock")
-        assertThat(stt.activeCollectors).isEqualTo(0)
     }
 }

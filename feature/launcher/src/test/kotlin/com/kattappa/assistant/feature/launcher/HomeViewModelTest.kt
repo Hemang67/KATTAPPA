@@ -56,7 +56,7 @@ class HomeViewModelTest {
     private val haptics = FakeHaptics()
 
     private fun viewModel(startup: StartupInitializer = StartupInitializer(settings) { status }, caps: Capabilities = voice) =
-        HomeViewModel(settings, { status }, stt, tts, engine, executor, caps, { updateChecks++ }, features.services, guard, { now }, launchRequests, { visible -> if (visible) resyncs++ }, startup, WakeWordPause.None, haptics, com.kattappa.assistant.integration.phone.PhoneControlRegistry)
+        HomeViewModel(settings, { status }, stt, tts, engine, executor, caps, { updateChecks++ }, features.services, guard, { now }, launchRequests, { visible -> if (visible) resyncs++ }, startup, WakeWordPause.None, haptics)
 
     @Test fun tap_listens_showsPartial_thenSpeaksReply() = runTest(dispatcher) {
         stt.script += listOf(SttEvent.Partial("call"))

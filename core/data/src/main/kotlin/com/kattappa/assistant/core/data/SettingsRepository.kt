@@ -1,8 +1,6 @@
 package com.kattappa.assistant.core.data
 
 import com.kattappa.assistant.core.common.AppLanguage
-import com.kattappa.assistant.core.common.HomeTheme
-import com.kattappa.assistant.core.common.LockTheme
 import com.kattappa.assistant.core.common.MessagingApp
 import com.kattappa.assistant.core.common.WeatherPlace
 import kotlinx.coroutines.flow.Flow
@@ -44,14 +42,6 @@ interface SettingsRepository {
     /** Low, Medium or High; anything else is an error. */
     suspend fun setWakeWordSensitivity(name: String)
 
-    /** The owner's "Only my voice" preference. */
-    suspend fun setOnlyMyVoiceOn(on: Boolean)
-
-    /** Low, Medium or High; anything else is an error. */
-    suspend fun setOnlyMyVoiceStrictness(name: String)
-    suspend fun setHomeTheme(theme: HomeTheme)
-    suspend fun setLockTheme(theme: LockTheme)
-
     /**
      * What the model heard when the owner said [phrase]: upper-case letters and spaces only, duplicates dropped, at
      * most 6 kept. An empty list forgets that phrase's entry.
@@ -75,9 +65,6 @@ internal fun cleanSpellings(spellings: List<String>): List<String> =
         .take(AssistantSettings.MAX_LEARNED_PER_PHRASE)
 
 internal fun cleanPhraseKey(phrase: String): String = cleanPhrases(listOf(phrase)).firstOrNull() ?: ""
-
-internal fun requireStrictness(name: String) =
-    require(name in AssistantSettings.ONLY_MY_VOICE_STRICTNESS) { "Unknown Only-my-voice strictness: $name" }
 
 internal fun requireSensitivity(name: String) =
     require(name in AssistantSettings.WAKE_WORD_SENSITIVITIES) { "Unknown wake-word sensitivity: $name" }

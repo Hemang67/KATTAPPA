@@ -142,6 +142,9 @@ class AndroidSpeechEngine(
         putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, MAX_ALTERNATIVES)
         putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, !online)
         putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, context.packageName)
+        // Wait for the end of a sentence: by default a short breath ("Call... Papa") ends the turn and cuts the command off.
+        putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, COMPLETE_SILENCE_MS)
+        putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, POSSIBLY_COMPLETE_SILENCE_MS)
         // English only: no language detection, so the recogniser never wanders into another language mid-sentence.
     }
 
@@ -181,5 +184,7 @@ class AndroidSpeechEngine(
     private companion object {
         const val MAX_ALTERNATIVES = 5
         const val SUPPORT_TIMEOUT_MS = 3000L
+        const val COMPLETE_SILENCE_MS = 1800L
+        const val POSSIBLY_COMPLETE_SILENCE_MS = 1500L
     }
 }

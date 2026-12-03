@@ -20,11 +20,6 @@ import com.kattappa.assistant.integration.wallpaper.AndroidWallpaperService
 import com.kattappa.assistant.integration.wallpaper.AndroidWallpaperTarget
 import com.kattappa.assistant.integration.wallpaper.WallpaperService
 import com.kattappa.assistant.integration.wallpaper.screenSizeOf
-import com.kattappa.assistant.voice.speaker.SherpaSpeakerEmbedder
-import com.kattappa.assistant.voice.speaker.SpeakerModelStore
-import com.kattappa.assistant.voice.speaker.Strictness
-import com.kattappa.assistant.voice.speaker.VoiceCheckSupervisor
-import com.kattappa.assistant.voice.speaker.VoicePrintStore
 import com.kattappa.assistant.voice.wakeword.DownloadState
 import com.kattappa.assistant.voice.wakeword.WakeWordDiagnostics
 import com.kattappa.assistant.voice.wakeword.WakeWordRunner
@@ -179,23 +174,6 @@ object AppModule {
     /** The diagnostics "simulate a detection" button goes through the same router as a real detection. */
     @Provides
     fun wakeWordTrigger(router: DetectionRouter): WakeWordTrigger = WakeWordTrigger { router.onDetected() }
-
-    /** Keeps "Only my voice" in step with the switch, the speaker model and the enrolment while the service runs. */
-    @Provides
-    @Singleton
-    fun voiceCheckSupervisor(
-        settings: SettingsRepository,
-        model: SpeakerModelStore,
-        prints: VoicePrintStore,
-        diagnostics: WakeWordDiagnostics,
-    ): VoiceCheckSupervisor = VoiceCheckSupervisor(
-        switchOn = settings.settings.map { it.onlyMyVoiceOn }.distinctUntilChanged(),
-        strictness = settings.settings.map { s -> Strictness.entries.firstOrNull { it.name == s.onlyMyVoiceStrictness } ?: Strictness.Medium }.distinctUntilChanged(),
-        modelInstalled = model.state.map { it is DownloadState.Installed }.distinctUntilChanged(),
-        prints = prints,
-        embedderFactory = { SherpaSpeakerEmbedder.create(model.modelFile()) },
-        diagnostics = diagnostics,
-    )
 
     /** The lock-screen picture: touched only when the owner presses its button in Settings. */
     @Provides

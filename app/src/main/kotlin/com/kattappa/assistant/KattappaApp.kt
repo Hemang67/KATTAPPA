@@ -8,7 +8,6 @@ import com.kattappa.assistant.core.data.SettingsRepository
 import com.kattappa.assistant.integration.notifications.NotificationListenerControl
 import com.kattappa.assistant.integration.notifications.NotificationRecorder
 import com.kattappa.assistant.updater.UpdateConfig
-import com.kattappa.assistant.voice.speaker.VoiceCheckSupervisor
 import com.kattappa.assistant.voice.wakeword.MicArbiter
 import com.kattappa.assistant.voice.wakeword.WakeWordDiagnostics
 import com.kattappa.assistant.voice.wakeword.WakeWordModelStore
@@ -44,7 +43,6 @@ class KattappaApp : Application(), Configuration.Provider, WakeWordDepsProvider 
     @Inject lateinit var wakeDetections: WakeDetections
     @Inject lateinit var visibility: AppVisibility
     @Inject lateinit var diagnostics: WakeWordDiagnostics
-    @Inject lateinit var voiceCheck: VoiceCheckSupervisor
 
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
@@ -58,12 +56,12 @@ class KattappaApp : Application(), Configuration.Provider, WakeWordDepsProvider 
         modelStore = wakeWordModel,
         onDetected = wakeDetections::onDetected,
         diagnostics = diagnostics,
-        voiceCheck = voiceCheck,
     )
 
     override fun onCreate() {
         super.onCreate()
         registerActivityLifecycleCallbacks(visibility)
+        appScope.launch(Dispatchers.IO) { LegacyVoiceData.removeFrom(filesDir) }
         // The morning briefing job exists only while its switch is on and its permission is still granted.
         appScope.launch {
             settings.settings.map { it.briefingOn to it.briefingMinutes }.distinctUntilChanged().withIndex().collect { (index, _) ->

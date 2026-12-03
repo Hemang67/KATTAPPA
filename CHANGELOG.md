@@ -2,6 +2,16 @@
 
 All notable changes to KATTAPPA. Each version's section becomes its GitHub release notes, which the app shows before you install the update.
 
+## [1.1.1] - 2026-12-03
+
+Hears you the first time, and one look.
+
+- **KATTAPPA hears you more readily.** "Hey Kattappa" is now caught on the first try more often: every sensitivity level listens a little harder than before. If nothing is heard or understood after you speak, KATTAPPA quietly listens one more time before saying it did not catch that. It also waits a little longer for the end of a sentence, so a short breath in the middle of a command does not cut it off.
+- **The wake word keeps listening with the screen off.** KATTAPPA asks Android to keep the processor awake (never the screen) while the wake word is on. In 1.1.0 the request was missing a permission, so Android would have refused it.
+- **One look: the voice ring.** Home, the listening screen and the animated lock-screen wallpaper all show the voice ring. The other Home and lock-screen themes and their pages in Settings are gone; Settings has a single Lock screen section for putting the voice ring on the lock screen.
+- **Removed: "Only my voice."** The voice check, its voice model download and the voice-enrolment steps are removed. Anyone nearby can say the wake word, as the wake word panel says. A voice print or voice model saved by an earlier version is deleted from the phone.
+- **Removed: lock the phone by double-tapping the home screen.** Saying "lock my phone" still works once Phone lock is on.
+
 ## [1.1.0] - 2026-12-01
 
 A new look.

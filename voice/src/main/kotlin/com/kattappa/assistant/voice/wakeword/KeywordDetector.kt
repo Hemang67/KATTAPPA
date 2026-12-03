@@ -24,11 +24,11 @@ fun interface KeywordDetectorFactory {
 object KeywordList {
     data class Tuning(val boost: Float, val threshold: Float)
 
-    /** Starting values; they are tuned on the owner's phone (docs/phase5a-device-check.md). */
+    /** The owner had to repeat the phrase two or three times, so each level hears more readily than it first did (docs/decisions.md). */
     fun tuning(s: WakeWordSensitivity): Tuning = when (s) {
-        WakeWordSensitivity.Low -> Tuning(boost = 1.0f, threshold = 0.35f)
-        WakeWordSensitivity.Medium -> Tuning(boost = 1.5f, threshold = 0.25f)
-        WakeWordSensitivity.High -> Tuning(boost = 2.0f, threshold = 0.15f)
+        WakeWordSensitivity.Low -> Tuning(boost = 1.5f, threshold = 0.30f)
+        WakeWordSensitivity.Medium -> Tuning(boost = 2.0f, threshold = 0.20f)
+        WakeWordSensitivity.High -> Tuning(boost = 2.5f, threshold = 0.12f)
     }
 
     /**

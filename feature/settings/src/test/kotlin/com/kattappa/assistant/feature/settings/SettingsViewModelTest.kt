@@ -68,26 +68,6 @@ class SettingsViewModelTest {
             },
             com.kattappa.assistant.voice.wakeword.WakeWordDiagnostics(),
             { },
-            com.kattappa.assistant.voice.speaker.SpeakerModelStore(
-                object : com.kattappa.assistant.voice.wakeword.WakeWordModelControl {
-                    override val state = kotlinx.coroutines.flow.MutableStateFlow<com.kattappa.assistant.voice.wakeword.DownloadState>(com.kattappa.assistant.voice.wakeword.DownloadState.Idle)
-                    override fun isInstalled() = false
-                    override fun startDownload() = Unit
-                    override fun cancel() = Unit
-                    override fun delete() = Unit
-                },
-                { java.io.File("model") },
-            ),
-            object : com.kattappa.assistant.voice.speaker.VoicePrintStore {
-                override val version = kotlinx.coroutines.flow.MutableStateFlow(0)
-                override fun load() = null
-                override fun save(p: com.kattappa.assistant.voice.speaker.VoicePrint) = Unit
-                override fun delete() = Unit
-                override fun exists() = false
-            },
-            object : com.kattappa.assistant.voice.speaker.VoiceEnroller {
-                override suspend fun recordOne(phrase: String) = com.kattappa.assistant.voice.speaker.EnrolSample.NoMicrophone
-            },
             object : com.kattappa.assistant.integration.wallpaper.WallpaperService {
                 override suspend fun apply(picture: ((Int, Int) -> android.graphics.Bitmap)?) = com.kattappa.assistant.integration.wallpaper.WallpaperResult.Done
                 override suspend fun remove() = com.kattappa.assistant.integration.wallpaper.WallpaperResult.Done
@@ -111,16 +91,6 @@ class SettingsViewModelTest {
         advanceUntilIdle()
         assertThat(settings.current.language).isEqualTo(AppLanguage.ENGLISH)
         assertThat(vm.state.value.language).isEqualTo(AppLanguage.ENGLISH)
-    }
-
-    @Test fun setHomeTheme_persists_andTheStateFollows() = runTest(dispatcher) {
-        val vm = viewModel()
-        advanceUntilIdle()
-        assertThat(vm.state.value.homeTheme).isEqualTo(com.kattappa.assistant.core.common.HomeTheme.ReactorCore)
-        vm.setHomeTheme(com.kattappa.assistant.core.common.HomeTheme.DoubleHelix)
-        advanceUntilIdle()
-        assertThat(settings.current.homeTheme).isEqualTo(com.kattappa.assistant.core.common.HomeTheme.DoubleHelix)
-        assertThat(vm.state.value.homeTheme).isEqualTo(com.kattappa.assistant.core.common.HomeTheme.DoubleHelix)
     }
 
     @Test fun microphoneGranted_followsTheSystemStatus() = runTest(dispatcher) {

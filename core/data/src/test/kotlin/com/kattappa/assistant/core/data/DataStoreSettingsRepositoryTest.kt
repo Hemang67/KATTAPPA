@@ -6,8 +6,6 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import com.google.common.truth.Truth.assertThat
 import com.kattappa.assistant.core.common.AppLanguage
-import com.kattappa.assistant.core.common.HomeTheme
-import com.kattappa.assistant.core.common.LockTheme
 import com.kattappa.assistant.core.common.MessagingApp
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -161,50 +159,6 @@ class DataStoreSettingsRepositoryTest {
         assertThat(s.voiceDepth).isEqualTo(1.0f)
         assertThat(s.onlineSpeechConsent).containsExactly(AppLanguage.ENGLISH)
         assertThat(repo.current.language).isEqualTo(AppLanguage.ENGLISH)
-    }
-
-    @Test fun homeTheme_defaultsToReactorCore() = runTest {
-        withRepository { repo, _ -> assertThat(repo.settings.first().homeTheme).isEqualTo(HomeTheme.ReactorCore) }
-    }
-
-    @Test fun setHomeTheme_persistsAcrossReopen() = runTest {
-        withRepository { repo, _ -> repo.setHomeTheme(HomeTheme.DoubleHelix) }
-        withRepository { repo, _ -> assertThat(repo.settings.first().homeTheme).isEqualTo(HomeTheme.DoubleHelix) }
-    }
-
-    @Test fun unknownStoredTheme_readsAsReactorCore() = runTest {
-        withRepository { repo, store ->
-            store.edit { it[stringPreferencesKey("home_theme")] = "Gone" }
-            assertThat(repo.settings.first().homeTheme).isEqualTo(HomeTheme.ReactorCore)
-        }
-    }
-
-    @Test fun inMemoryRepository_homeTheme_behavesTheSame() = runTest {
-        val repo = InMemorySettingsRepository()
-        repo.setHomeTheme(HomeTheme.VoiceRing)
-        assertThat(repo.settings.first().homeTheme).isEqualTo(HomeTheme.VoiceRing)
-    }
-
-    @Test fun lockTheme_defaultsToRadarSweep() = runTest {
-        withRepository { repo, _ -> assertThat(repo.settings.first().lockTheme).isEqualTo(LockTheme.RadarSweep) }
-    }
-
-    @Test fun setLockTheme_persistsAcrossReopen() = runTest {
-        withRepository { repo, _ -> repo.setLockTheme(LockTheme.PlanetHorizon) }
-        withRepository { repo, _ -> assertThat(repo.settings.first().lockTheme).isEqualTo(LockTheme.PlanetHorizon) }
-    }
-
-    @Test fun unknownStoredLockTheme_readsAsRadarSweep() = runTest {
-        withRepository { repo, store ->
-            store.edit { it[stringPreferencesKey("lock_theme")] = "Gone" }
-            assertThat(repo.settings.first().lockTheme).isEqualTo(LockTheme.RadarSweep)
-        }
-    }
-
-    @Test fun inMemoryRepository_lockTheme_behavesTheSame() = runTest {
-        val repo = InMemorySettingsRepository()
-        repo.setLockTheme(LockTheme.TargetLock)
-        assertThat(repo.settings.first().lockTheme).isEqualTo(LockTheme.TargetLock)
     }
 
     @Test fun phoneLock_isOffByDefault_persists_andJoinsTheSwitchedOnFeatures() = runTest {

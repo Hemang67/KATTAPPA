@@ -5,29 +5,10 @@ import android.provider.Settings
 import android.service.wallpaper.WallpaperService
 import android.view.Choreographer
 import android.view.SurfaceHolder
-import com.kattappa.assistant.core.common.LockTheme
-import com.kattappa.assistant.core.data.SettingsRepository
 import com.kattappa.assistant.core.designsystem.motion.CoreState
 import com.kattappa.assistant.core.designsystem.theme.ThemeClock
 import com.kattappa.assistant.core.designsystem.theme.ThemeFrame
-import com.kattappa.assistant.core.designsystem.theme.painterFor
-import dagger.hilt.EntryPoint
-import dagger.hilt.InstallIn
-import dagger.hilt.android.EntryPointAccessors
-import dagger.hilt.components.SingletonComponent
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.launch
-
-@EntryPoint
-@InstallIn(SingletonComponent::class)
-interface LiveWallpaperAccess {
-    fun settings(): SettingsRepository
-}
+import com.kattappa.assistant.core.designsystem.theme.KattappaLook
 
 /** When the wallpaper animates and how fast; kept apart from the engine so it can be tested. */
 object LiveWallpaperPolicy {
@@ -43,18 +24,16 @@ object LiveWallpaperPolicy {
 }
 
 /**
- * KATTAPPA's animated lock-screen wallpaper: the lock theme the owner picked in Settings, drawn by the same painters
- * as Home. It follows the choice live, stops drawing while hidden, and draws a still frame in battery saver.
+ * KATTAPPA's animated lock-screen wallpaper: the voice ring, drawn by the same painter as Home. It stops drawing
+ * while hidden, and draws a still frame in battery saver.
  */
 class KattappaLiveWallpaper : WallpaperService() {
     override fun onCreateEngine(): Engine = ThemeEngine()
 
     private inner class ThemeEngine : Engine() {
-        private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
         private val clock = ThemeClock().apply { running = true }
         private val choreographer = Choreographer.getInstance()
         private val frame = ThemeFrame(CoreState.Idle, 0f)
-        private var theme: LockTheme = LockTheme.RadarSweep
         private var width = 0
         private var height = 0
         private var visible = false
@@ -69,17 +48,6 @@ class KattappaLiveWallpaper : WallpaperService() {
                 draw()
             }
             scheduleNext()
-        }
-
-        override fun onCreate(surfaceHolder: SurfaceHolder) {
-            super.onCreate(surfaceHolder)
-            val settings = EntryPointAccessors.fromApplication(applicationContext, LiveWallpaperAccess::class.java).settings()
-            scope.launch {
-                settings.settings.map { it.lockTheme }.distinctUntilChanged().collect {
-                    theme = it
-                    draw()
-                }
-            }
         }
 
         override fun onSurfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
@@ -110,7 +78,6 @@ class KattappaLiveWallpaper : WallpaperService() {
 
         override fun onDestroy() {
             choreographer.removeFrameCallback(callback)
-            scope.cancel()
             super.onDestroy()
         }
 
@@ -130,7 +97,7 @@ class KattappaLiveWallpaper : WallpaperService() {
             val holder = surfaceHolder
             val canvas = runCatching { holder.lockCanvas() }.getOrNull() ?: return
             try {
-                painterFor(theme).draw(canvas, width.toFloat(), height.toFloat(), clock.seconds, frame)
+                KattappaLook.draw(canvas, width.toFloat(), height.toFloat(), clock.seconds, frame)
             } finally {
                 runCatching { holder.unlockCanvasAndPost(canvas) }
             }

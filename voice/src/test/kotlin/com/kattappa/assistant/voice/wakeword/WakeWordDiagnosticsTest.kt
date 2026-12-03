@@ -29,21 +29,4 @@ class WakeWordDiagnosticsTest {
         assertThat(s.listener).isEqualTo(ListenerState.Stopped)
         assertThat(s.detections).isEqualTo(2)
     }
-
-    @Test fun carriesTheVoiceCheckCounts() {
-        diagnostics.report(ListenerState.Listening, WakeWordStats(detections = 2, rejected = 5, verifyErrors = 1, lastScore = 0.31f))
-        val s = diagnostics.snapshot.value
-        assertThat(s.rejected).isEqualTo(5)
-        assertThat(s.verifyErrors).isEqualTo(1)
-        assertThat(s.lastScore).isEqualTo(0.31f)
-    }
-
-    @Test fun voiceCheckStateIsReported_andKeptWhenTheServiceStops() {
-        assertThat(diagnostics.snapshot.value.voiceCheck).isEqualTo(VoiceCheckState.Off)
-        diagnostics.reportVoiceCheck(VoiceCheckState.On)
-        assertThat(diagnostics.snapshot.value.voiceCheck).isEqualTo(VoiceCheckState.On)
-        diagnostics.reportVoiceCheck(VoiceCheckState.OffBecause("the voice model could not be loaded"))
-        diagnostics.serviceStopped()
-        assertThat(diagnostics.snapshot.value.voiceCheck).isEqualTo(VoiceCheckState.Off) // nothing is checking once the service is gone
-    }
 }

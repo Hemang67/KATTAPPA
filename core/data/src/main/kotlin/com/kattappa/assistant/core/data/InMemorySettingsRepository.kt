@@ -1,8 +1,6 @@
 package com.kattappa.assistant.core.data
 
 import com.kattappa.assistant.core.common.AppLanguage
-import com.kattappa.assistant.core.common.HomeTheme
-import com.kattappa.assistant.core.common.LockTheme
 import com.kattappa.assistant.core.common.MessagingApp
 import com.kattappa.assistant.core.common.WeatherPlace
 import kotlinx.coroutines.flow.Flow
@@ -58,17 +56,6 @@ class InMemorySettingsRepository(initial: AssistantSettings = AssistantSettings(
     }
 
     override suspend fun clearWakeWordLearned() = state.update { it.copy(wakeWordLearned = emptyMap()) }
-
-    override suspend fun setOnlyMyVoiceOn(on: Boolean) = state.update { it.copy(onlyMyVoiceOn = on) }
-
-    override suspend fun setLockTheme(theme: LockTheme) = state.update { it.copy(lockTheme = theme) }
-
-    override suspend fun setHomeTheme(theme: HomeTheme) = state.update { it.copy(homeTheme = theme) }
-
-    override suspend fun setOnlyMyVoiceStrictness(name: String) {
-        requireStrictness(name)
-        state.update { it.copy(onlyMyVoiceStrictness = name) }
-    }
 
     override suspend fun setWakeWordSensitivity(name: String) {
         requireSensitivity(name)

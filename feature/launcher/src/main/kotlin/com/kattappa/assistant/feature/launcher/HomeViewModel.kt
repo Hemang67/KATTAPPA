@@ -2,7 +2,6 @@ package com.kattappa.assistant.feature.launcher
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.kattappa.assistant.core.common.HomeTheme
 import com.kattappa.assistant.core.data.SettingsRepository
 import com.kattappa.assistant.core.designsystem.motion.CoreState
 import com.kattappa.assistant.domain.ActionExecutor
@@ -64,7 +63,6 @@ class HomeViewModel @Inject constructor(
     private val startup: StartupInitializer,
     wakeWord: WakeWordPause,
     private val haptics: Haptics,
-    private val phone: com.kattappa.assistant.integration.phone.PhoneControl,
 ) : ViewModel() {
 
     private val conversation = ConversationController(
@@ -87,10 +85,8 @@ class HomeViewModel @Inject constructor(
     /** What can wake KATTAPPA right now: the wake word and the power button follow their real gate state. */
     private val liveCapabilities = MutableStateFlow(capabilities)
 
-    private val theme = settings.settings.map { it.homeTheme }.distinctUntilChanged()
-
-    val state: StateFlow<HomeUiState> = combine(conversation.state, status, typing, liveCapabilities, theme, ::toUiState)
-        .stateIn(viewModelScope, SharingStarted.Eagerly, toUiState(ConversationState(), status.value, false, capabilities, HomeTheme.ReactorCore))
+    val state: StateFlow<HomeUiState> = combine(conversation.state, status, typing, liveCapabilities, ::toUiState)
+        .stateIn(viewModelScope, SharingStarted.Eagerly, toUiState(ConversationState(), status.value, false, capabilities))
 
     private val eventChannel = Channel<HomeEvent>(Channel.BUFFERED)
     val events: Flow<HomeEvent> = eventChannel.receiveAsFlow()
@@ -235,18 +231,6 @@ class HomeViewModel @Inject constructor(
         }
     }
 
-    /**
-     * Two quick taps on Home lock the phone, but only while "Phone lock" is on and its accessibility service is running
-     * (the gate checks both, every time). Listening stops first so the microphone is never left open behind a locked screen.
-     */
-    fun onDoubleTapLock() {
-        viewModelScope.launch {
-            if (!features.gate.isEnabled(AssistantFeature.PhoneLock)) return@launch
-            conversation.cancel()
-            phone.lockScreen()
-        }
-    }
-
     fun onTypingDismiss() {
         typing.value = false
     }
@@ -281,7 +265,7 @@ class HomeViewModel @Inject constructor(
         if (granted) conversation.onCoreTap()
     }
 
-    private fun toUiState(c: ConversationState, s: SystemStatus, isTyping: Boolean, capabilities: Capabilities, theme: HomeTheme): HomeUiState {
+    private fun toUiState(c: ConversationState, s: SystemStatus, isTyping: Boolean, capabilities: Capabilities): HomeUiState {
         val needsFixing = statusLine(s).warning || c.prompt != null
         return HomeUiState(
             coreState = when {
@@ -292,7 +276,6 @@ class HomeViewModel @Inject constructor(
                 needsFixing -> CoreState.Attention
                 else -> CoreState.Idle
             },
-            theme = theme,
             typing = isTyping,
             level = c.level,
             attention = needsFixing,

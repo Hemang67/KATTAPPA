@@ -72,8 +72,8 @@ class UnigramTokenizerTest {
             WakeWordSensitivity.Medium,
         )
         assertThat(line.lines()).containsExactly(
-            "▁HE Y ▁K AT TA PP A :1.5 #0.25 @HEY_KATTAPPA",
-            "▁HE Y ▁CA TA P A :1.5 #0.25 @HEY_KATTAPPA",
+            "▁HE Y ▁K AT TA PP A :2.0 #0.2 @HEY_KATTAPPA",
+            "▁HE Y ▁CA TA P A :2.0 #0.2 @HEY_KATTAPPA",
         ).inOrder()
     }
 }

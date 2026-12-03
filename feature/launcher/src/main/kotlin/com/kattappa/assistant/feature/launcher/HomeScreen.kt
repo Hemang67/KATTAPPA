@@ -107,7 +107,6 @@ fun HomeRoute(onOpenSettings: () -> Unit, onOpenDrawer: () -> Unit = {}, viewMod
             onTypedSubmit = viewModel::onTypedSubmit,
             onTypingDismiss = viewModel::onTypingDismiss,
             onFloorTripleTap = onOpenDrawer,
-            onDoubleTapLock = viewModel::onDoubleTapLock,
         )
     }
 }
@@ -116,7 +115,7 @@ fun HomeRoute(onOpenSettings: () -> Unit, onOpenDrawer: () -> Unit = {}, viewMod
 const val OWNER_HOLD_MILLIS = 1000L
 
 /**
- * Home: the chosen theme with the K mark in the middle, and nothing else. No text, no buttons, no labels: what the
+ * Home: the look with the K mark in the middle, and nothing else. No text, no buttons, no labels: what the
  * screen does is for the owner to know. The core area and the strip at the bottom answer quiet gestures; neither has a
  * label, a ripple or a click action.
  */
@@ -127,15 +126,10 @@ fun HomeScreen(
     onTypedSubmit: (String) -> Unit,
     onTypingDismiss: () -> Unit,
     onFloorTripleTap: () -> Unit = {},
-    onDoubleTapLock: () -> Unit = {},
 ) {
-    val lockTap = remember { DoubleTapDetector() }
-    val onLock by rememberUpdatedState(onDoubleTapLock)
     ThemedBackground(
-        theme = state.theme,
         state = state.coreState,
         level = state.level,
-        modifier = Modifier.doubleTapToLock(lockTap) { onLock() },
     ) {
         BoxWithConstraints(Modifier.fillMaxWidth().fillMaxHeight()) {
             val centre = BiasAlignment(0f, -0.06f)
@@ -235,23 +229,4 @@ private tailrec fun Context.findActivity(): Activity? = when (this) {
     is Activity -> this
     is ContextWrapper -> baseContext.findActivity()
     else -> null
-}
-
-/** Share of the screen height, from the top, above which a tap counts for the double-tap (the bottom strip is excluded). */
-private const val BOTTOM_STRIP_START = 0.89f
-
-/**
- * Calls [onLock] when two quick taps land anywhere except the bottom strip. It watches before the children do
- * (so it works over the core too), never consumes anything, and ignores holds, drags and swipes. No label, no click action.
- */
-internal fun Modifier.doubleTapToLock(detector: DoubleTapDetector, onLock: () -> Unit): Modifier = composed {
-    val current by rememberUpdatedState(onLock)
-    pointerInput(detector) {
-        awaitEachGesture {
-            val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-            val up = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) { waitForUpOrCancellation(PointerEventPass.Initial) }
-            val isTap = up != null && (up.position - down.position).getDistance() <= viewConfiguration.touchSlop
-            if (isTap && detector.onTap(inBottomStrip = down.position.y >= size.height * BOTTOM_STRIP_START)) current()
-        }
-    }
 }

@@ -202,16 +202,27 @@ class ConversationController(
         mutable.update { it.copy(phase = ConversationPhase.Listening, level = 0f, userLine = null, replyLine = null) }
         var final: SttEvent.Final? = null
         var error: SttError? = null
-        stt.listen(language, online = route == SpeechRoute.Online).collect { event ->
-            when (event) {
-                SttEvent.Ready -> Unit
-                is SttEvent.Level -> mutable.update { it.copy(level = event.level) }
-                is SttEvent.Partial -> mutable.update { it.copy(userLine = cap(event.text)) }
-                is SttEvent.Final -> final = event
-                is SttEvent.Error -> error = event.error
+        var attempt = 0
+        while (true) {
+            final = null
+            error = null
+            stt.listen(language, online = route == SpeechRoute.Online).collect { event ->
+                when (event) {
+                    SttEvent.Ready -> Unit
+                    is SttEvent.Level -> mutable.update { it.copy(level = event.level) }
+                    is SttEvent.Partial -> mutable.update { it.copy(userLine = cap(event.text)) }
+                    is SttEvent.Final -> final = event
+                    is SttEvent.Error -> error = event.error
+                }
             }
+            mutable.update { it.copy(level = 0f) }
+            // Nothing heard or understood: listen once more without a word, so the owner does not have to start over.
+            if (final == null && error in RETRYABLE && ++attempt <= QUIET_RETRIES) {
+                mutable.update { it.copy(userLine = null) }
+                continue
+            }
+            break
         }
-        mutable.update { it.copy(level = 0f) }
 
         val result = final
         val heard = result?.alternatives?.firstOrNull()
@@ -331,5 +342,9 @@ class ConversationController(
     private companion object {
         const val MAX_LINE = 120
         const val MAX_CHAIN = 4
+
+        /** How many extra quiet listens follow a turn in which nothing was heard or understood. */
+        const val QUIET_RETRIES = 1
+        private val RETRYABLE = setOf(SttError.NoSpeech, SttError.NoMatch)
     }
 }

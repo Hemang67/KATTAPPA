@@ -1,7 +1,6 @@
 This module includes, unmodified:
 
-- sherpa-onnx Kotlin API sources (com/k2fsa/sherpa/onnx/*.kt, including Speaker.kt and
-  SpeakerEmbeddingExtractorConfig.kt for the optional "Only my voice" check), v2.0.3
+- sherpa-onnx Kotlin API sources (com/k2fsa/sherpa/onnx/*.kt), v2.0.3
   Copyright (c) Xiaomi Corporation and contributors. Licensed under the Apache License, Version 2.0.
   https://github.com/k2-fsa/sherpa-onnx
 

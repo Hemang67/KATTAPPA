@@ -17,13 +17,6 @@ import com.kattappa.assistant.voice.wakeword.KeywordDetectorFactory
 import com.kattappa.assistant.voice.wakeword.MicArbiter
 import com.kattappa.assistant.voice.wakeword.WakeWordModel
 import com.kattappa.assistant.voice.wakeword.WakeWordDiagnostics
-import com.kattappa.assistant.voice.wakeword.VoiceCheckState
-import com.kattappa.assistant.voice.speaker.AesGcmCipher
-import com.kattappa.assistant.voice.speaker.EncryptedVoicePrintStore
-import com.kattappa.assistant.voice.speaker.SpeakerEmbedder
-import com.kattappa.assistant.voice.speaker.Strictness
-import com.kattappa.assistant.voice.speaker.VoiceCheckSupervisor
-import com.kattappa.assistant.voice.speaker.VoicePrint
 import kotlinx.coroutines.flow.MutableStateFlow
 import javax.crypto.spec.SecretKeySpec
 import com.kattappa.assistant.voice.wakeword.WakeWordModelStore
@@ -89,7 +82,6 @@ class WakeWordServiceTest {
     private val detections = mutableListOf<String>()
     private lateinit var arbiter: MicArbiter
     private var detectorHit: (Int) -> String? = { null }
-    private var voiceCheck: VoiceCheckSupervisor? = null
     private val diagnostics = WakeWordDiagnostics()
     private val wakeLock = FakeWakeLock()
 
@@ -113,7 +105,6 @@ class WakeWordServiceTest {
             readDispatcher = StandardTestDispatcher(scheduler),
             chunkDelayMillis = 100,
             diagnostics = diagnostics,
-            voiceCheck = voiceCheck,
             wakeLock = wakeLock,
         )
     }
@@ -254,6 +245,11 @@ class WakeWordServiceTest {
         assertThat(wakeLock.held).isFalse()
     }
 
+    /** Without this permission Android refuses the lock, and listening would quietly stop with the screen off. */
+    @Test fun theManifestDeclaresTheWakeLockPermission() {
+        assertThat(File("src/main/AndroidManifest.xml").readText()).contains("<uses-permission android:name=\"android.permission.WAKE_LOCK\" />")
+    }
+
     @Test fun aSwitchThatIsAlreadyOff_neverTakesTheWakeLock() {
         gateOpen = false
         val controller = build().create().startCommand(0, 1)
@@ -263,86 +259,12 @@ class WakeWordServiceTest {
         controller.destroy()
     }
 
-    // ---- "Only my voice" in the running service
-
-    private class FixedEmbedder(val vector: FloatArray) : SpeakerEmbedder {
-        override fun embed(audio: FloatArray, sampleRate: Int): FloatArray = vector
-        override fun close() = Unit
-    }
-
-    private fun voiceCheckWith(embedding: FloatArray, switchOn: Boolean = true, enrolled: Boolean = true): VoiceCheckSupervisor {
-        val store = EncryptedVoicePrintStore(java.io.File(Files.createTempDirectory("print").toFile(), "p"), AesGcmCipher { SecretKeySpec(ByteArray(32) { 5 }, "AES") })
-        if (enrolled) store.save(VoicePrint(floatArrayOf(1f, 0f, 0f)))
-        return VoiceCheckSupervisor(
-            switchOn = MutableStateFlow(switchOn),
-            strictness = MutableStateFlow(Strictness.Medium),
-            modelInstalled = MutableStateFlow(true),
-            prints = store,
-            embedderFactory = { Result.success(FixedEmbedder(embedding)) },
-            diagnostics = diagnostics,
-        )
-    }
+    // ---- a detection
 
     private fun reinstall() = install(settings, WakeWordModelStore(Files.createTempDirectory("wakeword-test").toFile().also(::installFakeModel), OkHttpClient()))
 
-    @Test fun anotherVoice_isTurnedAway_andCounted() {
+    @Test fun aDetection_isPassedOn() {
         detectorHit = { if (it == 12) "KATTAPPA" else null }
-        voiceCheck = voiceCheckWith(floatArrayOf(0f, 1f, 0f))
-        reinstall()
-        val controller = build().create().startCommand(0, 1)
-        scheduler.runCurrent()
-        scheduler.advanceTimeBy(2_500)
-        scheduler.runCurrent()
-        assertThat(detections).isEmpty()
-        assertThat(diagnostics.snapshot.value.voiceCheck).isEqualTo(VoiceCheckState.On)
-        assertThat(diagnostics.snapshot.value.verifyErrors).isEqualTo(0)
-        assertThat(diagnostics.snapshot.value.rejected).isEqualTo(1)
-        controller.destroy()
-    }
-
-    @Test fun theOwnersVoice_isAccepted() {
-        detectorHit = { if (it == 12) "KATTAPPA" else null }
-        voiceCheck = voiceCheckWith(floatArrayOf(1f, 0f, 0f))
-        reinstall()
-        val controller = build().create().startCommand(0, 1)
-        scheduler.runCurrent()
-        scheduler.advanceTimeBy(2_500)
-        scheduler.runCurrent()
-        assertThat(detections).containsExactly("KATTAPPA")
-        assertThat(diagnostics.snapshot.value.voiceCheck).isEqualTo(VoiceCheckState.On)
-        assertThat(diagnostics.snapshot.value.verifyErrors).isEqualTo(0)
-        controller.destroy()
-    }
-
-    @Test fun whenTheCheckIsOff_anyoneIsAccepted() {
-        detectorHit = { if (it == 12) "KATTAPPA" else null }
-        voiceCheck = voiceCheckWith(floatArrayOf(0f, 1f, 0f), switchOn = false) // a voice that would be rejected
-        reinstall()
-        val controller = build().create().startCommand(0, 1)
-        scheduler.runCurrent()
-        scheduler.advanceTimeBy(2_500)
-        scheduler.runCurrent()
-        assertThat(detections).containsExactly("KATTAPPA")
-        assertThat(diagnostics.snapshot.value.voiceCheck).isEqualTo(VoiceCheckState.Off)
-        controller.destroy()
-    }
-
-    @Test fun notEnrolled_anyoneIsAccepted_andItIsReported() {
-        detectorHit = { if (it == 12) "KATTAPPA" else null }
-        voiceCheck = voiceCheckWith(floatArrayOf(0f, 1f, 0f), enrolled = false)
-        reinstall()
-        val controller = build().create().startCommand(0, 1)
-        scheduler.runCurrent()
-        scheduler.advanceTimeBy(2_500)
-        scheduler.runCurrent()
-        assertThat(detections).containsExactly("KATTAPPA")
-        assertThat(diagnostics.snapshot.value.voiceCheck).isInstanceOf(VoiceCheckState.OffBecause::class.java)
-        controller.destroy()
-    }
-
-    @Test fun noVoiceCheckAtAll_behavesAsBefore() {
-        detectorHit = { if (it == 12) "KATTAPPA" else null }
-        voiceCheck = null
         reinstall()
         val controller = build().create().startCommand(0, 1)
         scheduler.runCurrent()

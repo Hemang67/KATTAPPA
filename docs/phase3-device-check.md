@@ -4,7 +4,7 @@ Status: **emulator check done 2026-11-27 (Pixel 5 image, Android 15); phone chec
 
 Phase 3 makes KATTAPPA understand commands in English, Hindi and Gujarati and act on them. Every action is reported from what the phone actually did: if WhatsApp isn't installed, KATTAPPA says so; it never says "done" for something that failed.
 
-Typing works for every check below: long-press the core, type the command, send. Use it on the emulator and wherever the microphone is awkward.
+Every check below can be run by voice or by typing the command; typing is for the emulator and wherever the microphone is awkward.
 
 ## Rules KATTAPPA follows
 

@@ -10,8 +10,6 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import com.kattappa.assistant.core.common.AppLanguage
-import com.kattappa.assistant.core.common.HomeTheme
-import com.kattappa.assistant.core.common.LockTheme
 import com.kattappa.assistant.core.common.MessagingApp
 import com.kattappa.assistant.core.common.WeatherPlace
 import kotlinx.coroutines.flow.Flow
@@ -43,10 +41,6 @@ class DataStoreSettingsRepository(private val dataStore: DataStore<Preferences>)
                 phoneLockOn = p[featureKey("PhoneLock")] ?: false,
                 wakeWordPhrases = p[WAKE_WORD_PHRASES]?.split('\n')?.filter { it.isNotBlank() } ?: AssistantSettings.DEFAULT_WAKE_WORD_PHRASES,
                 wakeWordLearned = parseLearned(p[WAKE_WORD_LEARNED]),
-                onlyMyVoiceOn = p[ONLY_MY_VOICE_ON] ?: false,
-                onlyMyVoiceStrictness = p[ONLY_MY_VOICE_STRICTNESS]?.takeIf { it in AssistantSettings.ONLY_MY_VOICE_STRICTNESS } ?: "Medium",
-                homeTheme = HomeTheme.fromName(p[HOME_THEME]),
-                lockTheme = LockTheme.fromName(p[LOCK_THEME]),
                 wakeWordSensitivity = p[WAKE_WORD_SENSITIVITY]?.takeIf { it in AssistantSettings.WAKE_WORD_SENSITIVITIES } ?: "Medium",
                 weatherPlace = p[WEATHER_PLACE]?.let(::parsePlace),
                 briefingMinutes = clampMinutes(p[BRIEFING_MINUTES] ?: AssistantSettings.DEFAULT_BRIEFING_MINUTES),
@@ -125,23 +119,6 @@ class DataStoreSettingsRepository(private val dataStore: DataStore<Preferences>)
         dataStore.edit { it.remove(WAKE_WORD_LEARNED) }
     }
 
-    override suspend fun setOnlyMyVoiceOn(on: Boolean) {
-        dataStore.edit { it[ONLY_MY_VOICE_ON] = on }
-    }
-
-    override suspend fun setLockTheme(theme: LockTheme) {
-        dataStore.edit { it[LOCK_THEME] = theme.name }
-    }
-
-    override suspend fun setHomeTheme(theme: HomeTheme) {
-        dataStore.edit { it[HOME_THEME] = theme.name }
-    }
-
-    override suspend fun setOnlyMyVoiceStrictness(name: String) {
-        requireStrictness(name)
-        dataStore.edit { it[ONLY_MY_VOICE_STRICTNESS] = name }
-    }
-
     override suspend fun setWakeWordSensitivity(name: String) {
         requireSensitivity(name)
         dataStore.edit { it[WAKE_WORD_SENSITIVITY] = name }
@@ -172,10 +149,6 @@ class DataStoreSettingsRepository(private val dataStore: DataStore<Preferences>)
         val WAKE_WORD_PHRASES = stringPreferencesKey("wake_word_phrases")
         val WAKE_WORD_SENSITIVITY = stringPreferencesKey("wake_word_sensitivity")
         val WAKE_WORD_LEARNED = stringPreferencesKey("wake_word_learned")
-        val ONLY_MY_VOICE_ON = booleanPreferencesKey("only_my_voice_on")
-        val ONLY_MY_VOICE_STRICTNESS = stringPreferencesKey("only_my_voice_strictness")
-        val HOME_THEME = stringPreferencesKey("home_theme")
-        val LOCK_THEME = stringPreferencesKey("lock_theme")
 
         /** One line per phrase: "PHRASE=SPELLING|SPELLING". Phrases and spellings never contain '=', '|' or a newline. */
         fun formatLearned(learned: Map<String, List<String>>): String =

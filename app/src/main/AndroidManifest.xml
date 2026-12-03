@@ -8,6 +8,8 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+    <!-- Keeps the processor awake (never the screen) while the wake word listens, so it still hears you with the screen off. -->
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
 
     <!-- The animated lock-screen wallpaper is optional: a phone without live-wallpaper support still installs KATTAPPA. -->
     <uses-feature android:name="android.software.live_wallpaper" android:required="false" />

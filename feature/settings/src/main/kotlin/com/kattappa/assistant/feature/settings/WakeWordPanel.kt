@@ -63,7 +63,7 @@ internal fun WakeWordDetails(state: SettingsUiState, row: FeatureRow, actions: F
         if (state.modelState is DownloadState.Installed || row.state.switchOn) {
             HudButton("Delete the model", actions.onDeleteModel, warning = true)
         }
-        Info("The wake word is a convenience, not a lock: while Only my voice is off, anyone nearby can say it.")
+        Info("The wake word is a convenience, not a lock: anyone nearby can say it.")
     }
 }
 

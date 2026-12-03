@@ -171,21 +171,52 @@ class ConversationControllerTest {
         assertThat(stt.listenCalls).containsExactly(ENGLISH to true)
     }
 
-    @Test fun noSpeech_saysDidNotHearOnce_noRetry() = runTest {
+    // ---- nothing heard or understood: one quiet second try, so the owner does not have to start over
+
+    @Test fun noSpeech_listensOnceMoreQuietly_beforeSayingAnything() = runTest {
+        stt.script += listOf(SttEvent.Error(SttError.NoSpeech))
+        stt.script += listOf(final("hello"))
+        controller().onCoreTap()
+        runCurrent()
+        assertThat(stt.listenCalls).hasSize(2)
+        assertThat(tts.spoken.map { it.text }).doesNotContain(Phrases.didNotHear(ENGLISH))
+    }
+
+    @Test fun noSpeechTwice_saysDidNotHear_afterExactlyTwoListens() = runTest {
+        stt.script += listOf(SttEvent.Error(SttError.NoSpeech))
         stt.script += listOf(SttEvent.Error(SttError.NoSpeech))
         val c = controller()
         c.onCoreTap()
         runCurrent()
-        assertThat(stt.listenCalls).hasSize(1)
+        assertThat(stt.listenCalls).hasSize(2)
         assertThat(tts.spoken.map { it.text }).containsExactly(Phrases.didNotHear(ENGLISH))
         assertThat(c.state.value.phase).isEqualTo(ConversationPhase.Idle)
     }
 
-    @Test fun noMatch_saysDidNotCatch() = runTest {
+    @Test fun noMatch_listensOnceMoreQuietly() = runTest {
+        stt.script += listOf(SttEvent.Error(SttError.NoMatch))
+        stt.script += listOf(final("hello"))
+        controller().onCoreTap()
+        runCurrent()
+        assertThat(stt.listenCalls).hasSize(2)
+        assertThat(tts.spoken.map { it.text }).doesNotContain(Phrases.didNotCatch(ENGLISH))
+    }
+
+    @Test fun noMatchTwice_saysDidNotCatch() = runTest {
+        stt.script += listOf(SttEvent.Error(SttError.NoMatch))
         stt.script += listOf(SttEvent.Error(SttError.NoMatch))
         controller().onCoreTap()
         runCurrent()
+        assertThat(stt.listenCalls).hasSize(2)
         assertThat(tts.spoken.map { it.text }).containsExactly(Phrases.didNotCatch(ENGLISH))
+    }
+
+    @Test fun anErrorThatIsNotAboutSpeech_isNotRetried() = runTest {
+        stt.script += listOf(SttEvent.Error(SttError.Network))
+        controller().onCoreTap()
+        runCurrent()
+        assertThat(stt.listenCalls).hasSize(1)
+        assertThat(tts.spoken.map { it.text }).containsExactly(Phrases.network(ENGLISH))
     }
 
     @Test fun languageNotSupportedError_promptsConsent() = runTest {
@@ -550,6 +581,7 @@ class ConversationControllerTest {
     }
 
     @Test fun aTurnThatErrors_stillResumes() = runTest {
+        stt.script += listOf(SttEvent.Error(SttError.NoSpeech))
         stt.script += listOf(SttEvent.Error(SttError.NoSpeech))
         val c = controller()
         c.onCoreTap()

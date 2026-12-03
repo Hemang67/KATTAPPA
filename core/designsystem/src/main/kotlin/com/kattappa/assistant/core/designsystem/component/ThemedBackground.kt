@@ -17,28 +17,25 @@ import androidx.compose.ui.graphics.nativeCanvas
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
-import com.kattappa.assistant.core.common.HomeTheme
 import com.kattappa.assistant.core.designsystem.motion.CoreState
 import com.kattappa.assistant.core.designsystem.motion.rememberReducedMotion
 import com.kattappa.assistant.core.designsystem.theme.ThemeClock
 import com.kattappa.assistant.core.designsystem.theme.ThemeFrame
 import com.kattappa.assistant.core.designsystem.theme.ThemePainter
-import com.kattappa.assistant.core.designsystem.theme.painterFor
+import com.kattappa.assistant.core.designsystem.theme.KattappaLook
 
 /**
- * Draws a Home theme behind [content]. The animation runs only while the screen is resumed; with animations switched
+ * Draws KATTAPPA's look behind [content]. The animation runs only while the screen is resumed; with animations switched
  * off in Android it draws one still frame and asks for no more.
  */
 @Composable
 fun ThemedBackground(
-    theme: HomeTheme,
     state: CoreState,
     level: Float,
     modifier: Modifier = Modifier,
     content: @Composable BoxScope.() -> Unit = {},
 ) {
-    val painter = remember(theme) { painterFor(theme) }
-    ThemedBackground(painter, state, level, modifier, content)
+    ThemedBackground(KattappaLook, state, level, modifier, content)
 }
 
 /** The same, for any painter (this is what the tests drive). */

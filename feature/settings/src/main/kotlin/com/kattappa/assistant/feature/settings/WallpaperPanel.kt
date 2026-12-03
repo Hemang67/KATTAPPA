@@ -17,14 +17,14 @@ import com.kattappa.assistant.core.designsystem.component.HudButton
 import com.kattappa.assistant.core.designsystem.component.HudPanel
 import com.kattappa.assistant.core.designsystem.theme.KattappaColors
 
-/** Putting the chosen lock theme on the lock screen. Nothing is changed until a button here is pressed. */
+/** Putting KATTAPPA's look on the lock screen. Nothing is changed until a button here is pressed. */
 @Composable
 internal fun WallpaperPanel(state: SettingsUiState, actions: FeatureActions, onSetAnimated: () -> Unit) {
-    HudPanel("Use it on the lock screen", "Your choice: ${state.lockTheme.label}", Icons.Filled.Wallpaper) {
+    HudPanel("Lock screen", "The voice ring, moving", Icons.Filled.Wallpaper) {
         Spacer(Modifier.height(8.dp))
         Text(
             "Animated: Android shows a preview and asks you to confirm; choose Lock screen there. " +
-                "Still picture: one frame of the theme, for a phone that does not animate its lock screen. " +
+                "Still picture: one frame of it, for a phone that does not animate its lock screen. " +
                 "Remove puts the lock screen back to the phone's default picture, not the one you had before.",
             style = MaterialTheme.typography.bodyMedium,
             color = KattappaColors.muted,

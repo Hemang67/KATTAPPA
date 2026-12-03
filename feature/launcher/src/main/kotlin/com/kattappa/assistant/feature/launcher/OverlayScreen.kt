@@ -45,14 +45,13 @@ fun OverlayRoute(onClose: () -> Unit, viewModel: OverlayViewModel = hiltViewMode
 }
 
 /**
- * The overlay: the chosen theme dimmed under a dark scrim, with the K mark in the middle, and no words. A tap anywhere
+ * The overlay: the look dimmed under a dark scrim, with the K mark in the middle, and no words. A tap anywhere
  * closes it.
  */
 @Composable
 fun OverlayScreen(state: OverlayUiState, onCoreTap: () -> Unit, onDismiss: () -> Unit) {
     val noRipple = remember { MutableInteractionSource() }
     ThemedBackground(
-        theme = state.theme,
         state = state.coreState,
         level = state.level,
         modifier = Modifier.clickable(interactionSource = noRipple, indication = null, onClick = onDismiss),

@@ -15,6 +15,4 @@ class NavigationPolicyTest {
     @Test fun homeButton_duringSetup_keepsSetup() = assertThat(onHomeIntent(Onboarding)).isEqualTo(HomeIntentAction.None)
     @Test fun homeButton_unknownRoute_doesNothing() = assertThat(onHomeIntent(null)).isEqualTo(HomeIntentAction.None)
     @Test fun homeButton_inTheAppDrawer_popsToHome() = assertThat(onHomeIntent(AppDrawer)).isEqualTo(HomeIntentAction.PopToHome)
-    @Test fun homeButton_inTheHomeScreenPage_popsToHome() = assertThat(onHomeIntent(HomeScreenSettings)).isEqualTo(HomeIntentAction.PopToHome)
-    @Test fun homeButton_inTheLockScreenPage_popsToHome() = assertThat(onHomeIntent(LockScreenSettings)).isEqualTo(HomeIntentAction.PopToHome)
 }

@@ -73,6 +73,13 @@ class SentencePieceVocabTest {
         assertThat(high.boost).isGreaterThan(low.boost)
     }
 
+    /** The owner had to say the phrase two or three times: the middle setting must hear an ordinary voice first time. */
+    @Test fun medium_isEagerEnoughToHearAnOrdinaryVoiceFirstTime() {
+        val medium = KeywordList.tuning(WakeWordSensitivity.Medium)
+        assertThat(medium.threshold).isAtMost(0.20f)
+        assertThat(medium.boost).isAtLeast(2.0f)
+    }
+
     @Test fun labelsMapBackToThePhrase() {
         assertThat(KeywordList.phraseOf("HEY_KATTAPPA")).isEqualTo("HEY KATTAPPA")
     }
