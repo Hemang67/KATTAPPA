@@ -22,6 +22,7 @@ import com.kattappa.assistant.domain.speech.SttEvent
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
@@ -260,6 +261,75 @@ class ConversationControllerTest {
         controller(acknowledge = true).onTyped("hello")
         runCurrent()
         assertThat(tts.spoken.map { it.text }).doesNotContain(yesBoss)
+    }
+
+    // ---- once a command is done, the words go away
+
+    private val clearAfter = ConversationController.CLEAR_BASE_MILLIS
+
+    @Test fun afterACommand_theWordsStayAShortWhile_thenClear() = runTest {
+        stt.script += listOf(final("hello"))
+        val c = controller()
+        c.onCoreTap()
+        runCurrent()
+        assertThat(c.state.value.userLine).isEqualTo("hello")
+        assertThat(c.state.value.replyLine).isNotNull()
+        advanceTimeBy(clearAfter - 100)
+        runCurrent()
+        assertThat(c.state.value.replyLine).isNotNull() // still readable
+        advanceTimeBy(8_000) // a sentence-long reply: base time plus a little per character
+        runCurrent()
+        assertThat(c.state.value.userLine).isNull()
+        assertThat(c.state.value.replyLine).isNull()
+    }
+
+    @Test fun aLongReply_staysLongerThanAShortOne() = runTest {
+        val long = "Sentence number one of the morning briefing. ".repeat(12)
+        val c = controller(scripted(EngineReply(long)))
+        stt.script += listOf(final("briefing"))
+        c.onCoreTap()
+        runCurrent()
+        advanceTimeBy(clearAfter + 500)
+        runCurrent()
+        assertThat(c.state.value.replyLine).isNotNull()
+        advanceTimeBy(30_000)
+        runCurrent()
+        assertThat(c.state.value.replyLine).isNull()
+    }
+
+    @Test fun aNewTurn_cancelsThePendingClear_andKeepsItsOwnWords() = runTest {
+        stt.script += listOf(final("one"))
+        stt.script += listOf(final("two"))
+        val c = controller()
+        c.onCoreTap()
+        runCurrent()
+        advanceTimeBy(clearAfter - 500)
+        c.onCoreTap()
+        runCurrent()
+        advanceTimeBy(1_000) // the first clear would have fired by now
+        runCurrent()
+        assertThat(c.state.value.userLine).isEqualTo("two")
+    }
+
+    @Test fun whileSomethingNeedsTheOwner_theWordsStay() = runTest {
+        mic = false // "allow the microphone" is a question, not a finished command
+        val c = controller()
+        c.onCoreTap()
+        runCurrent()
+        advanceTimeBy(60_000)
+        runCurrent()
+        assertThat(c.state.value.prompt).isNotNull()
+        assertThat(c.state.value.replyLine).isNotNull()
+    }
+
+    @Test fun aSilentBriefing_clearsToo() = runTest {
+        val c = controller()
+        c.present("Good morning. Sunny today.", speak = false)
+        runCurrent()
+        assertThat(c.state.value.replyLine).isNotNull()
+        advanceTimeBy(60_000)
+        runCurrent()
+        assertThat(c.state.value.replyLine).isNull()
     }
 
     // ---- nothing heard or understood: one quiet second try, so the owner does not have to start over

@@ -51,8 +51,8 @@ class AssistantFeaturesViewModelTest {
     private val location = FakeLocation()
     private var resyncs = 0
     private val model = FakeModel()
+    private val ownEngineModel = FakeAsr()
     private val trainer = FakeTrainer()
-    private val wallpaper = FakeWallpaper()
     private val diagnostics = WakeWordDiagnostics()
     private var fired = 0
     private var developerOn = false
@@ -84,19 +84,30 @@ class AssistantFeaturesViewModelTest {
         }
     }
 
-    private class FakeWallpaper : com.kattappa.assistant.integration.wallpaper.WallpaperService {
-        var applies = 0
-        var removes = 0
-        var result: com.kattappa.assistant.integration.wallpaper.WallpaperResult = com.kattappa.assistant.integration.wallpaper.WallpaperResult.Done
-        var lastPicture: ((Int, Int) -> android.graphics.Bitmap)? = null
-        override suspend fun apply(picture: ((Int, Int) -> android.graphics.Bitmap)?): com.kattappa.assistant.integration.wallpaper.WallpaperResult {
-            lastPicture = picture
-            applies++
-            return result
+    private class FakeAsr : com.kattappa.assistant.voice.asr.AsrModelControl {
+        val mutable = MutableStateFlow<DownloadState>(DownloadState.Idle)
+        override val state: StateFlow<DownloadState> = mutable
+        var installed = false
+        var started = 0
+        var cancels = 0
+        var deletes = 0
+        override fun isInstalled() = installed
+        override fun startDownload() {
+            started++
+            mutable.value = DownloadState.Downloading(0f)
         }
-        override suspend fun remove(): com.kattappa.assistant.integration.wallpaper.WallpaperResult {
-            removes++
-            return result
+        override fun cancel() {
+            cancels++
+            mutable.value = DownloadState.Idle
+        }
+        override fun delete() {
+            deletes++
+            installed = false
+            mutable.value = DownloadState.Idle
+        }
+        fun finishDownload() {
+            installed = true
+            mutable.value = DownloadState.Installed
         }
     }
 
@@ -125,7 +136,7 @@ class AssistantFeaturesViewModelTest {
         settings, { status }, { false }, NoUpdates(), UpdateConfig("", "https://api.github.com", "0.4.0", 400, null),
         FakeSpeechToTextEngine(), FakeTextToSpeechEngine(), DeveloperTools(enabled = developerOn),
         settings.featureGate { it in met }, places, location, { visible -> if (visible) resyncs++ },
-        model, { phraseProblem }, trainer, diagnostics, { fired++ }, wallpaper,
+        model, { phraseProblem }, trainer, diagnostics, { fired++ }, ownEngineModel,
     )
 
     private fun SettingsViewModel.row(f: AssistantFeature) = state.value.features.single { it.feature == f }
@@ -829,64 +840,113 @@ class AssistantFeaturesViewModelTest {
         assertThat(settings.current.wakeWordLearned).isEmpty()
     }
 
-    // ---- the lock-screen wallpaper (Phase 5b)
+    // ---- battery: listening with the screen off
 
-    @Test fun nothingIsAppliedWithoutAPress() = runTest(dispatcher) {
+    @Test fun listeningWithTheScreenOff_isOnByDefault_andCanBeSwitchedOff() = runTest(dispatcher) {
         val vm = viewModel()
-        vm.onResume()
         advanceUntilIdle()
-        assertThat(wallpaper.applies).isEqualTo(0)
-        assertThat(wallpaper.removes).isEqualTo(0)
-        assertThat(vm.state.value.wallpaperStatus).isNull()
+        assertThat(vm.state.value.listenWithScreenOff).isTrue()
+        vm.setListenWithScreenOff(false)
+        advanceUntilIdle()
+        assertThat(vm.state.value.listenWithScreenOff).isFalse()
+        assertThat(settings.current.listenWithScreenOff).isFalse()
+        vm.setListenWithScreenOff(true)
+        advanceUntilIdle()
+        assertThat(vm.state.value.listenWithScreenOff).isTrue()
     }
 
-    @Test fun apply_reportsDone() = runTest(dispatcher) {
+    // ---- KATTAPPA's own voice engine
+
+    @Test fun ownVoiceEngine_startsOff_withNothingDownloaded() = runTest(dispatcher) {
         val vm = viewModel()
-        vm.applyWallpaper()
         advanceUntilIdle()
-        assertThat(wallpaper.applies).isEqualTo(1)
-        assertThat(vm.state.value.wallpaperStatus).contains("lock screen")
-        assertThat(wallpaper.lastPicture).isNotNull() // the picture is drawn from KATTAPPA's look
+        assertThat(vm.state.value.ownVoiceEngineOn).isFalse()
+        assertThat(ownEngineModel.started).isEqualTo(0)
     }
 
-    @Test fun apply_namesTheVoiceRing() = runTest(dispatcher) {
+    @Test fun turningItOn_withoutTheModel_downloadsIt_andSwitchesOnOnlyWhenItIsInstalled() = runTest(dispatcher) {
         val vm = viewModel()
+        vm.setOwnVoiceEngine(true)
         advanceUntilIdle()
-        vm.applyWallpaper()
+        assertThat(ownEngineModel.started).isEqualTo(1)
+        assertThat(vm.state.value.ownVoiceEngineOn).isFalse() // not yet: nothing to listen with
+        assertThat(vm.state.value.ownEngineModel).isInstanceOf(DownloadState.Downloading::class.java)
+        ownEngineModel.finishDownload()
         advanceUntilIdle()
-        assertThat(vm.state.value.wallpaperStatus).contains("voice ring")
+        assertThat(vm.state.value.ownVoiceEngineOn).isTrue()
     }
 
-    @Test fun remove_reportsDone_andSaysItIsThePhonesDefault() = runTest(dispatcher) {
+    @Test fun withTheModelAlreadyThere_itSwitchesOnAtOnce_withoutDownloading() = runTest(dispatcher) {
+        ownEngineModel.installed = true
+        ownEngineModel.mutable.value = DownloadState.Installed
         val vm = viewModel()
-        vm.removeWallpaper()
+        vm.setOwnVoiceEngine(true)
         advanceUntilIdle()
-        assertThat(wallpaper.removes).isEqualTo(1)
-        assertThat(vm.state.value.wallpaperStatus).contains("default")
+        assertThat(ownEngineModel.started).isEqualTo(0)
+        assertThat(vm.state.value.ownVoiceEngineOn).isTrue()
     }
 
-    @Test fun aFailure_isShownAsItsSentence() = runTest(dispatcher) {
-        wallpaper.result = com.kattappa.assistant.integration.wallpaper.WallpaperResult.Failed("Android did not allow KATTAPPA to change the lock screen.")
+    @Test fun aFailedDownload_leavesItOff_andItDoesNotSwitchOnLater() = runTest(dispatcher) {
         val vm = viewModel()
-        vm.applyWallpaper()
+        vm.setOwnVoiceEngine(true)
         advanceUntilIdle()
-        assertThat(vm.state.value.wallpaperStatus).isEqualTo("Android did not allow KATTAPPA to change the lock screen.")
+        ownEngineModel.mutable.value = DownloadState.Failed("No connection.")
+        advanceUntilIdle()
+        assertThat(vm.state.value.ownVoiceEngineOn).isFalse()
+        ownEngineModel.finishDownload() // a later install by some other route must not flip a switch the owner saw fail
+        advanceUntilIdle()
+        assertThat(vm.state.value.ownVoiceEngineOn).isFalse()
     }
 
-    @Test fun anotherPress_whileOneIsRunning_isIgnored() = runTest(dispatcher) {
+    @Test fun cancellingTheDownload_leavesItOff() = runTest(dispatcher) {
         val vm = viewModel()
-        vm.applyWallpaper()
-        vm.applyWallpaper()
+        vm.setOwnVoiceEngine(true)
         advanceUntilIdle()
-        assertThat(wallpaper.applies).isAtMost(2)
-        assertThat(vm.state.value.wallpaperBusy).isFalse()
+        vm.cancelOwnEngineDownload()
+        advanceUntilIdle()
+        assertThat(ownEngineModel.cancels).isEqualTo(1)
+        assertThat(vm.state.value.ownVoiceEngineOn).isFalse()
     }
 
-    @Test fun dismissingTheStatus_clearsIt() = runTest(dispatcher) {
+    @Test fun turningItOff_keepsTheModel_soTurningItOnAgainIsInstant() = runTest(dispatcher) {
+        ownEngineModel.installed = true
+        ownEngineModel.mutable.value = DownloadState.Installed
         val vm = viewModel()
-        vm.applyWallpaper()
+        vm.setOwnVoiceEngine(true)
         advanceUntilIdle()
-        vm.dismissWallpaperStatus()
-        assertThat(vm.state.value.wallpaperStatus).isNull()
+        vm.setOwnVoiceEngine(false)
+        advanceUntilIdle()
+        assertThat(vm.state.value.ownVoiceEngineOn).isFalse()
+        assertThat(ownEngineModel.deletes).isEqualTo(0)
+    }
+
+    @Test fun turningItOffWhileDownloading_stopsTheDownload() = runTest(dispatcher) {
+        val vm = viewModel()
+        vm.setOwnVoiceEngine(true)
+        advanceUntilIdle()
+        vm.setOwnVoiceEngine(false)
+        advanceUntilIdle()
+        assertThat(ownEngineModel.cancels).isEqualTo(1)
+    }
+
+    @Test fun deleting_removesTheModel_andSwitchesOff() = runTest(dispatcher) {
+        ownEngineModel.installed = true
+        ownEngineModel.mutable.value = DownloadState.Installed
+        val vm = viewModel()
+        vm.setOwnVoiceEngine(true)
+        advanceUntilIdle()
+        vm.deleteOwnEngine()
+        advanceUntilIdle()
+        assertThat(ownEngineModel.deletes).isEqualTo(1)
+        assertThat(vm.state.value.ownVoiceEngineOn).isFalse()
+    }
+
+    @Test fun anInstalledModel_withTheSwitchOffInSettings_readsOff() = runTest(dispatcher) {
+        ownEngineModel.installed = true
+        ownEngineModel.mutable.value = DownloadState.Installed
+        val vm = viewModel()
+        advanceUntilIdle()
+        assertThat(vm.state.value.ownVoiceEngineOn).isFalse()
+        assertThat(vm.state.value.ownEngineModel).isEqualTo(DownloadState.Installed)
     }
 }

@@ -11,17 +11,12 @@ class SettingsStatusTest {
         listOf(LanguageSpeech(AppLanguage.ENGLISH, availability, consent))
 
     private fun status(
-        home: Boolean = true,
         mic: Boolean = true,
         speech: List<LanguageSpeech> = speech(SpeechAvailability.InstalledOffline),
-    ) = settingsStatus(home, mic, speech)
+    ) = settingsStatus(mic, speech)
 
     @Test fun everythingFine_listsNothing() {
         assertThat(status()).isEmpty()
-    }
-
-    @Test fun notTheHomeApp() {
-        assertThat(status(home = false)).containsExactly(StatusItem.HomeApp)
     }
 
     @Test fun microphoneMissing() {
@@ -49,7 +44,7 @@ class SettingsStatusTest {
     }
 
     @Test fun severalProblems_areListedOnce_inTheEnumsOrder() {
-        assertThat(status(home = false, mic = false, speech = speech(SpeechAvailability.DownloadableOffline)))
-            .containsExactly(StatusItem.HomeApp, StatusItem.Microphone, StatusItem.SpeechData).inOrder()
+        assertThat(status(mic = false, speech = speech(SpeechAvailability.DownloadableOffline)))
+            .containsExactly(StatusItem.Microphone, StatusItem.SpeechData).inOrder()
     }
 }

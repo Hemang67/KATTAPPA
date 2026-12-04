@@ -53,6 +53,8 @@ class WakeWordListener(
     /** Extra wait after each chunk; zero for a real microphone (its read already takes 100 ms), set in tests. */
     private val chunkDelayMillis: Long = 0,
     private val retryMillis: Long = RETRY_MILLIS,
+    /** Keeps the detector idle in a quiet room (null: it hears every chunk). */
+    private val gate: SpeechGate? = null,
 ) : PausableListener {
     private val mutableState = MutableStateFlow<ListenerState>(ListenerState.Stopped)
     override val state: StateFlow<ListenerState> = mutableState.asStateFlow()
@@ -129,9 +131,16 @@ class WakeWordListener(
                 // Anything that happened while the chunk was being read wins: the audio is simply dropped.
                 if (conversationPause || callGuard() || mic.silenced) continue
 
-                val samples = boost.apply(FloatArray(read) { buffer[it] / PCM_SCALE })
-                val heard = active.accept(samples, WakeWordAudio.SAMPLE_RATE)
-                if (heard != null && !conversationPause) register(heard)
+                val raw = FloatArray(read) { buffer[it] / PCM_SCALE }
+                val louder = boost.apply(raw)
+                val chunks = gate?.offer(raw, louder) ?: listOf(louder)
+                for (chunk in chunks) {
+                    val heard = active.accept(chunk, WakeWordAudio.SAMPLE_RATE)
+                    if (heard != null && !conversationPause) {
+                        register(heard)
+                        break
+                    }
+                }
             }
         } finally {
             releaseSource()
@@ -157,6 +166,7 @@ class WakeWordListener(
     private suspend fun park(state: ListenerState, millis: Long) {
         releaseSource()
         boost.reset()
+        gate?.reset()
         mutableState.value = state
         withTimeoutOrNull(millis) { wake.receive() }
     }

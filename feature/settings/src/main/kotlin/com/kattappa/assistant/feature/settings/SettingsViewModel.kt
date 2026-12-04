@@ -20,9 +20,6 @@ import com.kattappa.assistant.domain.speech.SpeechToTextEngine
 import com.kattappa.assistant.domain.speech.TextToSpeechEngine
 import com.kattappa.assistant.domain.speech.VoiceOption
 import com.kattappa.assistant.integration.system.PackageChecker
-import com.kattappa.assistant.core.designsystem.theme.LockWallpaperRenderer
-import com.kattappa.assistant.integration.wallpaper.WallpaperResult
-import com.kattappa.assistant.integration.wallpaper.WallpaperService
 import com.kattappa.assistant.integration.system.SystemStatus
 import com.kattappa.assistant.integration.system.SystemStatusReader
 import com.kattappa.assistant.integration.system.availableMessagingApps
@@ -30,6 +27,7 @@ import com.kattappa.assistant.integration.weather.DeviceLocation
 import com.kattappa.assistant.integration.weather.PlaceSearch
 import com.kattappa.assistant.updater.UpdateConfig
 import com.kattappa.assistant.updater.UpdateController
+import com.kattappa.assistant.voice.asr.AsrModelControl
 import com.kattappa.assistant.voice.wakeword.DownloadState
 import com.kattappa.assistant.voice.wakeword.HearResult
 import com.kattappa.assistant.voice.wakeword.PhraseChecker
@@ -78,7 +76,7 @@ class SettingsViewModel @Inject constructor(
     private val trainer: PronunciationListener,
     private val diagnostics: WakeWordDiagnostics,
     private val trigger: WakeWordTrigger,
-    private val wallpaper: WallpaperService,
+    private val ownEngine: AsrModelControl,
 ) : ViewModel() {
 
     private val system = MutableStateFlow(statusReader.read())
@@ -106,19 +104,19 @@ class SettingsViewModel @Inject constructor(
     private val wakeStep = MutableStateFlow<WakeWordStep?>(null)
     private val teach = MutableStateFlow<TeachState?>(null)
     private var teachJob: Job? = null
-    private val wallpaperUi = MutableStateFlow<Pair<String?, Boolean>>(null to false)
     private val wakeBase = combine(modelControl.state, wakeMessage, wakeStep, teach, diagnostics.snapshot) { model, message, step, teaching, diag ->
         WakeUi(model, message, step, teaching, diag)
     }
-    private val wakeParts = combine(wakeBase, wallpaperUi) { base, paper ->
-        base.copy(wallpaperStatus = paper.first, wallpaperBusy = paper.second)
-    }
+    private val wakeParts = wakeBase
 
     private val featureParts = combine(featureRows, placeUi, wakeParts) { rows, place, wake -> Triple(rows, place, wake) }
 
+    /** True from the moment the owner switches the voice engine on until its model is installed (or the attempt ends). */
+    private var ownEngineWanted = false
+
     val state: StateFlow<SettingsUiState> =
-        combine(settings.settings, system, installed, updates.state, combine(speechParts, featureParts) { sp, fp -> sp to fp }) { s, sys, apps, update, (sp, fp) ->
-            toUiState(s, sys, apps, update, sp.first, sp.second, fp.first, fp.second, fp.third)
+        combine(settings.settings, system, installed, updates.state, combine(speechParts, featureParts, ownEngine.state) { sp, fp, own -> Triple(sp, fp, own) }) { s, sys, apps, update, (sp, fp, own) ->
+            toUiState(s, sys, apps, update, sp.first, sp.second, fp.first, fp.second, fp.third).copy(ownEngineModel = own)
         }.stateIn(
             viewModelScope,
             SharingStarted.Eagerly,
@@ -132,6 +130,20 @@ class SettingsViewModel @Inject constructor(
             settings.settings.map { it.language }.distinctUntilChanged().collect { voices.value = tts.voices(it) }
         }
         refreshSpeech()
+        // The voice engine's model: finishing a download the owner asked for switches the engine on; a failure or a cancel ends it.
+        viewModelScope.launch {
+            ownEngine.state.collect { st ->
+                if (!ownEngineWanted) return@collect
+                when (st) {
+                    DownloadState.Installed -> {
+                        ownEngineWanted = false
+                        settings.setOwnVoiceEngineOn(true)
+                    }
+                    is DownloadState.Failed, DownloadState.Idle -> ownEngineWanted = false
+                    else -> Unit
+                }
+            }
+        }
         // The wake word's model step: a finished download carries the setup on; a failure or a cancel ends it.
         viewModelScope.launch {
             modelControl.state.collect { st ->
@@ -256,28 +268,42 @@ class SettingsViewModel @Inject constructor(
         }
     }
 
-    // ---- the lock-screen wallpaper: only ever on a button press
+    // ---- KATTAPPA's own voice engine
 
-    fun applyWallpaper() = runWallpaper(set = true)
-
-    fun removeWallpaper() = runWallpaper(set = false)
-
-    private fun runWallpaper(set: Boolean) {
-        if (wallpaperUi.value.second) return
+    /** On needs the model first: it is downloaded, and the engine switches on only once it is installed. Off is always immediate. */
+    fun setOwnVoiceEngine(on: Boolean) {
         viewModelScope.launch {
-            wallpaperUi.value = null to true
-            val result = if (set) wallpaper.apply { w, h -> LockWallpaperRenderer.render(w, h) } else wallpaper.remove()
-            val message = when (result) {
-                WallpaperResult.Done ->
-                    if (set) "A still picture of the voice ring is now on your lock screen." else "The lock screen is back to the phone's default picture."
-                is WallpaperResult.Failed -> result.reason
+            if (!on) {
+                ownEngineWanted = false
+                if (ownEngine.state.value is DownloadState.Downloading || ownEngine.state.value == DownloadState.Verifying) ownEngine.cancel()
+                settings.setOwnVoiceEngineOn(false)
+                return@launch
             }
-            wallpaperUi.value = message to false
+            if (ownEngine.isInstalled()) {
+                settings.setOwnVoiceEngineOn(true)
+            } else {
+                ownEngineWanted = true
+                ownEngine.startDownload()
+            }
         }
     }
 
-    fun dismissWallpaperStatus() {
-        if (!wallpaperUi.value.second) wallpaperUi.value = null to false
+    fun setListenWithScreenOff(on: Boolean) {
+        viewModelScope.launch { settings.setListenWithScreenOff(on) }
+    }
+
+    fun cancelOwnEngineDownload() {
+        ownEngineWanted = false
+        ownEngine.cancel()
+    }
+
+    /** Removes the model and switches the engine off, so commands go back to the phone's speech service. */
+    fun deleteOwnEngine() {
+        viewModelScope.launch {
+            ownEngineWanted = false
+            settings.setOwnVoiceEngineOn(false)
+            ownEngine.delete()
+        }
     }
 
     // ---- wake word
@@ -288,8 +314,6 @@ class SettingsViewModel @Inject constructor(
         val step: WakeWordStep? = null,
         val teach: TeachState? = null,
         val diagnostics: WakeWordSnapshot = WakeWordSnapshot(),
-        val wallpaperStatus: String? = null,
-        val wallpaperBusy: Boolean = false,
     )
 
     /**
@@ -627,11 +651,11 @@ class SettingsViewModel @Inject constructor(
         wakeWordStep = wake.step,
         teach = wake.teach,
         wakeDiagnostics = wake.diagnostics,
-        wallpaperStatus = wake.wallpaperStatus,
-        wallpaperBusy = wake.wallpaperBusy,
         learned = s.wakeWordLearned,
         batteryExempt = sys.batteryExempt,
         microphoneGranted = sys.microphoneGranted,
+        ownVoiceEngineOn = s.ownVoiceEngineOn,
+        listenWithScreenOff = s.listenWithScreenOff,
     )
 
     private companion object {

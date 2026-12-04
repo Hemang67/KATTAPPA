@@ -74,6 +74,8 @@ class WakeWordListenerTest {
     private var nowMillis = 0L
     private val detections = mutableListOf<String>()
 
+    private var gate: SpeechGate? = null
+
     private fun TestScope.listener(): WakeWordListener = WakeWordListener(
         sourceFactory = { sourceFactory().also { sources += it } },
         detectorFactory = { _, _, _, withLearned ->
@@ -92,9 +94,29 @@ class WakeWordListenerTest {
         readContext = kotlin.coroutines.EmptyCoroutineContext,
         chunkDelayMillis = 100,
         retryMillis = 3_000,
+        gate = gate,
     )
 
     private fun TestScope.start(): WakeWordListener = listener().also { l -> backgroundScope.launch { l.run() } }
+
+    // ---- battery: the detector is not run on a silent room
+
+    @Test fun withTheGate_aSilentRoom_isNeverFedToTheDetector() = runTest {
+        gate = SpeechGate()
+        start()
+        advanceTimeBy(30_000) // the fake microphone gives a constant, steady signal: nothing to wake for
+        runCurrent()
+        val calls = detectors[0].calls
+        assertThat(sources[0].reads).isAtLeast(250)
+        assertThat(calls).isAtMost(3)
+    }
+
+    @Test fun withoutTheGate_everyChunkIsFed() = runTest {
+        start()
+        advanceTimeBy(5_000)
+        runCurrent()
+        assertThat(detectors[0].calls).isAtLeast(40)
+    }
 
     /** The fake microphone delivers a very quiet signal (100 of 32768): the detector must get it turned up. */
     @Test fun quietAudio_isBoostedBeforeTheDetectorHearsIt() = runTest {

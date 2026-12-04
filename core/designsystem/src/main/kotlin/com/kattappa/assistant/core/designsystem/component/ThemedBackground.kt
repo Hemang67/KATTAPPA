@@ -21,6 +21,7 @@ import com.kattappa.assistant.core.designsystem.motion.CoreState
 import com.kattappa.assistant.core.designsystem.motion.rememberReducedMotion
 import com.kattappa.assistant.core.designsystem.theme.ThemeClock
 import com.kattappa.assistant.core.designsystem.theme.ThemeFrame
+import com.kattappa.assistant.core.designsystem.theme.ThemeFramePace
 import com.kattappa.assistant.core.designsystem.theme.ThemePainter
 import com.kattappa.assistant.core.designsystem.theme.KattappaLook
 
@@ -51,6 +52,7 @@ fun ThemedBackground(
     val clock = remember { ThemeClock() }
     var tick by remember { mutableLongStateOf(0L) }
     val frame by rememberUpdatedState(ThemeFrame(state, level))
+    val currentState by rememberUpdatedState(state)
     val lifecycle = LocalLifecycleOwner.current.lifecycle
 
     if (!reduced) {
@@ -59,12 +61,10 @@ fun ThemedBackground(
                 clock.running = true
                 var last = 0L
                 try {
-                    while (true) {
-                        androidx.compose.runtime.withFrameNanos { now ->
-                            if (last != 0L) clock.advance((now - last) / NANOS_PER_SECOND)
-                            last = now
-                            tick = now
-                        }
+                    runThemeFrames({ currentState }) { now ->
+                        if (last != 0L) clock.advance((now - last) / NANOS_PER_SECOND)
+                        last = now
+                        tick = now
                     }
                 } finally {
                     clock.running = false
@@ -85,3 +85,16 @@ fun ThemedBackground(
 }
 
 private const val NANOS_PER_SECOND = 1_000_000_000f
+
+/** One frame at a time, as often as [ThemeFramePace] says for the current state, never at the screen's full rate. */
+internal suspend fun runThemeFrames(state: () -> CoreState, onFrame: (nowNanos: Long) -> Unit) {
+    while (true) {
+        androidx.compose.runtime.withFrameNanos { now -> onFrame(now) }
+        // Sleep through the frames in between instead of waking for each one; the next frame is then caught on time.
+        val wait = (1000f / ThemeFramePace.fps(state())).toLong() - FRAME_SLACK_MILLIS
+        if (wait > 0) kotlinx.coroutines.delay(wait)
+    }
+}
+
+/** A frame is asked for this much before it is due, so the pacing rounds towards a slightly higher rate, not a lower one. */
+private const val FRAME_SLACK_MILLIS = 8L

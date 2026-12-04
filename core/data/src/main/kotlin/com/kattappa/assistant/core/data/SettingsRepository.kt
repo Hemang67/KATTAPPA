@@ -42,6 +42,10 @@ interface SettingsRepository {
     /** Low, Medium or High; anything else is an error. */
     suspend fun setWakeWordSensitivity(name: String)
 
+    suspend fun setOwnVoiceEngineOn(on: Boolean)
+
+    suspend fun setListenWithScreenOff(on: Boolean)
+
     /**
      * What the model heard when the owner said [phrase]: upper-case letters and spaces only, duplicates dropped, at
      * most 6 kept. An empty list forgets that phrase's entry.

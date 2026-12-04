@@ -25,6 +25,7 @@ import com.kattappa.assistant.voice.wakeword.DownloadState
 import com.kattappa.assistant.voice.wakeword.KeywordDetectorFactory
 import com.kattappa.assistant.voice.wakeword.MicArbiter
 import com.kattappa.assistant.voice.wakeword.SherpaKeywordDetectorFactory
+import com.kattappa.assistant.voice.wakeword.SpeechGate
 import com.kattappa.assistant.voice.wakeword.WakeWordDiagnostics
 import com.kattappa.assistant.voice.wakeword.WakeWordListener
 import com.kattappa.assistant.voice.wakeword.WakeWordModelStore
@@ -56,6 +57,8 @@ class WakeWordDeps(
     val diagnostics: WakeWordDiagnostics = WakeWordDiagnostics(),
     /** Keeps the processor awake while listening; the real one is created from the service, a fake in tests. */
     val wakeLock: ListeningWakeLock? = null,
+    /** Keeps the detector idle in a quiet room; null from this factory means it hears every chunk (tests). */
+    val speechGate: () -> SpeechGate? = { SpeechGate() },
 )
 
 interface WakeWordDepsProvider {
@@ -139,6 +142,7 @@ class WakeWordService : Service() {
             learned = { learned },
             readContext = deps.readDispatcher,
             chunkDelayMillis = deps.chunkDelayMillis,
+            gate = deps.speechGate(),
         )
         listener = wake
         deps.arbiter.attach(wake)
@@ -151,20 +155,25 @@ class WakeWordService : Service() {
             }
         }
         scope.launch { combine(wake.state, wake.stats) { s, st -> s to st }.collect { (s, st) -> deps.diagnostics.report(s, st) } }
-        wakeLock.hold(WAKE_LOCK_TIMEOUT_MILLIS)
+        scope.launch { keepAwakeAsChosen() }
         scope.launch { wake.run() }
         scope.launch {
             // Losing the assistant role (or anything else the gate needs) while KATTAPPA is in the background must not
             // leave the microphone and the notification up: look again every so often.
             while (true) {
                 delay(GATE_RECHECK_MILLIS)
-                wakeLock.hold(WAKE_LOCK_TIMEOUT_MILLIS) // keeps it alive only while the service really is
+                keepAwakeAsChosen() // refreshed only while the service really is alive
                 if (!deps.gate.isEnabled(AssistantFeature.WakeWord)) {
                     stopSelf()
                     break
                 }
             }
         }
+    }
+
+    /** Holds the processor awake for listening with the screen off, unless the owner switched that off to save battery. */
+    private suspend fun keepAwakeAsChosen() {
+        if (deps.settings.settings.first().listenWithScreenOff) wakeLock.hold(WAKE_LOCK_TIMEOUT_MILLIS) else wakeLock.release()
     }
 
     /** False when Android refused (for example the microphone permission was just taken away): the service then ends. */

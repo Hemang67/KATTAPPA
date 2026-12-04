@@ -16,6 +16,7 @@ import com.kattappa.assistant.voice.wakeword.KeywordDetector
 import com.kattappa.assistant.voice.wakeword.KeywordDetectorFactory
 import com.kattappa.assistant.voice.wakeword.MicArbiter
 import com.kattappa.assistant.voice.wakeword.WakeWordModel
+import com.kattappa.assistant.voice.wakeword.SpeechGate
 import com.kattappa.assistant.voice.wakeword.WakeWordDiagnostics
 import kotlinx.coroutines.flow.MutableStateFlow
 import javax.crypto.spec.SecretKeySpec
@@ -62,7 +63,8 @@ private class FakeSource : AudioSource {
 
 private class FakeDetector(private val hit: (Int) -> String? = { null }) : KeywordDetector {
     var closed = false
-    private var calls = 0
+    var calls = 0
+        private set
     override fun accept(samples: FloatArray, sampleRate: Int): String? = hit(calls++)
     override fun close() {
         closed = true
@@ -84,6 +86,7 @@ class WakeWordServiceTest {
     private var detectorHit: (Int) -> String? = { null }
     private val diagnostics = WakeWordDiagnostics()
     private val wakeLock = FakeWakeLock()
+    private var useGate = false
 
     @Before fun setUp() {
         val dir = Files.createTempDirectory("wakeword-test").toFile()
@@ -106,6 +109,7 @@ class WakeWordServiceTest {
             chunkDelayMillis = 100,
             diagnostics = diagnostics,
             wakeLock = wakeLock,
+            speechGate = { if (useGate) SpeechGate() else null },
         )
     }
 
@@ -250,12 +254,60 @@ class WakeWordServiceTest {
         assertThat(File("src/main/AndroidManifest.xml").readText()).contains("<uses-permission android:name=\"android.permission.WAKE_LOCK\" />")
     }
 
+    @Test fun withListeningWithTheScreenOffSwitchedOff_noWakeLockIsEverTaken() {
+        runBlocking { settings.setListenWithScreenOff(false) }
+        val controller = build().create().startCommand(0, 1)
+        scheduler.advanceTimeBy(WakeWordService.GATE_RECHECK_MILLIS * 2 + 1_000)
+        scheduler.runCurrent()
+        assertThat(sources).isNotEmpty() // it still listens
+        assertThat(wakeLock.holds).isEqualTo(0)
+        controller.destroy()
+    }
+
+    @Test fun switchingItOffWhileRunning_letsTheWakeLockGoWithinOneRecheck() {
+        val controller = build().create().startCommand(0, 1)
+        scheduler.advanceTimeBy(500)
+        scheduler.runCurrent()
+        assertThat(wakeLock.held).isTrue()
+        runBlocking { settings.setListenWithScreenOff(false) }
+        scheduler.advanceTimeBy(WakeWordService.GATE_RECHECK_MILLIS + 1_000)
+        scheduler.runCurrent()
+        assertThat(wakeLock.held).isFalse()
+        controller.destroy()
+    }
+
+    @Test fun switchingItBackOn_takesTheWakeLockAgain() {
+        runBlocking { settings.setListenWithScreenOff(false) }
+        val controller = build().create().startCommand(0, 1)
+        scheduler.advanceTimeBy(500)
+        scheduler.runCurrent()
+        assertThat(wakeLock.held).isFalse()
+        runBlocking { settings.setListenWithScreenOff(true) }
+        scheduler.advanceTimeBy(WakeWordService.GATE_RECHECK_MILLIS + 1_000)
+        scheduler.runCurrent()
+        assertThat(wakeLock.held).isTrue()
+        controller.destroy()
+    }
+
     @Test fun aSwitchThatIsAlreadyOff_neverTakesTheWakeLock() {
         gateOpen = false
         val controller = build().create().startCommand(0, 1)
         scheduler.advanceTimeBy(500)
         scheduler.runCurrent()
         assertThat(wakeLock.holds).isEqualTo(0)
+        controller.destroy()
+    }
+
+    // ---- battery
+
+    @Test fun inARealRun_aQuietRoomIsNotFedToTheDetector() {
+        useGate = true
+        reinstall()
+        val controller = build().create().startCommand(0, 1)
+        scheduler.advanceTimeBy(20_000)
+        scheduler.runCurrent()
+        assertThat(sources).isNotEmpty()
+        assertThat(detectors.sumOf { it.calls }).isAtMost(3)
         controller.destroy()
     }
 

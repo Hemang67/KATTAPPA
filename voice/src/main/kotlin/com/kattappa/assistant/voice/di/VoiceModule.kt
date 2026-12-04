@@ -5,6 +5,13 @@ import com.kattappa.assistant.domain.feature.WakeWordModelStatus
 import com.kattappa.assistant.domain.feature.WakeWordPause
 import com.kattappa.assistant.domain.speech.SpeechToTextEngine
 import com.kattappa.assistant.domain.speech.TextToSpeechEngine
+import com.kattappa.assistant.voice.asr.AsrModel
+import com.kattappa.assistant.voice.asr.AsrModelControl
+import com.kattappa.assistant.voice.asr.AsrModelStore
+import com.kattappa.assistant.voice.asr.CompositeSpeechEngine
+import com.kattappa.assistant.voice.asr.OwnEngineSwitch
+import com.kattappa.assistant.voice.asr.OwnSpeechEngine
+import com.kattappa.assistant.voice.asr.sherpaStreamingRecognizer
 import com.kattappa.assistant.voice.stt.AndroidSpeechEngine
 import com.kattappa.assistant.voice.tts.AndroidTtsEngine
 import com.kattappa.assistant.voice.wakeword.AndroidAudioSource
@@ -33,7 +40,37 @@ import javax.inject.Singleton
 object VoiceModule {
     @Provides
     @Singleton
-    fun speechToText(@ApplicationContext context: Context): SpeechToTextEngine = AndroidSpeechEngine(context)
+    fun speechToText(
+        @ApplicationContext context: Context,
+        own: OwnSpeechEngine,
+        switch: OwnEngineSwitch,
+        model: AsrModelStore,
+    ): SpeechToTextEngine = CompositeSpeechEngine(own, AndroidSpeechEngine(context), useOwn = { switch.on }, ownReady = model::isInstalled)
+
+    /** The owner's choice of voice engine, set from Settings and read on every command. */
+    @Provides
+    @Singleton
+    fun ownEngineSwitch(): OwnEngineSwitch = OwnEngineSwitch()
+
+    /** The recognition model lives in its own app-private folder; nothing is fetched until the owner switches the engine on. */
+    @Provides
+    @Singleton
+    fun asrModelStore(@ApplicationContext context: Context, http: OkHttpClient): AsrModelStore =
+        AsrModelStore(WakeWordModelStore(File(context.filesDir, "asr"), http, AsrModel.spec))
+
+    @Provides
+    fun asrModelControl(store: AsrModelStore): AsrModelControl = store
+
+    @Provides
+    @Singleton
+    fun ownSpeechEngine(@ApplicationContext context: Context, model: AsrModelStore): OwnSpeechEngine = OwnSpeechEngine(
+        sourceFactory = { AndroidAudioSource(context) },
+        recognizerFactory = ::sherpaStreamingRecognizer,
+        modelDir = model::modelDir,
+        modelInstalled = model::isInstalled,
+        readContext = Dispatchers.IO,
+        workContext = Dispatchers.Default,
+    )
 
     @Provides
     @Singleton

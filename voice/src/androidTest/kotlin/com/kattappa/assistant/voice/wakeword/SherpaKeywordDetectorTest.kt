@@ -47,8 +47,8 @@ class SherpaKeywordDetectorTest {
      * What a 16-bit microphone would deliver for a faint voice: a second and a half of room noise before it (a real
      * microphone is never perfectly silent, and the listener has always heard the room before anyone speaks).
      */
-    private fun farAway(voice: FloatArray, level: Float): FloatArray {
-        val random = java.util.Random(1)
+    private fun farAway(voice: FloatArray, level: Float, seed: Int = 1): FloatArray {
+        val random = java.util.Random(seed.toLong())
         val lead = 24_000
         return FloatArray(lead + voice.size + 16_000) { i ->
             val speech = if (i >= lead && i - lead < voice.size) voice[i - lead] * level else 0f
@@ -148,5 +148,76 @@ class SherpaKeywordDetectorTest {
             }
         }
         assertTrue("heard '$heard' -> '$spelling', detector found $found", "HEY KATTAPPA" in found)
+    }
+
+    // ---- battery: the speech gate keeps the detector idle in a quiet room without costing detections
+
+    private val clips = listOf("hey_katappa.wav" to "HEY KATTAPPA", "david_hey_katappa.wav" to "HEY KATTAPPA", "katappa.wav" to "KATTAPPA", "david_katappa.wav" to "KATTAPPA")
+
+    /** Plays [audio] to a fresh detector the way the listener does (turned up, optionally through the gate); returns detections and chunks fed. */
+    private fun listen(audio: FloatArray, sensitivity: WakeWordSensitivity, gated: Boolean): Pair<Int, Int> {
+        val detector = SherpaKeywordDetectorFactory().create(modelDir, phrases, sensitivity, emptyMap()).getOrThrow()
+        val boost = QuietSpeechBoost()
+        val gate = if (gated) SpeechGate() else null
+        var found = 0
+        var fed = 0
+        detector.use { d ->
+            var i = 0
+            while (i < audio.size) {
+                val raw = audio.copyOfRange(i, minOf(i + 1_600, audio.size))
+                val louder = boost.apply(raw)
+                for (chunk in gate?.offer(raw, louder) ?: listOf(louder)) {
+                    fed++
+                    if (d.accept(chunk, 16_000) != null) found++
+                }
+                i += 1_600
+            }
+        }
+        return found to fed
+    }
+
+    /**
+     * At normal volume the gate must cost nothing. For a very quiet voice the detection is borderline even without the gate
+     * (any change to what the model sees can flip it either way), so what is checked is the total over many tries.
+     */
+    @Test fun theGate_costsNoDetections_atNormalVolume_andAtMostOneInTwelveAtAQuietOne() {
+        assumeTrue("model not pushed to $modelDir", WakeWordModelFiles.downloaded.all { File(modelDir, it).isFile })
+        for (level in listOf(1f, 0.05f)) {
+            var plain = 0
+            var gated = 0
+            var tries = 0
+            for ((asset, _) in clips) for (seed in 1..3) {
+                val audio = farAway(samples(asset), level, seed)
+                tries++
+                if (listen(audio, WakeWordSensitivity.Medium, gated = false).first > 0) plain++
+                if (listen(audio, WakeWordSensitivity.Medium, gated = true).first > 0) gated++
+            }
+            android.util.Log.i("GATE", "level=$level without=$plain/$tries with=$gated/$tries")
+            if (level == 1f) assertEquals("level $level", plain, gated) else assertTrue("level $level: $plain without the gate, $gated with it", gated >= plain - 1)
+        }
+    }
+
+    @Test fun theGate_feedsTheDetectorLittle_whenNobodyIsSpeaking() {
+        assumeTrue("model not pushed to $modelDir", WakeWordModelFiles.downloaded.all { File(modelDir, it).isFile })
+        val oneMinuteOfRoom = farAway(FloatArray(0), 1f, 1).let { FloatArray(16_000 * 60) { i -> it[i % it.size] } }
+        val (found, fed) = listen(oneMinuteOfRoom, WakeWordSensitivity.High, gated = true)
+        assertEquals(0, found)
+        assertTrue("fed $fed of 600 chunks", fed <= 40)
+    }
+
+    @Test fun theGate_stillFeedsTheWholePhrase_soMostOfTheWorkIsSaved() {
+        assumeTrue("model not pushed to $modelDir", WakeWordModelFiles.downloaded.all { File(modelDir, it).isFile })
+        val voice = samples("hey_katappa.wav")
+        val audio = farAway(voice, 1f, 1) + FloatArray(0)
+        val (found, fed) = listen(audio, WakeWordSensitivity.Medium, gated = true)
+        assertTrue(found > 0)
+        assertTrue("fed $fed of ${audio.size / 1_600} chunks", fed < audio.size / 1_600)
+    }
+
+    @Test fun theGate_doesNotMakeAnotherSentenceFire() {
+        assumeTrue("model not pushed to $modelDir", WakeWordModelFiles.downloaded.all { File(modelDir, it).isFile })
+        for (sensitivity in WakeWordSensitivity.entries) for (level in listOf(1f, 0.05f)) {
+            assertEquals("$sensitivity $level", 0, listen(farAway(samples("other_sentence.wav"), level, 1), sensitivity, gated = true).first)
+        }
     }
 }

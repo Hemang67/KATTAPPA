@@ -78,6 +78,7 @@ Design and plans: [`docs/superpowers/specs`](docs/superpowers/specs) and [`docs/
 - No analytics, no crash reporting and no backups to Google.
 - Phase 1 talks to one service: GitHub, to check for and download updates.
 - The wake word, if you turn it on, downloads its listening model once from the sherpa-onnx GitHub release; after that it works with no network. Microphone audio is processed in memory on the phone and never stored or sent.
+- KATTAPPA's own voice engine, if you switch it on, downloads its speech model once (about 296 MB) from the sherpa-onnx GitHub release; after that commands are recognised on the phone with no network. Audio is never stored or sent.
 - Later phases add only what the design lists: weather from Open-Meteo, and Google's online speech recognition for a language only if you allow it.
 
 ## Licences

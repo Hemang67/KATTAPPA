@@ -41,6 +41,8 @@ class DataStoreSettingsRepository(private val dataStore: DataStore<Preferences>)
                 phoneLockOn = p[featureKey("PhoneLock")] ?: false,
                 wakeWordPhrases = p[WAKE_WORD_PHRASES]?.split('\n')?.filter { it.isNotBlank() } ?: AssistantSettings.DEFAULT_WAKE_WORD_PHRASES,
                 wakeWordLearned = parseLearned(p[WAKE_WORD_LEARNED]),
+                ownVoiceEngineOn = p[OWN_VOICE_ENGINE_ON] ?: false,
+                listenWithScreenOff = p[LISTEN_WITH_SCREEN_OFF] ?: true,
                 wakeWordSensitivity = p[WAKE_WORD_SENSITIVITY]?.takeIf { it in AssistantSettings.WAKE_WORD_SENSITIVITIES } ?: "Medium",
                 weatherPlace = p[WEATHER_PLACE]?.let(::parsePlace),
                 briefingMinutes = clampMinutes(p[BRIEFING_MINUTES] ?: AssistantSettings.DEFAULT_BRIEFING_MINUTES),
@@ -119,6 +121,14 @@ class DataStoreSettingsRepository(private val dataStore: DataStore<Preferences>)
         dataStore.edit { it.remove(WAKE_WORD_LEARNED) }
     }
 
+    override suspend fun setListenWithScreenOff(on: Boolean) {
+        dataStore.edit { it[LISTEN_WITH_SCREEN_OFF] = on }
+    }
+
+    override suspend fun setOwnVoiceEngineOn(on: Boolean) {
+        dataStore.edit { it[OWN_VOICE_ENGINE_ON] = on }
+    }
+
     override suspend fun setWakeWordSensitivity(name: String) {
         requireSensitivity(name)
         dataStore.edit { it[WAKE_WORD_SENSITIVITY] = name }
@@ -147,6 +157,8 @@ class DataStoreSettingsRepository(private val dataStore: DataStore<Preferences>)
         val BRIEFING_SPEAK = booleanPreferencesKey("briefing_speak")
         val LAST_BRIEFING_DAY = stringPreferencesKey("last_briefing_day")
         val WAKE_WORD_PHRASES = stringPreferencesKey("wake_word_phrases")
+        val OWN_VOICE_ENGINE_ON = booleanPreferencesKey("own_voice_engine_on")
+        val LISTEN_WITH_SCREEN_OFF = booleanPreferencesKey("listen_with_screen_off")
         val WAKE_WORD_SENSITIVITY = stringPreferencesKey("wake_word_sensitivity")
         val WAKE_WORD_LEARNED = stringPreferencesKey("wake_word_learned")
 

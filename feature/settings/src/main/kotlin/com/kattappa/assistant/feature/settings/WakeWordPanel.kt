@@ -24,6 +24,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import com.kattappa.assistant.core.designsystem.component.HudButton
+import com.kattappa.assistant.core.designsystem.component.HudSwitch
 import com.kattappa.assistant.core.designsystem.theme.KattappaColors
 import com.kattappa.assistant.domain.feature.WakeWordSensitivity
 import com.kattappa.assistant.voice.wakeword.DownloadState
@@ -54,6 +55,17 @@ internal fun WakeWordDetails(state: SettingsUiState, row: FeatureRow, actions: F
                 },
             )
             Sensitivity(state.wakeWordSensitivity, actions)
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("Keep listening with the screen off", Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge, color = KattappaColors.text)
+                HudSwitch(state.listenWithScreenOff, actions.onListenWithScreenOff)
+            }
+            Info(
+                if (state.listenWithScreenOff) {
+                    "On: it hears \"Hey Kattappa\" with the screen off or the phone locked, and keeps the phone's processor awake to do so. Switch it off to save battery."
+                } else {
+                    "Off: saves battery, but it may stop listening when the phone goes to sleep. It listens while the screen is on."
+                },
+            )
             Phrases(state, actions)
             if (!state.batteryExempt) {
                 Info("Android may stop KATTAPPA listening to save battery. You can allow it to keep running (optional).")

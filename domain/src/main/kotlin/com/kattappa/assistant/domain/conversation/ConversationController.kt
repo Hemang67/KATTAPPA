@@ -17,6 +17,7 @@ import com.kattappa.assistant.domain.speech.TextToSpeechEngine
 import com.kattappa.assistant.domain.speech.speechRoute
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -80,6 +81,9 @@ class ConversationController(
     val actions: Flow<AssistantAction> = actionChannel.receiveAsFlow()
 
     private var turn: Job? = null
+
+    /** Waits to clear the words once a command is finished. */
+    private var clearJob: Job? = null
 
     /** False while another app (perhaps one KATTAPPA just opened) has the screen: the microphone must stay closed. */
     @Volatile private var onScreen = true
@@ -171,14 +175,17 @@ class ConversationController(
 
     private fun startTurn(block: suspend () -> Unit) {
         val previous = turn
+        clearJob?.cancel() // the words of the last turn are about to be replaced
         turn = scope.launch {
             previous?.cancel()
             previous?.join()
+            val me = coroutineContext[Job]
             try {
                 block()
             } finally {
                 // However the turn ends (done, cancelled, failed) the microphone goes back exactly once.
                 releaseMic()
+                if (turn === me) scheduleClear()
             }
         }
     }
@@ -365,16 +372,39 @@ class ConversationController(
         return false
     }
 
+    /**
+     * Once a command is finished the words go away, after long enough to read them (longer for a long reply). Words
+     * that go with a question to the owner (a permission to allow, data to download) stay until it is dealt with.
+     */
+    private fun scheduleClear() {
+        clearJob?.cancel()
+        val now = mutable.value
+        if (now.userLine == null && now.replyLine == null) return
+        val characters = (now.userLine?.length ?: 0) + (now.replyLine?.length ?: 0)
+        val wait = (CLEAR_BASE_MILLIS + characters * CLEAR_PER_CHARACTER_MILLIS).coerceAtMost(CLEAR_MAX_MILLIS)
+        clearJob = scope.launch {
+            delay(wait)
+            mutable.update {
+                if (it.phase == ConversationPhase.Idle && it.prompt == null) it.copy(userLine = null, replyLine = null) else it
+            }
+        }
+    }
+
     private fun toIdle() = mutable.update { it.copy(phase = ConversationPhase.Idle, level = 0f) }
 
     private fun cap(s: String) = if (s.length > MAX_LINE) s.take(MAX_LINE) + "…" else s
 
-    private companion object {
-        const val MAX_LINE = 120
-        const val MAX_CHAIN = 4
+    companion object {
+        private const val MAX_LINE = 120
+        private const val MAX_CHAIN = 4
 
         /** How many extra quiet listens follow a turn in which nothing was heard or understood. */
         const val QUIET_RETRIES = 1
+
+        /** How long the words stay after a command, plus a little for every character (a briefing takes longer to read). */
+        const val CLEAR_BASE_MILLIS = 3_000L
+        private const val CLEAR_PER_CHARACTER_MILLIS = 45L
+        private const val CLEAR_MAX_MILLIS = 25_000L
         private val RETRYABLE = setOf(SttError.NoSpeech, SttError.NoMatch)
     }
 }

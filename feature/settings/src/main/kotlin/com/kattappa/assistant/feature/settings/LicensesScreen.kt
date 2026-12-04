@@ -26,6 +26,8 @@ private val LIBRARIES = listOf(
     "ONNX Runtime" to "MIT License",
     "Wake-word model (downloaded when you turn the wake word on, not part of KATTAPPA)" to
         "Model card says Apache License 2.0; the licence of its training data (GigaSpeech) is not confirmed upstream",
+    "Speech model for KATTAPPA's voice engine (downloaded when you switch the engine on, not part of KATTAPPA)" to
+        "From the sherpa-onnx project (streaming zipformer, English); its licence terms have not been confirmed upstream",
 )
 
 private val FONTS = listOf(

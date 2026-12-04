@@ -52,8 +52,6 @@ import com.kattappa.assistant.core.designsystem.component.HudSwitch
 import com.kattappa.assistant.core.designsystem.component.fadeTopEdge
 import com.kattappa.assistant.core.designsystem.theme.KattappaColors
 import com.kattappa.assistant.integration.system.SystemIntents
-import com.kattappa.assistant.integration.wallpaper.liveWallpaperIntent
-import com.kattappa.assistant.integration.system.rememberHomeRoleRequest
 import com.kattappa.assistant.updater.UpdateUiState
 import java.text.DateFormat
 import java.util.Date
@@ -68,7 +66,6 @@ fun SettingsRoute(
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
-    val requestHomeRole = rememberHomeRoleRequest(onResult = viewModel::onResume)
     LifecycleResumeEffect(Unit) {
         viewModel.onResume()
         onPauseOrDispose { }
@@ -109,10 +106,8 @@ fun SettingsRoute(
         onCancelModel = viewModel::cancelModelDownload,
         onDeleteModel = viewModel::deleteModel,
         onBatteryExemption = viewModel::requestBatteryExemption,
+        onListenWithScreenOff = viewModel::setListenWithScreenOff,
         onTeach = viewModel::teachPronunciation,
-        onApplyWallpaper = viewModel::applyWallpaper,
-        onRemoveWallpaper = viewModel::removeWallpaper,
-        onDismissWallpaper = viewModel::dismissWallpaperStatus,
         onSimulateWakeWord = viewModel::simulateWakeWord,
         onCancelTeaching = viewModel::cancelTeaching,
         onDismissTeaching = viewModel::dismissTeaching,
@@ -142,6 +137,9 @@ fun SettingsRoute(
         onDownload = viewModel::downloadSpeech,
         onConsent = viewModel::setOnlineConsent,
         onOpenPhraseTest = onOpenPhraseTest,
+        onOwnEngine = viewModel::setOwnVoiceEngine,
+        onCancelOwnEngine = viewModel::cancelOwnEngineDownload,
+        onDeleteOwnEngine = viewModel::deleteOwnEngine,
     )
     SettingsScreen(
         voiceActions = voiceActions,
@@ -149,15 +147,12 @@ fun SettingsRoute(
         featureActions = featureActions,
         state = state,
         onBack = onBack,
-        onSetAnimatedWallpaper = { runCatching { context.startActivity(liveWallpaperIntent(context)) } },
         statusActions = StatusActions(
-            onSetHome = requestHomeRole,
             onAllowMicrophone = { micPermission.launch(Manifest.permission.RECORD_AUDIO) },
             onDownloadSpeech = { voiceActions.onDownload(AppLanguage.ENGLISH) },
             onAllowOnline = { voiceActions.onConsent(AppLanguage.ENGLISH, true) },
         ),
         onMessagingApp = viewModel::setMessagingApp,
-        onSetHome = requestHomeRole,
         onAutoCheck = viewModel::setAutoCheck,
         onCheckNow = viewModel::checkForUpdates,
         onInstall = viewModel::installUpdate,
@@ -171,7 +166,6 @@ fun SettingsScreen(
     state: SettingsUiState,
     onBack: () -> Unit,
     onMessagingApp: (MessagingApp) -> Unit,
-    onSetHome: () -> Unit,
     onAutoCheck: (Boolean) -> Unit,
     onCheckNow: () -> Unit,
     onInstall: () -> Unit,
@@ -181,7 +175,6 @@ fun SettingsScreen(
     contactActions: ContactActions = ContactActions(),
     featureActions: FeatureActions = FeatureActions(),
     statusActions: StatusActions = StatusActions(),
-    onSetAnimatedWallpaper: () -> Unit = {},
 ) {
     HudBackground(showFloorRing = false) {
         Column(Modifier.fillMaxSize().safeDrawingPadding()) {
@@ -191,16 +184,15 @@ fun SettingsScreen(
                 contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                val statusItems = settingsStatus(state.isDefaultHome, state.microphoneGranted, state.speech)
+                val statusItems = settingsStatus(state.microphoneGranted, state.speech)
                 if (statusItems.isNotEmpty()) item { StatusPanel(statusItems, statusActions) }
-                item { WallpaperPanel(state, featureActions, onSetAnimatedWallpaper) }
                 item { MessagingPanel(state, onMessagingApp) }
                 item { ContactsPanel(state, contactActions) }
                 item { SectionLabel("ASSISTANT FEATURES · ALL OFF UNTIL YOU TURN THEM ON") }
                 items(state.features) { row -> AssistantFeaturePanel(state, row, featureActions) }
                 item { VoiceResponsePanel(state, voiceActions) }
+                item { OwnEnginePanel(state, voiceActions) }
                 item { SpeechPrivacyPanel(state, voiceActions) }
-                item { HomePanel(state.isDefaultHome, onSetHome) }
                 item { UpdatesPanel(state, onAutoCheck, onCheckNow, onInstall, onAllowInstalls) }
                 item { AboutPanel(state.versionName, onOpenLicenses) }
                 if (state.developerTools) item { DeveloperPanel(state, voiceActions.onOpenPhraseTest, featureActions.onSimulateWakeWord) }
@@ -237,22 +229,6 @@ private fun MessagingPanel(state: SettingsUiState, onSelect: (MessagingApp) -> U
             }
         }
     }
-}
-
-@Composable
-private fun HomePanel(isDefaultHome: Boolean, onSetHome: () -> Unit) {
-    HudPanel(
-        title = "Home app",
-        subtitle = if (isDefaultHome) "KATTAPPA is your Home app" else "Another app is your Home app",
-        icon = Icons.Filled.Home,
-        trailing = {
-            if (isDefaultHome) {
-                Icon(Icons.Filled.CheckCircle, contentDescription = "Set", tint = KattappaColors.cyan)
-            } else {
-                HudButton("Set as Home app", onSetHome, warning = true)
-            }
-        },
-    )
 }
 
 @Composable

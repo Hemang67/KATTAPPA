@@ -28,5 +28,12 @@ What changed: the wake word listens more readily, a silent second listen after a
 | 13 | Say "Hey Kattappa" | It says "Yes boss, I'm listening." and shows it; after it finishes, your command is heard | |
 | 14 | Count how often your first word of the command is lost because you spoke over the greeting | Ideally never when you wait for it | |
 | 15 | Say "Hey Kattappa" ten times each from 1 m, 2 m and 3 m in a quiet room, then with the TV on | Count the wake-ups at each distance; note any false wake-ups over a day | |
+| 16 | Give a command, then watch the screen | Your words and the answer appear, and a few seconds after the command is done they go away by themselves | |
+| 17 | Open Settings | There is no Home app option and no lock-screen option | |
+| 18 | The app list | It opens the new way you were told; the old way does nothing | |
+| 19 | Settings, Wake word, **Keep listening with the screen off** | Off: no battery drain from the lock; On: as before. Compare the battery use over a night, with this on and with it off | |
+| 20 | Settings, **Voice engine**: switch it on on Wi-Fi | A download of about 296 MB with a progress bar, then it switches on by itself. Say a command: your words appear as you speak | |
+| 21 | Try the same ten commands with the voice engine off, then on, at the distance you really use | Count how many it gets right each way. If the own engine is worse, switch it off: nothing else changes | |
+| 22 | Switch the voice engine on, then turn Wi-Fi and mobile data off and give a command | It still works (nothing is sent anywhere) | |
 
 Row 1 now differs: after a command, Home also shows the last exchange.

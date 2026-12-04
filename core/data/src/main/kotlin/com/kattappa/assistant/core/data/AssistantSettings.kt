@@ -27,6 +27,10 @@ data class AssistantSettings(
     val wakeWordOn: Boolean = false,
     /** "Phone lock": lock the phone, take a screenshot and open the panels by voice. Needs the accessibility service. */
     val phoneLockOn: Boolean = false,
+    /** KATTAPPA's own voice engine for commands (needs its model); off means the phone's speech recogniser. */
+    val ownVoiceEngineOn: Boolean = false,
+    /** Keep the wake word listening with the screen off (it holds a wake lock, which costs battery). */
+    val listenWithScreenOff: Boolean = true,
     /** Upper-case phrases the wake word listens for. */
     val wakeWordPhrases: List<String> = DEFAULT_WAKE_WORD_PHRASES,
     /** A WakeWordSensitivity name: Low, Medium or High. */

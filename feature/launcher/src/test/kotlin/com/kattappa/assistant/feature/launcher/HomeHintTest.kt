@@ -8,9 +8,12 @@ import org.junit.Test
 class HomeHintTest {
     private val allGood = SystemStatus(isDefaultHome = true, microphoneGranted = true, notificationsGranted = true, canInstallPackages = true)
 
-    @Test fun status_notHome_winsOverMicrophone() =
+    @Test fun status_notTheHomeApp_isNotAProblem() =
+        assertThat(statusLine(allGood.copy(isDefaultHome = false))).isEqualTo(StatusLine(warning = false, fix = null))
+
+    @Test fun status_notTheHomeApp_doesNotHideAMissingMicrophone() =
         assertThat(statusLine(allGood.copy(isDefaultHome = false, microphoneGranted = false)))
-            .isEqualTo(StatusLine(warning = true, fix = StatusFix.HomeRole))
+            .isEqualTo(StatusLine(warning = true, fix = StatusFix.Microphone))
 
     @Test fun status_noMicrophone() =
         assertThat(statusLine(allGood.copy(microphoneGranted = false)))

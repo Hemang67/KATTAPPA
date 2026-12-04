@@ -12,3 +12,7 @@ and, fetched at build time by tools/fetch-sherpa.sh (not stored in the repositor
 The wake-word model (sherpa-onnx-kws-zipformer-gigaspeech-3.3M-2024-01-01) is NOT distributed with KATTAPPA.
 It is downloaded from the sherpa-onnx GitHub release on the owner's phone when the wake word is turned on.
 Its weights have no stated licence upstream.
+
+The speech recognition model used by KATTAPPA's optional voice engine
+(sherpa-onnx-streaming-zipformer-en-2023-06-26) is NOT distributed with KATTAPPA either. It is downloaded from the
+sherpa-onnx GitHub release only when the owner switches the engine on. Its licence terms have not been confirmed.

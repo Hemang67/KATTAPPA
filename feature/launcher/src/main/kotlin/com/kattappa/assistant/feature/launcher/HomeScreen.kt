@@ -46,7 +46,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerId
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -60,7 +62,7 @@ import com.kattappa.assistant.core.designsystem.component.KMark
 import com.kattappa.assistant.core.designsystem.component.ThemedBackground
 import com.kattappa.assistant.core.designsystem.theme.KattappaColors
 import com.kattappa.assistant.integration.system.SystemIntents
-import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.math.abs
 
 @Composable
 fun HomeRoute(onOpenSettings: () -> Unit, onOpenDrawer: () -> Unit = {}, viewModel: HomeViewModel = hiltViewModel()) {
@@ -106,15 +108,15 @@ fun HomeRoute(onOpenSettings: () -> Unit, onOpenDrawer: () -> Unit = {}, viewMod
             onOwnerListen = viewModel::onOwnerListen,
             onTypedSubmit = viewModel::onTypedSubmit,
             onTypingDismiss = viewModel::onTypingDismiss,
-            onFloorTripleTap = onOpenDrawer,
+            onOpenAppList = onOpenDrawer,
         )
     }
 }
 
 /**
  * Home: the voice ring with the K mark in the middle. A tap on the core listens. The only text is what the owner said
- * and what KATTAPPA answered, in white under the ring: no hints, no buttons, no labels. The core area and the strip
- * at the bottom have no label, ripple or click action.
+ * and what KATTAPPA answered, in white under the ring: no hints, no buttons, no labels. The core area and the other
+ * touch handling here have no label, ripple or click action.
  */
 @Composable
 fun HomeScreen(
@@ -122,12 +124,13 @@ fun HomeScreen(
     onOwnerListen: () -> Unit,
     onTypedSubmit: (String) -> Unit,
     onTypingDismiss: () -> Unit,
-    onFloorTripleTap: () -> Unit = {},
+    onOpenAppList: () -> Unit = {},
 ) {
     val listen by rememberUpdatedState(onOwnerListen)
     ThemedBackground(
         state = state.coreState,
         level = state.level,
+        modifier = Modifier.twoFingerSwipeUp(onOpenAppList),
     ) {
         SpokenWords(state.userLine, state.replyLine)
         BoxWithConstraints(Modifier.fillMaxWidth().fillMaxHeight()) {
@@ -141,17 +144,6 @@ fun HomeScreen(
                     .pointerInput(Unit) { detectTapGestures(onTap = { listen() }) },
             )
         }
-
-        val tripleTap = remember { TripleTapDetector() }
-        val onTriple by rememberUpdatedState(onFloorTripleTap)
-        Box(
-            Modifier
-                .align(Alignment.BottomCenter)
-                .fillMaxWidth()
-                .fillMaxHeight(0.11f)
-                .testTag("floorZone")
-                .pointerInput(Unit) { detectTapGestures(onTap = { if (tripleTap.onTap()) onTriple() }) },
-        )
 
         if (state.typing) {
             TypingBar(
@@ -210,3 +202,36 @@ private tailrec fun Context.findActivity(): Activity? = when (this) {
     is ContextWrapper -> baseContext.findActivity()
     else -> null
 }
+
+/**
+ * Calls [onTrigger] once when two fingers both travel well upwards together: each at least [SWIPE_UP_FRACTION] of the
+ * screen height, going mostly straight up, in the same direction. It watches before the children do and never consumes
+ * anything, so a tap on the core and every other touch behave as if it were not there. No label, no click action.
+ */
+internal fun Modifier.twoFingerSwipeUp(onTrigger: () -> Unit): Modifier = composed {
+    val current by rememberUpdatedState(onTrigger)
+    pointerInput(Unit) {
+        awaitEachGesture {
+            val start = HashMap<PointerId, Offset>()
+            var fired = false
+            awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+            do {
+                val event = awaitPointerEvent(PointerEventPass.Initial)
+                for (change in event.changes) {
+                    if (change.pressed && change.id !in start) start[change.id] = change.position
+                }
+                val moving = event.changes.filter { it.pressed && it.id in start }
+                if (!fired && moving.size == 2) {
+                    val moves = moving.map { it.position - start.getValue(it.id) }
+                    val need = size.height * SWIPE_UP_FRACTION
+                    if (moves.all { -it.y >= need && -it.y > abs(it.x) * 2f }) {
+                        fired = true
+                        current()
+                    }
+                }
+            } while (event.changes.any { it.pressed })
+        }
+    }
+}
+
+private const val SWIPE_UP_FRACTION = 0.18f

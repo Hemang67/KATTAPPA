@@ -83,15 +83,17 @@ data class SettingsUiState(
     /** A sentence about the last phrase the owner tried to add or remove. */
     val wakeWordMessage: String? = null,
     val teach: TeachState? = null,
-    /** What happened the last time the owner pressed a lock-screen wallpaper button (null before any press). */
-    val wallpaperStatus: String? = null,
-    val wallpaperBusy: Boolean = false,
     /** Debug builds only: what the wake word is doing right now. */
     val wakeDiagnostics: WakeWordSnapshot = WakeWordSnapshot(),
     val learned: Map<String, List<String>> = emptyMap(),
     /** Android is not restricting KATTAPPA in the background (the wake word runs more reliably when it is not). */
     val batteryExempt: Boolean = true,
     val microphoneGranted: Boolean = true,
+    /** KATTAPPA's own voice engine: whether it is switched on, and where its model download stands. */
+    val ownVoiceEngineOn: Boolean = false,
+    /** The wake word keeps the phone awake to listen with the screen off (uses more battery). */
+    val listenWithScreenOff: Boolean = true,
+    val ownEngineModel: DownloadState = DownloadState.Idle,
 )
 
 /** One line describing the updater's real state. */

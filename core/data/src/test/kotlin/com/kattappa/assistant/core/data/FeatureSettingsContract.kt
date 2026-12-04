@@ -157,4 +157,22 @@ abstract class FeatureSettingsContract {
             assertThat(repo.now().wakeWordLearned["KATTAPPA"].orEmpty()).containsNoneOf("A=B", "C|D\nE")
         }
     }
+    @Test fun ownVoiceEngine_isOffByDefault_andIsSaved() = runTest {
+        withRepo { repo ->
+            assertThat(repo.now().ownVoiceEngineOn).isFalse()
+            repo.setOwnVoiceEngineOn(true)
+            assertThat(repo.now().ownVoiceEngineOn).isTrue()
+            repo.setOwnVoiceEngineOn(false)
+            assertThat(repo.now().ownVoiceEngineOn).isFalse()
+        }
+    }
+    @Test fun listeningWithTheScreenOff_isOnByDefault_andIsSaved() = runTest {
+        withRepo { repo ->
+            assertThat(repo.now().listenWithScreenOff).isTrue()
+            repo.setListenWithScreenOff(false)
+            assertThat(repo.now().listenWithScreenOff).isFalse()
+            repo.setListenWithScreenOff(true)
+            assertThat(repo.now().listenWithScreenOff).isTrue()
+        }
+    }
 }

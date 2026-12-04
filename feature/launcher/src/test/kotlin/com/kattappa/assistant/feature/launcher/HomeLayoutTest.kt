@@ -42,9 +42,9 @@ class HomeLayoutTest {
     private fun screen(
         state: HomeUiState = this.state,
         onListen: () -> Unit = {},
-        onFloor: () -> Unit = {},
+        onOpenList: () -> Unit = {},
     ) = compose.setContent {
-        KattappaTheme { HomeScreen(state, onOwnerListen = onListen, onTypedSubmit = {}, onTypingDismiss = {}, onFloorTripleTap = onFloor) }
+        KattappaTheme { HomeScreen(state, onOwnerListen = onListen, onTypedSubmit = {}, onTypingDismiss = {}, onOpenAppList = onOpenList) }
     }
 
     // ---- Home only ever shows what was said and what KATTAPPA answered
@@ -75,21 +75,20 @@ class HomeLayoutTest {
         compose.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.Text)).assertCountEquals(0)
     }
 
-    @Test fun theWords_sitBelowTheRing_andAboveTheBottomStrip() {
+    @Test fun theWords_sitBelowTheRing_andClearOfTheScreenBottom() {
         compose.setContent {
             KattappaTheme { HomeScreen(state.copy(userLine = "call papa", replyLine = "Calling Papa."), {}, {}, {}) }
         }
         val root = compose.onRoot().getBoundsInRoot()
-        val floor = compose.onNodeWithTag("floorZone").getBoundsInRoot()
         for (text in listOf("call papa", "Calling Papa.")) {
             val b = compose.onNodeWithText(text).getBoundsInRoot()
             assertThat(b.top.value).isAtLeast(root.bottom.value * 0.66f)
-            assertThat(b.bottom.value).isAtMost(floor.top.value)
+            assertThat(b.bottom.value).isAtMost(root.bottom.value * 0.9f)
         }
     }
 
     /** A briefing or a read-out message is several sentences: it is all there, scrolling in its own area. */
-    @Test fun aLongReply_isNotCutOff_itScrollsAboveTheBottomStrip() {
+    @Test fun aLongReply_isNotCutOff_itScrollsInsideItsArea() {
         // One sentence per line: the test font has almost no width, so it would not wrap by itself.
         val long = List(20) { "Sentence number $it of the briefing." }.joinToString(10.toChar().toString())
         compose.setContent { KattappaTheme { HomeScreen(state.copy(replyLine = long), {}, {}, {}) } }
@@ -97,8 +96,8 @@ class HomeLayoutTest {
         assertThat(area.fetchSemanticsNode().config.contains(SemanticsProperties.VerticalScrollAxisRange)).isTrue()
         val range = area.fetchSemanticsNode().config[SemanticsProperties.VerticalScrollAxisRange]
         assertThat(range.maxValue()).isGreaterThan(0f)
-        val floor = compose.onNodeWithTag("floorZone").getBoundsInRoot()
-        assertThat(area.getBoundsInRoot().bottom.value).isAtMost(floor.top.value)
+        val root = compose.onRoot().getBoundsInRoot()
+        assertThat(area.getBoundsInRoot().bottom.value).isAtMost(root.bottom.value * 0.9f)
     }
 
     // ---- listening by hand: one tap on the core
@@ -134,46 +133,116 @@ class HomeLayoutTest {
         assertThat((zone.right - zone.left).value).isWithin(1f).of((zone.bottom - zone.top).value)
     }
 
-    private fun tapFloor(times: Int) {
-        repeat(times) { compose.onNodeWithTag("floorZone").performClick() }
+    // ---- the app list: two fingers swipe up (nothing on screen mentions it)
+
+    private fun twoFingers(
+        from: androidx.compose.ui.geometry.Offset.() -> Pair<androidx.compose.ui.geometry.Offset, androidx.compose.ui.geometry.Offset>,
+        by: androidx.compose.ui.geometry.Offset,
+        steps: Int = 8,
+    ) {
+        compose.onRoot().performTouchInput {
+            val start = androidx.compose.ui.geometry.Offset(width * 0.5f, height * 0.75f)
+            val (a, b) = start.from()
+            down(0, a)
+            down(1, b)
+            repeat(steps) {
+                moveTo(0, a + by * ((it + 1f) / steps))
+                moveTo(1, b + by * ((it + 1f) / steps))
+                advanceEventTime(16)
+            }
+            up(0)
+            up(1)
+        }
     }
 
-    @Test fun threeQuickTapsAtTheBottom_triggerTheShortcut() {
-        var fired = 0
-        screen(onFloor = { fired++ })
-        tapFloor(3)
-        assertThat(fired).isEqualTo(1)
+    private val apart: androidx.compose.ui.geometry.Offset.() -> Pair<androidx.compose.ui.geometry.Offset, androidx.compose.ui.geometry.Offset> =
+        { (this + androidx.compose.ui.geometry.Offset(-120f, 0f)) to (this + androidx.compose.ui.geometry.Offset(120f, 0f)) }
+
+    @Test fun twoFingersSwipingUp_openTheAppList_once() {
+        var opened = 0
+        screen(onOpenList = { opened++ })
+        twoFingers(apart, androidx.compose.ui.geometry.Offset(0f, -900f))
+        assertThat(opened).isEqualTo(1)
     }
 
-    @Test fun oneOrTwoTaps_doNothing() {
-        var fired = 0
-        screen(onFloor = { fired++ })
-        tapFloor(2)
-        assertThat(fired).isEqualTo(0)
+    @Test fun twoFingersSwipingUp_overTheCore_stillOpenThem_andDoNotListen() {
+        var opened = 0
+        var listened = 0
+        screen(onListen = { listened++ }, onOpenList = { opened++ })
+        compose.onRoot().performTouchInput {
+            val c = center + androidx.compose.ui.geometry.Offset(0f, -height * 0.06f)
+            down(0, c + androidx.compose.ui.geometry.Offset(-60f, 0f))
+            down(1, c + androidx.compose.ui.geometry.Offset(60f, 0f))
+            repeat(8) {
+                moveBy(0, androidx.compose.ui.geometry.Offset(0f, -110f))
+                moveBy(1, androidx.compose.ui.geometry.Offset(0f, -110f))
+                advanceEventTime(16)
+            }
+            up(0)
+            up(1)
+        }
+        assertThat(opened).isEqualTo(1)
+        assertThat(listened).isEqualTo(0)
     }
 
-    @Test fun theFloorZoneHasNoLabelAndNoClickAction_soNothingAnnouncesIt() {
-        screen()
-        val config = compose.onNodeWithTag("floorZone").fetchSemanticsNode().config
-        assertThat(config.contains(SemanticsProperties.ContentDescription)).isFalse()
-        assertThat(config.contains(SemanticsProperties.Text)).isFalse()
-        assertThat(config.contains(SemanticsActions.OnClick)).isFalse()
+    @Test fun oneFingerSwipingUp_doesNothing() {
+        var opened = 0
+        screen(onOpenList = { opened++ })
+        compose.onRoot().performTouchInput { swipeUp() }
+        assertThat(opened).isEqualTo(0)
     }
 
-    @Test fun theFloorZone_isAtTheBottomOfTheScreen_belowTheCore() {
-        screen()
-        val zone = compose.onNodeWithTag("floorZone").getBoundsInRoot()
-        val core = compose.onNodeWithTag("coreZone").getBoundsInRoot()
-        val root = compose.onRoot().getBoundsInRoot()
-        assertThat(zone.top.value).isGreaterThan(core.bottom.value)
-        assertThat(zone.bottom.value).isAtMost(root.bottom.value + 1f)
-        assertThat(zone.top.value).isAtLeast(root.bottom.value * 0.8f)
+    @Test fun twoFingersSwipingDown_doNothing() {
+        var opened = 0
+        screen(onOpenList = { opened++ })
+        twoFingers(apart, androidx.compose.ui.geometry.Offset(0f, 700f))
+        assertThat(opened).isEqualTo(0)
     }
 
-    @Test fun tappingTheCoreThreeTimes_doesNotTriggerTheBottomShortcut() {
-        var fired = 0
-        screen(onFloor = { fired++ })
+    @Test fun twoFingersSwipingSideways_doNothing() {
+        var opened = 0
+        screen(onOpenList = { opened++ })
+        twoFingers(apart, androidx.compose.ui.geometry.Offset(700f, 0f))
+        assertThat(opened).isEqualTo(0)
+    }
+
+    @Test fun twoFingersMovingOnlyALittle_doNothing() {
+        var opened = 0
+        screen(onOpenList = { opened++ })
+        twoFingers(apart, androidx.compose.ui.geometry.Offset(0f, -60f))
+        assertThat(opened).isEqualTo(0)
+    }
+
+    @Test fun twoFingersMovingInOppositeDirections_doNothing() {
+        var opened = 0
+        screen(onOpenList = { opened++ })
+        compose.onRoot().performTouchInput {
+            val c = center
+            down(0, c + androidx.compose.ui.geometry.Offset(-120f, 0f))
+            down(1, c + androidx.compose.ui.geometry.Offset(120f, 0f))
+            repeat(8) {
+                moveBy(0, androidx.compose.ui.geometry.Offset(0f, -110f))
+                moveBy(1, androidx.compose.ui.geometry.Offset(0f, 110f))
+                advanceEventTime(16)
+            }
+            up(0)
+            up(1)
+        }
+        assertThat(opened).isEqualTo(0)
+    }
+
+    @Test fun tappingThreeTimesAnywhere_opensNothing() {
+        var opened = 0
+        screen(onOpenList = { opened++ })
+        repeat(3) { compose.onRoot().performTouchInput { click(androidx.compose.ui.geometry.Offset(width * 0.5f, height * 0.95f)) } }
         repeat(3) { compose.onNodeWithTag("coreZone").performClick() }
-        assertThat(fired).isEqualTo(0)
+        assertThat(opened).isEqualTo(0)
+    }
+
+    @Test fun thereIsNoLabelledZoneAnywhere_soNothingAnnouncesTheGesture() {
+        screen()
+        compose.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsActions.OnClick)).assertCountEquals(0)
+        compose.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.ContentDescription)).assertCountEquals(0)
+        compose.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.Text)).assertCountEquals(0)
     }
 }

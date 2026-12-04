@@ -2,6 +2,15 @@
 
 All notable changes to KATTAPPA. Each version's section becomes its GitHub release notes, which the app shows before you install the update.
 
+## [1.1.3] - 2026-12-04
+
+Cleaner screen, lighter on the battery, a second way to hear you.
+
+- **The words clear themselves.** Once a command is done, what you said and what KATTAPPA answered fade away after a few seconds (longer for a long answer, and never while it is waiting for you to allow something).
+- **Less battery.** The animation on Home is drawn at a lower rate when nothing is happening, and the wake word no longer runs its listening model while the room is silent (it still catches the start of "Hey Kattappa"). Wake word settings have a new switch, **Keep listening with the screen off**: switch it off to save more battery.
+- **KATTAPPA's own voice engine (optional).** Settings, Voice engine: switch it on to download a recognition model (about 296 MB once, 71 MB kept, best on Wi-Fi) and KATTAPPA hears your commands itself instead of through the phone's speech service. It shows your words as you say them, turns a quiet voice up and keeps working when the phone's speech service is slow or missing. English only; nothing is saved or sent. If it ever cannot start, the phone's own recogniser takes over for that command.
+- **Removed from Settings:** the options to set KATTAPPA as the Home app and to put the voice ring on the lock screen.
+
 ## [1.1.2] - 2026-12-03
 
 Your words on screen, and an answer when it starts listening.

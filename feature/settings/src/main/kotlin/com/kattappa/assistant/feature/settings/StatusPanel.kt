@@ -20,12 +20,11 @@ import com.kattappa.assistant.core.designsystem.theme.KattappaColors
 import com.kattappa.assistant.domain.speech.SpeechAvailability
 
 /** Something about the phone's set-up that stops KATTAPPA working fully. Home shows no words, so this is where it is named. */
-enum class StatusItem { HomeApp, Microphone, SpeechData, OnlineConsent }
+enum class StatusItem { Microphone, SpeechData, OnlineConsent }
 
 /** Only the items that need attention, each once, in the order of [StatusItem]. Android that cannot tell is not nagged. */
-fun settingsStatus(isDefaultHome: Boolean, microphoneGranted: Boolean, speech: List<LanguageSpeech>): List<StatusItem> {
+fun settingsStatus(microphoneGranted: Boolean, speech: List<LanguageSpeech>): List<StatusItem> {
     val items = mutableListOf<StatusItem>()
-    if (!isDefaultHome) items += StatusItem.HomeApp
     if (!microphoneGranted) items += StatusItem.Microphone
     val english = speech.firstOrNull { it.language == AppLanguage.ENGLISH }
     if (english != null) {
@@ -39,7 +38,6 @@ fun settingsStatus(isDefaultHome: Boolean, microphoneGranted: Boolean, speech: L
 }
 
 class StatusActions(
-    val onSetHome: () -> Unit = {},
     val onAllowMicrophone: () -> Unit = {},
     val onDownloadSpeech: () -> Unit = {},
     val onAllowOnline: () -> Unit = {},
@@ -53,7 +51,6 @@ internal fun StatusPanel(items: List<StatusItem>, actions: StatusActions) {
         Column(Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             items.forEach { item ->
                 val (text, label, action) = when (item) {
-                    StatusItem.HomeApp -> Triple("KATTAPPA is not your Home app.", "Set as Home app", actions.onSetHome)
                     StatusItem.Microphone -> Triple("Microphone permission is off.", "Allow microphone", actions.onAllowMicrophone)
                     StatusItem.SpeechData -> Triple("Offline speech data is not downloaded yet.", "Download", actions.onDownloadSpeech)
                     StatusItem.OnlineConsent -> Triple("Offline speech is not available on this phone.", "Allow online", actions.onAllowOnline)

@@ -68,9 +68,12 @@ class SettingsViewModelTest {
             },
             com.kattappa.assistant.voice.wakeword.WakeWordDiagnostics(),
             { },
-            object : com.kattappa.assistant.integration.wallpaper.WallpaperService {
-                override suspend fun apply(picture: ((Int, Int) -> android.graphics.Bitmap)?) = com.kattappa.assistant.integration.wallpaper.WallpaperResult.Done
-                override suspend fun remove() = com.kattappa.assistant.integration.wallpaper.WallpaperResult.Done
+            object : com.kattappa.assistant.voice.asr.AsrModelControl {
+                override val state = kotlinx.coroutines.flow.MutableStateFlow<com.kattappa.assistant.voice.wakeword.DownloadState>(com.kattappa.assistant.voice.wakeword.DownloadState.Idle)
+                override fun isInstalled() = false
+                override fun startDownload() = Unit
+                override fun cancel() = Unit
+                override fun delete() = Unit
             },
         )
 

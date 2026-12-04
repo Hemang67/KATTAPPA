@@ -16,10 +16,6 @@ import com.kattappa.assistant.briefing.BriefingNotice
 import com.kattappa.assistant.briefing.BriefingNotifier
 import com.kattappa.assistant.briefing.BriefingScheduler
 import com.kattappa.assistant.briefing.FeatureSync
-import com.kattappa.assistant.integration.wallpaper.AndroidWallpaperService
-import com.kattappa.assistant.integration.wallpaper.AndroidWallpaperTarget
-import com.kattappa.assistant.integration.wallpaper.WallpaperService
-import com.kattappa.assistant.integration.wallpaper.screenSizeOf
 import com.kattappa.assistant.voice.wakeword.DownloadState
 import com.kattappa.assistant.voice.wakeword.WakeWordDiagnostics
 import com.kattappa.assistant.voice.wakeword.WakeWordRunner
@@ -174,12 +170,6 @@ object AppModule {
     /** The diagnostics "simulate a detection" button goes through the same router as a real detection. */
     @Provides
     fun wakeWordTrigger(router: DetectionRouter): WakeWordTrigger = WakeWordTrigger { router.onDetected() }
-
-    /** The lock-screen picture: touched only when the owner presses its button in Settings. */
-    @Provides
-    @Singleton
-    fun wallpaperService(@ApplicationContext context: Context): WallpaperService =
-        AndroidWallpaperService(AndroidWallpaperTarget(context), { screenSizeOf(context) })
 
     @Provides
     fun wakeDetections(router: DetectionRouter): WakeDetections = WakeDetections { router.onDetected() }

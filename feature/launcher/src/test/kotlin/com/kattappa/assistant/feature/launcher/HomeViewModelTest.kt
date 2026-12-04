@@ -27,6 +27,8 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
@@ -87,9 +89,13 @@ class HomeViewModelTest {
         stt.script += listOf(SttEvent.Final(listOf("call papa"), null))
         val vm = viewModel()
         vm.onOwnerListen()
-        advanceUntilIdle()
+        runCurrent()
         assertThat(vm.state.value.userLine).isEqualTo("call papa")
         assertThat(vm.state.value.replyLine).isEqualTo(Phrases.heard("call papa", ENGLISH))
+        // ...and then they clear, once the command is done.
+        advanceTimeBy(30_000)
+        assertThat(vm.state.value.userLine).isNull()
+        assertThat(vm.state.value.replyLine).isNull()
     }
 
     @Test fun micGranted_afterPrompt_listensRightAway() = runTest(dispatcher) {

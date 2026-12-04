@@ -64,11 +64,11 @@ class HomeQuietTest {
         assertThat(vm.state.value.coreState).isEqualTo(CoreState.Attention)
     }
 
-    @Test fun homeRoleLost_theCoreTurnsAmber() = runTest(dispatcher) {
+    @Test fun notTheHomeApp_theCoreStaysCalm() = runTest(dispatcher) {
         status = status.copy(isDefaultHome = false)
         val vm = viewModel()
         advanceUntilIdle()
-        assertThat(vm.state.value.attention).isTrue()
+        assertThat(vm.state.value.attention).isFalse()
     }
 
     @Test fun speechDataMissing_theCoreTurnsAmber_andNothingOpensOnHome() = runTest(dispatcher) {

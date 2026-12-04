@@ -88,6 +88,9 @@ class OverlayViewModel @Inject constructor(
     private val shown = MutableStateFlow(false)
     private var active = false
 
+    /** True once the owner has spoken in this showing; stays true when the words are cleared, so that does not restart the close timer. */
+    private var spoke = false
+
     init {
         // The actions only the app itself can do: without this, KATTAPPA would say it did them and do nothing.
         viewModelScope.launch {
@@ -102,7 +105,7 @@ class OverlayViewModel @Inject constructor(
         }
         viewModelScope.launch {
             // The state flow conflates quick changes, so "the owner spoke" counts as activity even if Listening was never observed.
-            combine(shown, conversation.state.map { it.phase to (it.userLine != null) }.distinctUntilChanged()) { isShown, now -> isShown to now }
+            combine(shown, conversation.state.map { if (it.userLine != null) spoke = true; it.phase to spoke }.distinctUntilChanged()) { isShown, now -> isShown to now }
                 .collectLatest { (isShown, now) ->
                     if (!isShown) return@collectLatest
                     val (phase, spoke) = now
@@ -120,6 +123,7 @@ class OverlayViewModel @Inject constructor(
     fun onShown() {
         conversation.onEnteredScreen()
         shown.value = true
+        if (conversation.state.value.phase == ConversationPhase.Idle) spoke = false
         conversation.listenNow()
     }
 
